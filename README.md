@@ -42,6 +42,8 @@ bun run wizard
 
 The wizard walks you through Pulumi Cloud, a Cloudflare API token, a Google OAuth client, the ESC environment, Pulumi Cloud's trust in CI, and the GitHub secret and variables. Its answers stay in `~/.config/mise/deploy.env`. After that, every push to `master` runs `pulumi up` (Access, R2, the custom domain and its DNS record) and then `wrangler deploy`, which uploads the Worker secrets Pulumi computed. On a brand-new deployment the hostname binds on a second `pulumi up` in the same run, once the Worker exists.
 
+**Changing a setting**, such as a new API key: set it in the ESC environment, for example `pulumi env set <org>/mise/production 'pulumiConfig["mise:anthropicApiKey"]' "$KEY" --secret`, and change its line in `~/.config/mise/deploy.env` too, or the next `bun run wizard` puts the old value back. The Worker gets the new value only on the next push to `master`: a CI run started by hand only tests, and a pull request with an empty commit merges as no change.
+
 The Worker checks the Access token on every request and passes the signed-in email into tool calls (ADR 0007). `/cal/*` skips sign-in. `/agent-log` has an Access application of its own, which admits only a service token Pulumi makes: `bun run transcript --deployed` reads the Household's conversation there, read-only, and no Member can. The wizard's stage for the agent log keeps the token in `~/.config/mise/deploy.env`.
 
 ### CI's sign-in to Pulumi Cloud
