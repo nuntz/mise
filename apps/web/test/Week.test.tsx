@@ -1073,6 +1073,70 @@ test("a change refused for a Conflict names the person and the Allergen, and sav
   });
 });
 
+test("a refusal's Save anyway, Cancel and Change it sit at its sheet's foot, after every reason, where a thumb reaches them", async () => {
+  const guestsMilk = { who: "guests", allergen: "milk", constraint: "allergy", cause: "contains" } as const;
+  const { client, calls } = fakeClient({
+    set_slot: (input) =>
+      input.overrides
+        ? undefined
+        : {
+            ok: false,
+            error: {
+              code: "constraint_conflict",
+              message: "Refused",
+              conflicts: [
+                { date: "2026-10-26", meal: "dinner", ...robinsPeanut },
+                { date: "2026-10-26", meal: "dinner", ...guestsMilk },
+              ],
+            },
+          },
+  });
+  const user = userEvent.setup();
+  render(() => <App client={client} />);
+  const monday = await screen.findByRole("region", { name: "Monday, October 26" });
+
+  await user.click(within(monday).getByRole("button", { name: "Choose a dinner" }));
+  const form = within(monday).getByRole("form", { name: "Dinner" });
+  await user.selectOptions(within(form).getByRole("combobox", { name: "What" }), "A Recipe");
+  await chooseRecipe(user, form, "Curry");
+  await user.click(within(form).getByRole("button", { name: "Save" }));
+
+  const sheet = await within(form).findByRole("dialog", { name: "Not safe for everyone eating" });
+  const lastReason = within(sheet).getByRole("textbox", { name: "Why it's safe for the Guests (Milk)" });
+  expect(within(sheet).getAllByRole("textbox").at(-1)).toBe(lastReason);
+  const foot = sheet.querySelector(".sheet-foot") as HTMLElement;
+  expect(foot.parentElement).toBe(sheet);
+  expect(lastReason.compareDocumentPosition(foot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  // Change it, the primary, last, nearest the thumb.
+  expect(
+    within(foot)
+      .getAllByRole("button")
+      .map((button) => button.textContent),
+  ).toEqual(["Save anyway", "Cancel", "Change it"]);
+
+  await user.type(within(sheet).getByRole("textbox", { name: "Why it's safe for Robin (Peanut)" }), "Hers on the side");
+  await user.click(within(foot).getByRole("button", { name: "Save anyway" }));
+  expect(writes(calls)).toHaveLength(1);
+  await user.type(within(sheet).getByRole("textbox", { name: "Why it's safe for the Guests (Milk)" }), "Oat milk");
+  await user.click(within(foot).getByRole("button", { name: "Save anyway" }));
+
+  await vi.waitFor(() => expect(within(monday).queryByRole("form")).toBeNull());
+  expect(writes(calls).at(-1)).toEqual({
+    name: "set_slot",
+    input: {
+      date: "2026-10-26",
+      meal: "dinner",
+      kind: "recipe",
+      recipeId: 2,
+      note: null,
+      overrides: [
+        { who: 1, allergen: "peanut", reason: "Hers on the side" },
+        { who: "guests", allergen: "milk", reason: "Oat milk" },
+      ],
+    },
+  });
+});
+
 test.each([
   ["contains", "The Guests can't eat this", "Not safe for the Guests (Milk, Allergy)"],
   ["unknown", "The Guests may not be able to eat this", "Maybe not safe for the Guests (Milk, Allergy)"],

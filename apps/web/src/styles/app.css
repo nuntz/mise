@@ -1085,6 +1085,20 @@ fieldset > .toggle-chip {
   background: var(--surface);
 }
 
+/* A field focused in the body, such as a refusal's reason, scrolls into view clear of the foot over
+   it: a foot of a row and its primary is two controls high, and a space keeps the field off its edge. */
+.sheet:has(> .sheet-foot) {
+  scroll-padding-bottom: calc(
+    2 *
+    var(--control) +
+    var(--space-2) +
+    var(--space-3) +
+    2 *
+    var(--space-4) +
+    env(safe-area-inset-bottom, 0px)
+  );
+}
+
 /* Smaller actions side by side above the foot's primary, each taking its share of the line. */
 .sheet-foot-row {
   display: flex;
