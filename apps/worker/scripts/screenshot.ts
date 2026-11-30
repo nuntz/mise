@@ -259,7 +259,8 @@ async function seedTheRest(agent: AgentClient, ids: Map<string, number>) {
 
 /**
  * This Week proposed with every dinner the Household's own, so Re-roll is disabled and says why; and
- * next Week's pencilled dinners after its Monday and Tuesday, using up broccoli and apples.
+ * next Week's pencilled dinners after its Monday and Tuesday, using up broccoli and apples. This Week's
+ * Sunday then has a longer Effort Budget of its own, for Effort Budgets' key to explain.
  */
 async function proposeWeeks(agent: AgentClient) {
   const thisWeek = (await call(agent, "get_week", {})) as Week;
@@ -268,6 +269,8 @@ async function proposeWeeks(agent: AgentClient) {
   await call(agent, "propose_week", { date: thisWeek.startDate });
   await call(agent, "set_use_up", { date: next, items: ["broccoli", "apple"] });
   await call(agent, "propose_week", { date: next });
+  // Longer than every Week's, so no dinner already planned is over it.
+  await call(agent, "set_week_effort_budgets", { date: thisWeek.startDate, budgets: { sunday: 150 } });
 }
 
 /**
