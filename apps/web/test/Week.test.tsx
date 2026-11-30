@@ -2467,6 +2467,51 @@ test("a cooked dinner's rating sits at its Recipe sheet's foot, with its note an
   ).toEqual(["Rate", "Not cooked after all", "Edit dinner", "Cook"]);
 });
 
+test("a cooked dinner nobody has rated leads with rating it: Rate is its sheet's one primary once picked, and Cook steps down", async () => {
+  const cooked = emptyWeek("2026-10-26");
+  Object.assign(cooked.slots[5] as Slot, {
+    kind: "recipe",
+    recipe: { id: 1, title: "Pasta", baseServings: 4, photoKey: null },
+    cookedAt: "2026-10-27T02:00:00.000Z",
+  });
+  const { client } = fakeClient({ get_week: () => ({ ok: true, value: cooked }) });
+  const user = userEvent.setup();
+  render(() => <App client={client} />);
+  const tuesday = await screen.findByRole("region", { name: "Tuesday, October 27" });
+  await user.click(within(tuesday).getByRole("button", { name: "Rate it" }));
+  const sheet = await screen.findByRole("dialog", { name: "Pasta" });
+  await within(sheet).findByRole("button", { name: "Cook" });
+
+  // Before a choice is picked, the choices are what to do.
+  expect(primaries(sheet)).toEqual([]);
+  await user.click(within(sheet).getByRole("radio", { name: "Again" }));
+  expect(primaries(sheet)).toEqual(["Rate"]);
+
+  await user.click(within(sheet).getByRole("button", { name: "Cook" }));
+  expect(await screen.findByRole("region", { name: "Kitchen mode" })).toBeTruthy();
+});
+
+test("a cooked dinner someone has rated leads with Cook again", async () => {
+  const cooked = emptyWeek("2026-10-26");
+  Object.assign(cooked.slots[5] as Slot, {
+    kind: "recipe",
+    recipe: { id: 1, title: "Pasta", baseServings: 4, photoKey: null },
+    cookedAt: "2026-10-27T02:00:00.000Z",
+    ratings: [{ memberId: 1, rating: "again", note: null, at: "2026-10-27T02:10:00.000Z" }],
+  });
+  const { client } = fakeClient({ get_week: () => ({ ok: true, value: cooked }) });
+  const user = userEvent.setup();
+  render(() => <App client={client} />);
+  const tuesday = await screen.findByRole("region", { name: "Tuesday, October 27" });
+  await user.click(within(tuesday).getByRole("button", { name: "Pasta" }));
+  const sheet = await screen.findByRole("dialog", { name: "Pasta" });
+  await within(sheet).findByRole("button", { name: "Cook" });
+
+  expect(primaries(sheet)).toEqual(["Cook"]);
+  await user.click(within(sheet).getByRole("radio", { name: "Meh" }));
+  expect(primaries(sheet)).toEqual(["Cook"]);
+});
+
 test("a rating being written at the Recipe sheet's foot survives the Week being fetched again", async () => {
   const cooked = emptyWeek("2026-10-26");
   Object.assign(cooked.slots[5] as Slot, {

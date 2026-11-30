@@ -308,6 +308,7 @@ export function WeekPage(props: {
                     ? (recipe, servings) => props.onCook(recipe, servings, { date: slot().date, meal: slot().meal })
                     : undefined
                 }
+                cookStepsDown={ratingLeads(slot())}
                 onClose={() => setOpened(undefined)}
                 foot={
                   <SlotFoot
@@ -903,8 +904,17 @@ function SlotFoot(props: {
 }
 
 /**
+ * Whether rating a Slot is what its Recipe sheet leads with: once cooked and until anyone rates it, Rate is
+ * the sheet's primary and Cook steps down. Rated, Cook leads again.
+ */
+function ratingLeads(slot: Slot): boolean {
+  return slot.recipe !== null && slot.cookedAt !== null && slot.ratings.length === 0;
+}
+
+/**
  * Rates a cooked Slot's Recipe, at the foot of its sheet: the choices in one row, and the note and Rate
- * only once one is picked, so the foot leaves the Recipe room until then.
+ * only once one is picked, so the foot leaves the Recipe room until then. Rate is the sheet's primary
+ * while rating it leads (`ratingLeads`); there is no primary before a choice is picked.
  */
 function RateForm(props: {
   client: MiseClient;
@@ -960,7 +970,11 @@ function RateForm(props: {
           {t("cooking.note")}
           <input maxLength={500} value={note()} onInput={(e) => setNote(e.currentTarget.value)} />
         </label>
-        <button type="submit" class="button-secondary" disabled={busy() || props.readOnly}>
+        <button
+          type="submit"
+          class={ratingLeads(props.slot) ? "button-primary" : "button-secondary"}
+          disabled={busy() || props.readOnly}
+        >
           {t("cooking.rate")}
         </button>
       </Show>
