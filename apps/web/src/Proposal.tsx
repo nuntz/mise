@@ -442,10 +442,13 @@ export function EffortBudgetsEditor(props: {
         {row("week")}
         {row("every")}
         <div class="budget-foot">
-          <p class="meta">
-            <span class="budget-key" aria-hidden="true" />
-            {t(props.next ? "effort.overriddenKeyNext" : "effort.overriddenKey")}
-          </p>
+          {/* The key, only while the Week shown's row has a cell for it to explain. */}
+          <Show when={WEEKDAYS.some(overridden)}>
+            <p class="meta">
+              <span class="budget-key" aria-hidden="true" />
+              {t(props.next ? "effort.overriddenKeyNext" : "effort.overriddenKey")}
+            </p>
+          </Show>
           <button type="submit" class="button-secondary" disabled={busy()}>
             {busy() ? t("slot.saving") : t("slot.save")}
           </button>
