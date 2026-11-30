@@ -884,7 +884,8 @@ test("clearing the Week asks first, in Mise's own sheet", async () => {
 });
 
 test("on Next Week, clearing the Week and its own Effort Budgets name Next Week", async () => {
-  const nextWeek = emptyWeek("2026-11-02");
+  // Next Week's Monday is its own, for the key to explain.
+  const nextWeek = { ...emptyWeek("2026-11-02"), effortBudgets: { ...DEFAULT_EFFORT_BUDGETS, monday: 30 } };
   Object.assign(nextWeek.slots[2] as Slot, { note: "Pizza night" });
   const { client, calls } = fakeClient({
     get_week: (input) => (input.date === "2026-11-02" ? { ok: true, value: nextWeek } : undefined),
@@ -896,7 +897,6 @@ test("on Next Week, clearing the Week and its own Effort Budgets name Next Week"
   expect(
     within(screen.getByRole("form", { name: "Effort Budgets" })).getByRole("group", { name: "This Week" }),
   ).toBeTruthy();
-  expect(screen.getByText("Only this Week")).toBeTruthy();
 
   await user.click(screen.getByRole("button", { name: "Next Week" }));
   await screen.findByRole("region", { name: "Monday, November 2" });
@@ -2138,6 +2138,26 @@ test("a budget set to the same for this Week and every Week is no override for t
       { name: "set_week_effort_budgets", input: { date: "2026-10-26", budgets: { monday: null } } },
     ]),
   );
+});
+
+test("Effort Budgets' key is hidden while the Week's budgets are every Week's, with nothing for it to explain", async () => {
+  const { client } = fakeClient();
+  const user = userEvent.setup();
+  render(() => <App client={client} />);
+  await screen.findByRole("region", { name: "Monday, October 26" });
+
+  await user.click(screen.getByRole("heading", { level: 2, name: "Effort Budgets" }));
+  expect(within(screen.getByRole("form", { name: "Effort Budgets" })).queryByText("Only this Week")).toBeNull();
+});
+
+test("Effort Budgets' key names this Week while its Monday is its own", async () => {
+  const { client } = fakeClient({ get_week: () => ({ ok: true, value: proposedWeek() }) });
+  const user = userEvent.setup();
+  render(() => <App client={client} />);
+  await screen.findByRole("region", { name: "Monday, October 26" });
+
+  await user.click(screen.getByRole("heading", { level: 2, name: "Effort Budgets" }));
+  expect(within(screen.getByRole("form", { name: "Effort Budgets" })).getByText("Only this Week")).toBeTruthy();
 });
 
 test("Effort Budgets run in the Week's own order of days, as its cards do", async () => {
