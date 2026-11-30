@@ -446,6 +446,35 @@ test("next Week is a tap away", async () => {
   expect(calls.filter((call) => call.name === "get_week").at(-1)?.input).toEqual({ date: "2026-11-02" });
 });
 
+test("while a Week loads, still blocks hold its Re-roll and Use it up's place, with nothing there to tap", async () => {
+  let answer: (result: ToolResult<unknown>) => void = () => {};
+  const { client } = fakeClient({
+    get_week: (input) => (input.date === "2026-11-02" ? new Promise((resolve) => (answer = resolve)) : undefined),
+  });
+  const user = userEvent.setup();
+  render(() => <App client={client} />);
+  await screen.findByRole("region", { name: "Monday, October 26" });
+
+  await user.click(screen.getByRole("button", { name: "Next Week" }));
+
+  const week = screen.getByRole("region", { name: "The Week" });
+  expect(within(week).getByText("Loading the Week…")).toBeTruthy();
+  const header = week.querySelector(".page-header") as HTMLElement;
+  // The controls' place is held, out of what is read aloud, as the still cards are.
+  const held = header.querySelector(".proposal-loading") as HTMLElement;
+  expect(held.getAttribute("aria-hidden")).toBe("true");
+  expect(held.querySelector("button, a, input, [tabindex]")).toBeNull();
+  expect(
+    within(header)
+      .getAllByRole("button")
+      .map((button) => button.textContent),
+  ).toEqual(["This Week", "Next Week"]);
+
+  answer({ ok: true, value: emptyWeek("2026-11-02") });
+  await screen.findByRole("region", { name: "Monday, November 2" });
+  expect(week.querySelector(".proposal-loading")).toBeNull();
+});
+
 test("a link to next Week, as the weekly proposal's notification gives, opens it once", async () => {
   window.history.replaceState(null, "", "/?week=next");
   onTestFinished(() => window.history.replaceState(null, "", "/"));

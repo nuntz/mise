@@ -63,6 +63,7 @@ import {
   nothingPlanned,
   PencilledChip,
   ProposalControls,
+  ProposalLoading,
   reasonText,
   recurringNightText,
   whoName,
@@ -249,7 +250,14 @@ export function WeekPage(props: {
           <NeedsConnection id={nextReasonId} online={!nextUnkept()} />
         </div>
         {props.banner}
-        <Show when={week()}>
+        <Show
+          when={week()}
+          fallback={
+            <Show when={!readOnly()}>
+              <ProposalLoading />
+            </Show>
+          }
+        >
           {(shown) => (
             <ProposalControls
               client={props.client}
