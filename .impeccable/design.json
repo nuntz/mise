@@ -1,0 +1,470 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-30T01:14:59Z",
+  "title": "Design System: Mise",
+  "extensions": {
+    "source": "apps/web/src/styles/tokens.css is the source of truth (ADR 0033); regenerate this file when it changes.",
+    "colorMeta": {
+      "surface": {
+        "role": "neutral",
+        "displayName": "Menu Card",
+        "canonical": "#fffdf9",
+        "oklch": "oklch(99.4% 0.006 84.6)",
+        "tonalRamp": ["#0c0b0a", "#262523", "#43423f", "#63615e", "#84827f", "#a6a5a2", "#cac9c7", "#efeeed"],
+        "kitchen": "#0f0d0b"
+      },
+      "surface-raised": {
+        "role": "neutral",
+        "displayName": "Menu Card Shade",
+        "canonical": "#f4efe7",
+        "oklch": "oklch(95.4% 0.012 79.8)",
+        "tonalRamp": ["#0c0b09", "#272521", "#45423d", "#65615a", "#86827b", "#a8a49f", "#ccc9c4", "#f0eeeb"],
+        "kitchen": "#1e1b18"
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Ruled Line",
+        "canonical": "#e8e2d9",
+        "oklch": "oklch(91.5% 0.014 78.3)",
+        "tonalRamp": ["#0c0b09", "#272521", "#45413c", "#656059", "#87827a", "#a9a49e", "#ccc9c3", "#f0eeea"],
+        "kitchen": "#3b3631"
+      },
+      "line-control": {
+        "role": "neutral",
+        "displayName": "Control Edge",
+        "canonical": "#948b81",
+        "oklch": "oklch(64.2% 0.018 70.4)",
+        "tonalRamp": ["#0d0b08", "#29241f", "#47413a", "#686057", "#898178", "#aba49c", "#cec8c2", "#f2eee9"],
+        "kitchen": "#6b645c"
+      },
+      "line-dashed": {
+        "role": "neutral",
+        "displayName": "Dotted Line",
+        "canonical": "#d6cec3",
+        "oklch": "oklch(85.5% 0.017 76.1)",
+        "tonalRamp": ["#0d0b08", "#28241f", "#46413a", "#676057", "#888178", "#aaa49c", "#cdc8c2", "#f1eee9"],
+        "kitchen": "#6b645c"
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Char",
+        "canonical": "#1a1714",
+        "oklch": "oklch(20.7% 0.008 67.4)",
+        "tonalRamp": ["#0c0b0a", "#272523", "#44413f", "#64605d", "#85827e", "#a7a4a1", "#cbc9c6", "#f0eeec"],
+        "kitchen": "#ffffff"
+      },
+      "ink-muted": {
+        "role": "neutral",
+        "displayName": "Smoked Ink",
+        "canonical": "#6b645c",
+        "oklch": "oklch(50.7% 0.015 71.2)",
+        "tonalRamp": ["#0d0b08", "#282420", "#46413b", "#666059", "#888179", "#aaa49d", "#cdc8c3", "#f1eeea"],
+        "kitchen": "#d2cbc2"
+      },
+      "plum": {
+        "role": "primary",
+        "displayName": "Damson",
+        "canonical": "#7a1f3d",
+        "oklch": "oklch(39.6% 0.127 5.2)",
+        "tonalRamp": ["#1b0208", "#411120", "#6b283b", "#964058", "#bc6278", "#d98b9c", "#f5b5c2", "#ffe1ea"],
+        "kitchen": "#ff9ebb"
+      },
+      "plum-ink": {
+        "role": "primary",
+        "displayName": "Damson Skin",
+        "canonical": "#6a1534",
+        "oklch": "oklch(35.3% 0.120 4.0)",
+        "tonalRamp": ["#1a0209", "#401321", "#692a3c", "#93435a", "#b9647a", "#d68d9e", "#f3b6c4", "#ffe2eb"],
+        "kitchen": "#ffc9da"
+      },
+      "plum-soft": {
+        "role": "primary",
+        "displayName": "Damson Cream",
+        "canonical": "#f7e4ea",
+        "oklch": "oklch(93.6% 0.022 356.3)",
+        "tonalRamp": ["#0e0a0b", "#2b2225", "#4a3e42", "#6b5d61", "#8d7d83", "#afa1a5", "#d1c6c9", "#f4ecee"],
+        "kitchen": "#3a1522"
+      },
+      "plum-line": {
+        "role": "primary",
+        "displayName": "Damson Line",
+        "canonical": "#d9a9ba",
+        "oklch": "oklch(78.3% 0.060 355.4)",
+        "tonalRamp": ["#13070c", "#331e26", "#563843", "#7b5462", "#9e7584", "#be99a6", "#dec0ca", "#fde8ef"],
+        "kitchen": "#6e2d44"
+      },
+      "on-plum": {
+        "role": "primary",
+        "displayName": "On Damson",
+        "canonical": "#ffffff",
+        "oklch": "oklch(100.0% 0.000 89.9)",
+        "tonalRamp": ["#0b0b0b", "#252525", "#424242", "#616161", "#828282", "#a5a5a5", "#c9c9c9", "#eeeeee"],
+        "kitchen": "#1a0a10"
+      },
+      "chip": {
+        "role": "neutral",
+        "displayName": "Oat",
+        "canonical": "#f1ebe2",
+        "oklch": "oklch(94.2% 0.014 78.3)",
+        "tonalRamp": ["#0c0b09", "#272521", "#45413c", "#656059", "#87827a", "#a9a49e", "#ccc9c3", "#f0eeea"],
+        "kitchen": "#2c2825"
+      },
+      "chip-ink": {
+        "role": "neutral",
+        "displayName": "Oat Ink",
+        "canonical": "#3a332c",
+        "oklch": "oklch(32.6% 0.016 67.2)",
+        "tonalRamp": ["#0d0b08", "#282420", "#46413b", "#676059", "#888179", "#aaa49d", "#cdc8c3", "#f1eeea"],
+        "kitchen": "#ffffff"
+      },
+      "warn": {
+        "role": "status",
+        "displayName": "Chili",
+        "canonical": "#a4201a",
+        "oklch": "oklch(46.8% 0.169 28.4)",
+        "tonalRamp": ["#210000", "#4b0504", "#781a14", "#a83128", "#cf564a", "#eb8376", "#ffb0a4", "#ffded5"],
+        "kitchen": "#ffb4ab"
+      },
+      "warn-soft": {
+        "role": "status",
+        "displayName": "Chili Wash",
+        "canonical": "#fce8e6",
+        "oklch": "oklch(94.6% 0.022 24.4)",
+        "tonalRamp": ["#0f0a09", "#2b2322", "#4b3f3d", "#6d5d5b", "#8e7e7c", "#b0a1a0", "#d2c6c5", "#f4eceb"],
+        "kitchen": "#4a110c"
+      },
+      "amber": {
+        "role": "status",
+        "displayName": "Burnt Honey",
+        "canonical": "#7a4b00",
+        "oklch": "oklch(45.6% 0.099 69.1)",
+        "tonalRamp": ["#160700", "#371f00", "#5c3909", "#83571d", "#a67841", "#c59d70", "#e3c3a0", "#ffead2"],
+        "kitchen": "#ffd27a"
+      },
+      "amber-soft": {
+        "role": "status",
+        "displayName": "Honey Wash",
+        "canonical": "#fff3d6",
+        "oklch": "oklch(96.6% 0.040 88.2)",
+        "tonalRamp": ["#0e0b04", "#2a2518", "#49412f", "#6a6049", "#8c8169", "#ada490", "#cfc9b8", "#f3eee3"],
+        "kitchen": "#3d2a00"
+      },
+      "leaf": {
+        "role": "status",
+        "displayName": "Bay Leaf",
+        "canonical": "#2e6b33",
+        "oklch": "oklch(47.3% 0.108 145.2)",
+        "tonalRamp": ["#011002", "#0c2d10", "#214d25", "#39703c", "#5a925c", "#84b385", "#b0d5b0", "#ddf7dd"],
+        "kitchen": "#9fe0a4"
+      },
+      "leaf-soft": {
+        "role": "status",
+        "displayName": "Bay Wash",
+        "canonical": "#e3f2e4",
+        "oklch": "oklch(94.6% 0.024 147.3)",
+        "tonalRamp": ["#090c09", "#202721", "#3c453c", "#59655a", "#7a867b", "#9ea89e", "#c3ccc4", "#eaf0eb"],
+        "kitchen": "#11311a"
+      },
+      "on-leaf": {
+        "role": "status",
+        "displayName": "On Bay Leaf",
+        "canonical": "#ffffff",
+        "oklch": "oklch(100.0% 0.000 89.9)",
+        "tonalRamp": ["#0b0b0b", "#252525", "#424242", "#616161", "#828282", "#a5a5a5", "#c9c9c9", "#eeeeee"],
+        "kitchen": "#0f0d0b"
+      },
+      "photo-placeholder": {
+        "role": "neutral",
+        "displayName": "Crust",
+        "canonical": "#c8a98a",
+        "oklch": "oklch(75.4% 0.056 66.8)",
+        "tonalRamp": ["#120903", "#302213", "#523e29", "#755c41", "#987d61", "#b8a089", "#d9c5b3", "#f9ecdf"],
+        "kitchen": "#4a3b2e"
+      },
+      "on-photo": {
+        "role": "neutral",
+        "displayName": "On Photo",
+        "canonical": "#ffffff",
+        "oklch": "oklch(100.0% 0.000 89.9)",
+        "tonalRamp": ["#0b0b0b", "#252525", "#424242", "#616161", "#828282", "#a5a5a5", "#c9c9c9", "#eeeeee"]
+      },
+      "scrim": {
+        "role": "neutral",
+        "displayName": "Scrim",
+        "canonical": "#000000c7",
+        "oklch": "oklch(0.0% 0.000 0.0)",
+        "tonalRamp": ["#0b0b0b", "#252525", "#424242", "#616161", "#828282", "#a5a5a5", "#c9c9c9", "#eeeeee"],
+        "kitchen": "#6b645c"
+      },
+      "backdrop": {
+        "role": "neutral",
+        "displayName": "Backdrop",
+        "canonical": "#1a171473",
+        "oklch": "oklch(20.7% 0.008 67.4)",
+        "tonalRamp": ["#0c0b0a", "#272523", "#44413f", "#64605d", "#85827e", "#a7a4a1", "#cbc9c6", "#f0eeec"],
+        "kitchen": "#000000b3"
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "A screen's title, once, at the top."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "A dish's name on its own page or sheet."
+      },
+      "title-sm": {
+        "displayName": "Title small",
+        "purpose": "A section head (h2), such as a Store Section."
+      },
+      "title-card": {
+        "displayName": "Title card",
+        "purpose": "A dish's name on a Week card."
+      },
+      "numeral": {
+        "displayName": "Numeral",
+        "purpose": "A quantity on the Grocery List."
+      },
+      "step": {
+        "displayName": "Step",
+        "purpose": "The step being cooked, read at arm's length."
+      },
+      "item": {
+        "displayName": "Item",
+        "purpose": "A thing's name in a list, and the answers that name its state."
+      },
+      "field": {
+        "displayName": "Field",
+        "purpose": "What's typed in a field; never under 16px."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Running text and explanations."
+      },
+      "button": {
+        "displayName": "Button",
+        "purpose": "Primary, secondary and quiet buttons."
+      },
+      "meta": {
+        "displayName": "Meta",
+        "purpose": "The line under a name."
+      },
+      "strip": {
+        "displayName": "Strip",
+        "purpose": "Row buttons and the meal strip under a Week card."
+      },
+      "chip": {
+        "displayName": "Chip",
+        "purpose": "Chip text."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Uppercase overlines (h3) and nav labels."
+      }
+    },
+    "shadows": [
+      {
+        "name": "sheet",
+        "value": "0 -8px 24px #1a171433",
+        "kitchen": "0 -8px 24px #000000b3",
+        "purpose": "The bottom sheet only."
+      },
+      {
+        "name": "focus-ring",
+        "value": "0 0 0 2px #fffdf9, 0 0 0 4px #7a1f3d",
+        "kitchen": "0 0 0 2px #0f0d0b, 0 0 0 4px #ff9ebb",
+        "purpose": "Every focusable control on :focus-visible, in place of the browser's outline."
+      }
+    ],
+    "motion": [
+      {
+        "name": "duration-control",
+        "value": "120ms",
+        "purpose": "A control's background and colour changing state."
+      },
+      {
+        "name": "duration-sheet",
+        "value": "200ms",
+        "purpose": "A bottom sheet rising 24px and fading in."
+      },
+      {
+        "name": "duration-screen",
+        "value": "320ms",
+        "purpose": "A change of screen."
+      },
+      {
+        "name": "ease-in",
+        "value": "cubic-bezier(0.2, 0, 0, 1)",
+        "purpose": "Things arriving: state changes and sheets."
+      },
+      {
+        "name": "ease-out",
+        "value": "cubic-bezier(0.4, 0, 1, 1)",
+        "purpose": "Things leaving."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "0ms",
+        "purpose": "prefers-reduced-motion sets every duration to zero."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "app-max",
+        "value": "600px",
+        "purpose": "The phone column; wider screens centre it."
+      }
+    ],
+    "themes": {
+      "kitchen": {
+        "selector": "[data-theme=\"kitchen\"]",
+        "purpose": "Kitchen mode: colour, type and size tokens only, never layout; not tied to prefers-color-scheme."
+      }
+    }
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one plum action on a screen or sheet, low and within reach.",
+      "html": "<button class=\"ds-btn-primary\"><svg viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 5v14M5 12h14\"/></svg>Add a line</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2, 8px); min-height: var(--control, 52px); padding: var(--space-2, 8px) var(--space-4, 16px); border: var(--hairline, 1px) solid var(--plum, #7a1f3d); border-radius: 9999px; background: var(--plum, #7a1f3d); color: var(--on-plum, #fff); font: var(--type-button, 700 15px/20px Inter, system-ui, sans-serif); cursor: pointer; transition: background-color 120ms cubic-bezier(0.2, 0, 0, 1), color 120ms cubic-bezier(0.2, 0, 0, 1); } .ds-btn-primary:hover { background: var(--plum-ink, #6a1534); } .ds-btn-primary:focus-visible { outline: none; box-shadow: var(--focus-ring, 0 0 0 2px #fffdf9, 0 0 0 4px #7a1f3d); }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "A full-size action beside the primary, in a 2px Char outline.",
+      "html": "<button class=\"ds-btn-secondary\"><svg viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5\"/></svg>Rebuild</button>",
+      "css": ".ds-btn-secondary { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2, 8px); min-height: var(--control, 52px); padding: var(--space-2, 8px) var(--space-4, 16px); border: 2px solid var(--ink, #1a1714); border-radius: 9999px; background: transparent; color: var(--ink, #1a1714); font: var(--type-button, 700 15px/20px Inter, system-ui, sans-serif); cursor: pointer; transition: background-color 120ms cubic-bezier(0.2, 0, 0, 1); } .ds-btn-secondary:hover { background: var(--surface-raised, #f4efe7); } .ds-btn-secondary:focus-visible { outline: none; box-shadow: var(--focus-ring, 0 0 0 2px #fffdf9, 0 0 0 4px #7a1f3d); }"
+    },
+    {
+      "name": "Row Button",
+      "kind": "button",
+      "refersTo": "button-row",
+      "description": "The hairline pill every bare button takes; a header action such as Ran out.",
+      "html": "<button class=\"ds-btn-row\"><svg viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"6\" y=\"7\" width=\"12\" height=\"14\" rx=\"2\"/><path d=\"M8 7V4h8v3M6 12h12\"/></svg>Ran out</button>",
+      "css": ".ds-btn-row { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2, 8px); min-height: var(--touch-min, 44px); padding: var(--space-2, 8px) var(--space-3, 12px); border: var(--hairline, 1px) solid var(--line-control, #948b81); border-radius: 9999px; background: transparent; color: var(--ink, #1a1714); font: var(--type-strip, 600 13px/18px Inter, system-ui, sans-serif); cursor: pointer; transition: background-color 120ms cubic-bezier(0.2, 0, 0, 1), color 120ms cubic-bezier(0.2, 0, 0, 1); } .ds-btn-row:hover { background: var(--surface-raised, #f4efe7); } .ds-btn-row:focus-visible { outline: none; box-shadow: var(--focus-ring, 0 0 0 2px #fffdf9, 0 0 0 4px #7a1f3d); } .ds-btn-row:disabled { cursor: not-allowed; border-style: dashed; color: var(--ink-muted, #6b645c); background: transparent; }"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "A 48px field at 16px type, outlined at 2px; the outline turns Damson on focus.",
+      "html": "<input class=\"ds-input\" type=\"text\" placeholder=\"Search Recipes\" />",
+      "css": ".ds-input { width: 100%; min-height: var(--field, 48px); padding: var(--space-2, 8px) var(--space-3, 12px); border: 2px solid var(--line-control, #948b81); border-radius: var(--radius-md, 12px); background: var(--surface, #fffdf9); color: var(--ink, #1a1714); font: var(--type-field, 400 16px/22px Inter, system-ui, sans-serif); } .ds-input:focus { border-color: var(--plum, #7a1f3d); } .ds-input:focus-visible { outline: none; box-shadow: var(--focus-ring, 0 0 0 2px #fffdf9, 0 0 0 4px #7a1f3d); }"
+    },
+    {
+      "name": "Segmented Control",
+      "kind": "nav",
+      "refersTo": "segmented",
+      "description": "Equal segments in a raised track; the chosen one fills Char.",
+      "html": "<div class=\"ds-segmented\"><button aria-pressed=\"true\">This Week</button><button aria-pressed=\"false\">Next Week</button></div>",
+      "css": ".ds-segmented { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: var(--space-1, 4px); padding: var(--space-1, 4px); border-radius: var(--radius-md, 12px); background: var(--surface-raised, #f4efe7); } .ds-segmented button { min-height: var(--touch-min, 44px); border: 0; border-radius: 8px; background: transparent; color: var(--ink, #1a1714); font: var(--type-button, 700 15px/20px Inter, system-ui, sans-serif); cursor: pointer; transition: background-color 120ms cubic-bezier(0.2, 0, 0, 1), color 120ms cubic-bezier(0.2, 0, 0, 1); } .ds-segmented button[aria-pressed=\"true\"] { background: var(--ink, #1a1714); color: var(--surface, #fffdf9); } .ds-segmented button:focus-visible { outline: none; box-shadow: var(--focus-ring, 0 0 0 2px #fffdf9, 0 0 0 4px #7a1f3d); }"
+    },
+    {
+      "name": "Status Chips",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "Each colour means one thing: plum Mise's mark, leaf done, amber caution, warn a Conflict.",
+      "html": "<div class=\"ds-chips\"><span class=\"ds-chip ds-chip-plum\">Pencilled</span><span class=\"ds-chip ds-chip-leaf\">Cooked</span><span class=\"ds-chip ds-chip-amber\">Unknown</span><span class=\"ds-chip ds-chip-warn\">Peanut</span><span class=\"ds-chip\">Chicken</span></div>",
+      "css": ".ds-chips { display: flex; flex-wrap: wrap; gap: var(--space-2, 8px); } .ds-chip { display: inline-flex; align-items: center; gap: var(--space-1, 4px); min-height: 28px; padding: var(--space-1, 4px) var(--space-3, 12px); border-radius: 9999px; background: var(--chip, #f1ebe2); color: var(--chip-ink, #3a332c); font: var(--type-chip, 700 12px/16px Inter, system-ui, sans-serif); } .ds-chip-plum { background: var(--plum-soft, #f7e4ea); color: var(--plum-ink, #6a1534); } .ds-chip-leaf { background: var(--leaf-soft, #e3f2e4); color: var(--leaf, #2e6b33); } .ds-chip-amber { background: var(--amber-soft, #fff3d6); color: var(--amber, #7a4b00); } .ds-chip-warn { background: var(--warn-soft, #fce8e6); color: var(--warn, #a4201a); }"
+    },
+    {
+      "name": "Banner",
+      "kind": "custom",
+      "refersTo": "banner-plum",
+      "description": "A sentence and its one action on a soft wash, such as the pantry check.",
+      "html": "<div class=\"ds-banner\"><p>Pantry check: 4 Staples</p><button>Check now</button></div>",
+      "css": ".ds-banner { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-2, 8px) var(--space-3, 12px); padding: var(--space-3, 12px) var(--space-4, 16px); border-radius: var(--radius-md, 12px); background: var(--plum-soft, #f7e4ea); color: var(--plum-ink, #6a1534); font: var(--type-meta, 400 14px/19px Inter, system-ui, sans-serif); font-weight: 600; } .ds-banner p { margin: 0; flex: 1 1 12em; } .ds-banner button { flex: none; min-height: var(--touch-min, 44px); padding: var(--space-2, 8px) var(--space-4, 16px); border: var(--hairline, 1px) solid var(--plum, #7a1f3d); border-radius: 9999px; background: var(--plum, #7a1f3d); color: var(--on-plum, #fff); font: var(--type-button, 700 15px/20px Inter, system-ui, sans-serif); cursor: pointer; } .ds-banner button:focus-visible { outline: none; box-shadow: var(--focus-ring, 0 0 0 2px #fffdf9, 0 0 0 4px #7a1f3d); }"
+    },
+    {
+      "name": "Week Card",
+      "kind": "card",
+      "refersTo": "thumb",
+      "description": "A day's dinner: photo square, day and chips, the dish in serif, a meta line when its Leftovers or Guests change the cooking, and the plum Cook circle.",
+      "html": "<article class=\"ds-week-card\"><div class=\"ds-thumb\"></div><div class=\"ds-dish\"><div class=\"ds-day\"><span class=\"ds-overline\">Mon 23</span><span class=\"ds-mini-chip\">Pencilled</span></div><h3 class=\"ds-dish-title\">Sheet-Pan Lemon Chicken</h3><p class=\"ds-meta\">With 2 Guests</p></div><button class=\"ds-cook\" aria-label=\"Cook\"><svg viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 11h16v2a6 6 0 0 1-6 6h-4a6 6 0 0 1-6-6zM9 7v1M12 5v3M15 7v1\"/></svg></button></article>",
+      "css": ".ds-week-card { display: flex; align-items: center; gap: var(--space-3, 12px); padding: var(--space-2, 8px) 0; border-bottom: var(--hairline, 1px) solid var(--line, #e8e2d9); background: var(--surface, #fffdf9); color: var(--ink, #1a1714); } .ds-thumb { flex: none; width: var(--thumb-slot, 48px); height: var(--thumb-slot, 48px); border-radius: var(--radius-md, 12px); background: var(--photo-placeholder, #c8a98a); } .ds-dish { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; } .ds-day { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1, 4px); } .ds-overline { font: var(--type-label, 800 12px/16px Inter, system-ui, sans-serif); letter-spacing: 0.1em; text-transform: uppercase; color: var(--plum, #7a1f3d); } .ds-mini-chip { padding: 2px var(--space-2, 8px); border-radius: 9999px; background: var(--plum-soft, #f7e4ea); color: var(--plum-ink, #6a1534); font: var(--type-chip, 700 12px/16px Inter, system-ui, sans-serif); } .ds-dish-title { margin: 0; font: var(--type-title-card, 600 18px/22px Fraunces, Georgia, serif); } .ds-meta { margin: 0; font: var(--type-meta, 400 14px/19px Inter, system-ui, sans-serif); color: var(--ink-muted, #6b645c); } .ds-cook { flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--touch-min, 44px); height: var(--touch-min, 44px); padding: 0; border: var(--hairline, 1px) solid var(--plum, #7a1f3d); border-radius: 9999px; background: var(--plum, #7a1f3d); color: var(--on-plum, #fff); cursor: pointer; } .ds-cook:focus-visible { outline: none; box-shadow: var(--focus-ring, 0 0 0 2px #fffdf9, 0 0 0 4px #7a1f3d); }"
+    },
+    {
+      "name": "Bottom Nav",
+      "kind": "nav",
+      "refersTo": "nav",
+      "description": "Five equal tabs above the safe area; the current one turns Damson.",
+      "html": "<nav class=\"ds-nav\"><button aria-current=\"page\"><svg viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"5\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M3 10h18M8 3v4M16 3v4\"/></svg>Week</button><button><svg viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 4h6a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H4z\"/><path d=\"M20 4h-6a3 3 0 0 0-3 3v13a2 2 0 0 1 2-2h7z\"/></svg>Recipes</button><button><svg viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 10h18l-2 10H5z\"/><path d=\"M8 10l3-6M16 10l-3-6\"/></svg>Groceries</button></nav>",
+      "css": ".ds-nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: var(--hairline, 1px) solid var(--line, #e8e2d9); background: var(--surface, #fffdf9); } .ds-nav button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-1, 4px); height: var(--nav, 64px); padding: var(--space-1, 4px); border: 0; background: transparent; color: var(--ink-muted, #6b645c); font: var(--type-label, 800 12px/16px Inter, system-ui, sans-serif); font-weight: 700; cursor: pointer; transition: color 120ms cubic-bezier(0.2, 0, 0, 1); } .ds-nav button:hover { color: var(--ink, #1a1714); } .ds-nav button[aria-current=\"page\"] { color: var(--plum, #7a1f3d); font-weight: 800; } .ds-nav button:focus-visible { outline: none; box-shadow: var(--focus-ring, 0 0 0 2px #fffdf9, 0 0 0 4px #7a1f3d); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Neighbourhood Bistro",
+    "overview": "Mise looks like the menu at the place round the corner that the family goes back to: a cream card, dish names set in a warm serif, one damson accent like the wine list, and service that never makes you wait. The Household chose this direction (\"Bistro\", Direction B, issue #3) on its first design canvas. Its warmth comes from the paper, the serif and the photos of the food, never from ornament. Everything else is plain on purpose. The screens are used with one hand in a bright aisle and with wet hands at arm's length, so the system is sure-footed and plain: large, obvious targets, one plum action per screen, and nothing that needs a second look.\n\nIt is a phone column (600px at most) of hairline-ruled rows, pill controls and bottom sheets. The density is moderate: a Week shows a few days per screen, each a dinner card with its photo square, and lists are rows tall enough to tap without aiming. Colour other than plum appears only where it means something (a status, a safety conflict, Mise's own marks), so a glance at the screen reads the state.\n\nKitchen mode is not a dark mode. It is the same bistro after closing: near-black ground, the damson lifted to a bright pink so it reads across the kitchen, type a size larger and a weight heavier, and hairlines doubled. It changes colours and sizes, never the layout, and it is a choice the device makes for the kitchen, so it never follows `prefers-color-scheme`.",
+    "keyCharacteristics": [
+      "Warm cream paper with near-black ink; one damson accent.",
+      "Fraunces for what you'd read on a menu (screen titles, dish names, quantities); Inter for everything you operate.",
+      "Pill-shaped controls, 44px minimum, with the primary action in plum and low on the screen.",
+      "Hairlines separate; only the bottom sheet and the focus ring float.",
+      "Status colours each mean one thing: leaf, amber, warn, plum.",
+      "A Kitchen mode theme that swaps tokens and never moves a thing."
+    ],
+    "rules": [
+      {
+        "name": "The One Damson Rule",
+        "body": "A screen or sheet has exactly one plum-filled action. The one exception is the Week, where each dinner card's Cook is its card's primary, an icon in the same fill.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Meaning Rule",
+        "body": "A status colour means one thing everywhere: leaf is done or stocked, amber is caution or unknown, warn is a safety Conflict or Out, plum is Mise's own mark. A colour never decorates.",
+        "section": "colors"
+      },
+      {
+        "name": "The No Hex Rule",
+        "body": "`app.css` uses the tokens only. A colour a screen needs and lacks becomes a new token in `tokens.css`, defined in both themes.",
+        "section": "colors"
+      },
+      {
+        "name": "The Menu Voice Rule",
+        "body": "Fraunces is only for titles, dish names and quantities. Never set two serif heads in a row: h2 is the section head, h3 an uppercase overline, h4 body type at 600.",
+        "section": "typography"
+      },
+      {
+        "name": "The Wrap, Never Clamp Rule",
+        "body": "Titles wrap and never truncate or clamp, so a long dish name or a translation 40% longer (the `?pseudo` locale) still fits.",
+        "section": "typography"
+      },
+      {
+        "name": "The Touch Floor Rule",
+        "body": "Nothing tappable is under 44px (`touch-min`), and a control is 52px (`control`, 56px in Kitchen mode). A small chip that leads somewhere sits inside a full-size tap target.",
+        "section": "layout"
+      },
+      {
+        "name": "The Hairline Rule",
+        "body": "Hairlines separate; only a sheet and the focus ring float. A card that wants depth gets a tint or a hairline box, never a shadow.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do colour, size and space only with tokens from `tokens.css`, and add a token there (in both themes) before using a new value.",
+      "Do keep one plum action per screen or sheet, low on the screen.",
+      "Do keep every tap target at 44px or more, and controls at 52px.",
+      "Do set dish names, screen titles and quantities in Fraunces, and everything operable in Inter.",
+      "Do separate with hairlines (`line`) and raise with a tint (`surface-raised`).",
+      "Do check every screen in Daylight, Kitchen mode and the `?pseudo` locale (`bun run screenshot --screens --variants daylight,kitchen,pseudo`).",
+      "Do write a disabled control's reason under it."
+    ],
+    "donts": [
+      "Don't write a hex, rgb or px value in `app.css` that a token covers.",
+      "Don't let Kitchen mode change the layout, or follow `prefers-color-scheme`: it is a choice for the kitchen, not a dark mode.",
+      "Don't use a status colour to decorate; leaf, amber, warn and plum each mean one thing.",
+      "Don't add shadows to cards; only the sheet and the focus ring float.",
+      "Don't clamp or truncate a title, or write uppercase into a message.",
+      "Don't fill a disabled control or fade it with opacity; it is a dashed outline.",
+      "Don't show the browser's checkbox, list markers or focus outline.",
+      "Don't shimmer a skeleton.",
+      "Don't load fonts or anything else from a third party, or add CSS-in-JS or a utility framework.",
+      "Don't set typed text under 16px."
+    ]
+  }
+}

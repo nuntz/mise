@@ -645,6 +645,16 @@ article:not([class]) {
   flex: 1 1 12em;
 }
 
+/* A Slot's Overrides: settled, so quieter than a Conflict nobody has overridden. A sentence a line in the
+ * warn ink at the meta size, on no fill of its own, so it reads on a card's ground and on today's. */
+.override-note {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font: var(--type-meta);
+  color: var(--warn);
+}
+
 .banner .icon {
   flex: none;
 }
@@ -942,13 +952,8 @@ fieldset > .toggle-chip {
   width: 28%;
 }
 
-.sk-title-sm,
 .sk-section {
   height: 20px;
-  width: 50%;
-}
-
-.sk-section {
   width: 38%;
 }
 
@@ -957,14 +962,23 @@ fieldset > .toggle-chip {
   width: 64%;
 }
 
-.sk-meta {
-  height: 14px;
-  width: 44%;
-}
-
 .sk-body {
   height: 15px;
   width: 80%;
+}
+
+/* A Week card's day and dish name, a line each in the card's own type, so they grow with kitchen mode
+ * as the card does. */
+.sk-day {
+  font: var(--type-label);
+  height: 1lh;
+  width: 28%;
+}
+
+.sk-dish-title {
+  font: var(--type-title-card);
+  height: 1lh;
+  width: 64%;
 }
 
 /* In under the card's name, as the strip is, and centred in the strip's height. */
@@ -974,6 +988,48 @@ fieldset > .toggle-chip {
   width: 36%;
   margin-block: calc((var(--touch-min) - var(--sk-line)) / 2);
   margin-inline-start: calc(var(--thumb-slot) + var(--space-3));
+}
+
+/* A loading Week's Re-roll and Use it up: a pill a row button's size, in its type and around its words,
+ * unseen, so it grows with kitchen mode as the button does. */
+.sk-control {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--touch-min);
+  padding: var(--space-2) var(--space-3);
+  border: var(--hairline) solid transparent;
+  border-radius: var(--radius-full);
+  font: var(--type-strip);
+  color: transparent;
+  user-select: none;
+}
+
+.sk-control .icon {
+  width: var(--icon-button);
+  height: var(--icon-button);
+  flex: none;
+}
+
+/* A loading Week's hint: a block over each line its unseen words will take. */
+.sk-words {
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  color: transparent;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  user-select: none;
+}
+
+.sk-words > .chip {
+  visibility: hidden;
+}
+
+/* Under the switch as the controls it stands for are, at the header's gap. */
+.proposal-loading {
+  display: flex;
+  flex-direction: column;
+  gap: inherit;
 }
 
 .sk-tick {
@@ -1079,6 +1135,13 @@ fieldset > .toggle-chip {
   padding: var(--space-3) var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom, 0px));
   border-top: var(--hairline) solid var(--line);
   background: var(--surface);
+}
+
+/* A field focused in the body, such as a refusal's reason, scrolls into view clear of the foot over
+   it, as high as `SheetFoot` measures it (the foot of a form, such as the Slot form's, is in its form),
+   and a space keeps the field off its edge. */
+.sheet:has(.sheet-foot) {
+  scroll-padding-bottom: calc(var(--sheet-foot-height, 0px) + var(--space-4));
 }
 
 /* Smaller actions side by side above the foot's primary, each taking its share of the line. */
@@ -1270,6 +1333,11 @@ fieldset > .toggle-chip {
   gap: 0;
 }
 
+/* The switch keeps the page's width with its reason under it. */
+.week-switch {
+  align-items: stretch;
+}
+
 .week-screen .segmented button {
   border-radius: var(--radius-md);
 }
@@ -1302,8 +1370,10 @@ fieldset > .toggle-chip {
   --line-dashed: var(--plum-line);
 }
 
-/* The Pencilled chip is plum-soft itself, so on today's ground it sits on the page's. */
-.day[aria-current="date"] .chip-plum {
+/* The Pencilled chip is plum-soft itself, and a Conflict's warn-soft chip and banner all but match the
+ * tint, so on today's ground they sit on the page's, in their own ink. A sheet opened from today's day
+ * is on its own ground, so its banners keep their fill. */
+.day[aria-current="date"] :is(.chip-plum, .chip-warn, .banner-warn):not(.sheet *) {
   background: var(--surface);
 }
 
@@ -1445,9 +1515,9 @@ fieldset > .toggle-chip {
   height: var(--thumb-slot);
 }
 
-/* Under a card, its banners and overridden Conflicts start where its name does, a banner tighter than a
+/* Under a card, its banners and its Overrides' note start where its name does, a banner tighter than a
  * screen's. */
-.slot-card > :is(.banner, .chips) {
+.slot-card > :is(.banner, .override-note) {
   margin-inline-start: calc(var(--thumb-slot) + var(--space-3));
 }
 
@@ -1582,20 +1652,9 @@ fieldset > .toggle-chip {
   background: var(--surface);
 }
 
-/* The Slot form's sheet: no box of its own, and Save and Cancel held in view at its foot. */
-.slot-form.sheet-body {
-  padding: 0 var(--space-4);
-  border: 0;
-  border-radius: 0;
-}
-
-.slot-form.sheet-body > .actions {
-  position: sticky;
-  bottom: 0;
-  margin-inline: calc(-1 * var(--space-4));
-  padding: var(--space-3) var(--space-4) var(--space-4);
-  border-top: var(--hairline) solid var(--line);
-  background: var(--surface);
+/* The Slot form's fields, straight under its header; Save and Cancel are held at the sheet's foot. */
+.slot-form-body {
+  padding-block: 0 var(--space-4);
 }
 
 /* The Slot form's Recipe: the chosen dish by its photo and title, a field that opens Choose a Recipe. */
@@ -1767,6 +1826,13 @@ fieldset > .toggle-chip {
   padding-inline-end: var(--space-2);
 }
 
+/* A breakfast's or lunch's title that opens its Recipe: a tap target as tall as its line. */
+.meal-row-title .dish-open {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-min);
+}
+
 /* The meal, what's planned, then its action, which goes under them when a long translation needs the room. */
 .meal-row-line {
   display: flex;
@@ -1899,14 +1965,17 @@ fieldset > .toggle-chip {
   background: var(--plum-soft);
 }
 
+/* A sample of such a cell, drawn as the cell is (its border, ground and radius) and wider than tall, as
+ * wide as a field is high, so it reads as a piece of the grid rather than a box to tick; tall enough that
+ * the radius leaves it a rounded cell, not a switch's capsule. */
 .budget-key {
   display: inline-block;
-  width: var(--space-4);
-  height: var(--space-4);
+  width: var(--field);
+  height: var(--space-8);
   margin-inline-end: var(--space-2);
   border: 2px solid var(--plum);
-  border-radius: var(--radius-sm);
-  vertical-align: -1px;
+  border-radius: var(--radius-md);
+  vertical-align: middle;
 }
 
 .budget-foot {
@@ -1914,6 +1983,11 @@ fieldset > .toggle-chip {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
+}
+
+/* Save keeps the foot's end when the key isn't shown. */
+.budget-foot > button {
+  margin-inline-start: auto;
 }
 
 .week-screen > .button-danger {

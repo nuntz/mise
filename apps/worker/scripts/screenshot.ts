@@ -24,12 +24,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { addDays, HOUSEHOLD_AGENT, recipePhotoPath, type Week } from "@mise/domain";
 import { AgentClient } from "agents/client";
-import { type Browser, chromium, devices, type Locator, type Page } from "playwright";
+import { type Browser, chromium, devices, type Locator, type Page, type WebSocketRoute } from "playwright";
 import sampleHousehold from "../../../fixtures/sample-household.json";
 import sampleWeek from "../../../fixtures/sample-week.json";
 
-// Away from `bun run dev`'s 8787, so a local deployment can keep running alongside.
-const PORT = 8797;
+// Away from `bun run dev`'s 8787, so a local deployment can keep running alongside. SCREENSHOT_PORT
+// moves it (and the inspector, a thousand above) so worktrees can take screens at once.
+const PORT = Number(process.env.SCREENSHOT_PORT ?? 8797);
 const host = `localhost:${PORT}`;
 const repo = join(import.meta.dir, "../../..");
 const out = join(repo, "docs/screenshots");
@@ -258,7 +259,8 @@ async function seedTheRest(agent: AgentClient, ids: Map<string, number>) {
 
 /**
  * This Week proposed with every dinner the Household's own, so Re-roll is disabled and says why; and
- * next Week's pencilled dinners after its Monday and Tuesday, using up broccoli and apples.
+ * next Week's pencilled dinners after its Monday and Tuesday, using up broccoli and apples. This Week's
+ * Sunday then has a longer Effort Budget of its own, for Effort Budgets' key to explain.
  */
 async function proposeWeeks(agent: AgentClient) {
   const thisWeek = (await call(agent, "get_week", {})) as Week;
@@ -267,14 +269,75 @@ async function proposeWeeks(agent: AgentClient) {
   await call(agent, "propose_week", { date: thisWeek.startDate });
   await call(agent, "set_use_up", { date: next, items: ["broccoli", "apple"] });
   await call(agent, "propose_week", { date: next });
+  // Longer than every Week's, so no dinner already planned is over it.
+  await call(agent, "set_week_effort_budgets", { date: thisWeek.startDate, budgets: { sunday: 150 } });
+}
+
+/**
+ * This Week as the Household lives in it: its first dinner cooked, so it can be rated; Tuesday's lunch
+ * Minestrone; Robin newly allergic to fish, so Salmon Teriyaki Bowls, planned before, carries a Conflict
+ * nobody has overridden (ADR 0012) beside its Guest's Override; and Friday's dinner Shiso Rice Bowls, whose Unresolved Ingredients
+ * may hold what anyone eating can't, planned anyway with a reason for each of them.
+ */
+async function liveIn(agent: AgentClient, ids: Map<string, number>) {
+  const thisWeek = (await call(agent, "get_week", {})) as Week;
+  await call(agent, "mark_cooked", { date: thisWeek.startDate, meal: "dinner" });
+  // A lunch with a Recipe, for its line unfolded under the day's dinner.
+  await call(agent, "set_slot", {
+    date: addDays(thisWeek.startDate, 1),
+    meal: "lunch",
+    kind: "recipe",
+    recipeId: ids.get("Minestrone"),
+  });
+  const { members } = (await call(agent, "get_household", {})) as {
+    members: { id: number; name: string; constraints: unknown[] }[];
+  };
+  // A Guest allergic to soy at Sunday's Salmon Teriyaki Bowls, planned anyway, before Robin's fish
+  // allergy: its card then carries a Conflict nobody has overridden beside an Override.
+  await call(agent, "set_guests", {
+    date: addDays(thisWeek.startDate, 6),
+    meal: "dinner",
+    guests: 1,
+    guestConstraints: [{ kind: "allergy", allergen: "soy" }],
+    overrides: [{ who: "guests", allergen: "soy", reason: "Theirs without the soy sauce" }],
+  });
+  const robin = members.find((member) => member.name === "Robin");
+  if (!robin) throw new Error("No sample Member Robin");
+  await call(agent, "update_member_constraints", {
+    id: robin.id,
+    constraints: [...robin.constraints, { kind: "allergy", allergen: "fish" }],
+  });
+  const shiso = {
+    date: addDays(thisWeek.startDate, 4),
+    meal: "dinner",
+    kind: "recipe",
+    recipeId: ids.get("Shiso Rice Bowls"),
+  };
+  // Refused first, for the Conflicts to override: one Override per person and Allergen.
+  const refused = (await agent.call("callTool", ["set_slot", shiso])) as {
+    ok: boolean;
+    error?: { code: string; conflicts?: { who: number | "guests"; allergen: string }[] };
+  };
+  if (refused.ok || refused.error?.code !== "constraint_conflict")
+    throw new Error("Shiso Rice Bowls was expected to be refused for its Conflicts");
+  const overrides = [
+    ...new Map(
+      (refused.error.conflicts ?? []).map(({ who, allergen }) => [
+        `${who}:${allergen}`,
+        { who, allergen, reason: "We checked the furikake and ginger labels" },
+      ]),
+    ).values(),
+  ];
+  await call(agent, "set_slot", { ...shiso, overrides });
 }
 
 /**
  * How far the sample Household is seeded when a screen is taken, in the order the run seeds them:
  * `setup` before the Household exists, `empty` set up with nothing planned, `before-propose` with every
- * sample Recipe, dinner and the rest in but neither Week proposed, and `proposed` as the seed ends.
+ * sample Recipe, dinner and the rest in but neither Week proposed, `proposed` with both proposed, and
+ * `lived-in` as the seed ends, with a dinner cooked and Conflicts on the Week.
  */
-const STAGES = ["setup", "empty", "before-propose", "proposed"] as const;
+const STAGES = ["setup", "empty", "before-propose", "proposed", "lived-in"] as const;
 type Stage = (typeof STAGES)[number];
 
 /** What seeding on to each stage from the one before it adds. */
@@ -285,6 +348,7 @@ const SEED_TO: Record<Exclude<Stage, "setup">, (agent: AgentClient, ids: Map<str
     await seedTheRest(agent, ids);
   },
   proposed: proposeWeeks,
+  "lived-in": liveIn,
 };
 
 /** The Ready-made dish seeded, whose product the add-dish form then finds already an Item. */
@@ -335,9 +399,11 @@ const SETTINGS = [
  */
 type Screen = {
   name: string;
-  /** How far the Household is seeded when it's taken: `proposed`, as the seed ends, unless it says. */
+  /** How far the Household is seeded when it's taken: `proposed` unless it says. */
   stage?: Stage;
   path?: string;
+  /** Run on the fresh page before it opens the screen's path, such as to route its connection. */
+  before?: (page: Page) => Promise<void>;
   open?: (page: Page) => Promise<void>;
   /** A sheet or kitchen mode over the page: one screenful, as scrolling moves what's underneath. */
   overlay?: boolean;
@@ -378,6 +444,53 @@ function screens(ids: Map<string, number>): Screen[] {
   // The Week's controls, from its title down.
   const weekControls = (page: Page) => page.locator(".week-screen .page-header");
   const openUseUp = (page: Page) => page.locator(".proposal-use-up").click();
+  // The Week's second tab, Next Week, by its place: the pseudo-locale renames it.
+  const nextTab = (page: Page) => page.locator(".week-screen .segmented button").nth(1).click();
+  // This Week's first dinner's Slot form with `title` picked in Choose a Recipe, after a Guest with
+  // `guestAllergy` if given; Recipe titles are the seed's, the same in every variant.
+  const picked = (title: string, guestAllergy?: string) => async (page: Page) => {
+    await editDinner((page) => page.locator("section.slot").first())(page);
+    if (guestAllergy) {
+      await page.locator(".stepper input").fill("1");
+      await page.locator("fieldset > button").click();
+      await page.locator("fieldset .row-fields select").nth(1).selectOption(guestAllergy);
+    }
+    await page.locator(".recipe-field").click();
+    await page.locator(".recipe-picker .row-open", { hasText: title }).click();
+  };
+  // Saved, and refused for the Conflicts it would bring: the refusal's sheet over the form.
+  const refused = (title: string, guestAllergy?: string) => async (page: Page) => {
+    await picked(title, guestAllergy)(page);
+    await page.locator('.sheet form .sheet-foot button[type="submit"]').click();
+    await page.locator(".sheet-header-warn").waitFor();
+  };
+  // A dinner with a Conflict nobody has overridden, by its chip beside the day; and one overridden, by
+  // the note under its card.
+  const flagged = (page: Page) => page.locator("section.slot:has(.slot-day .chip-warn)").first();
+  const overridden = (page: Page) => page.locator("section.slot-card:has(> .override-note)").first();
+  // This Week's first dinner, cooked once the Week is lived in: Rate it, its card's one action.
+  const rateIt = (page: Page) => page.locator("section.day").first().locator(".compact .row-end button").click();
+  // Once set, nothing the household says reaches the page: its connection is routed through
+  // `holdAnswers`, as `setOffline` alone leaves an open WebSocket working.
+  const held = { on: false };
+  const sockets: WebSocketRoute[] = [];
+  // Each screen's page is new, so the sockets of the screen before, closed with its page, are let go.
+  const holdAnswers = (page: Page) => {
+    sockets.length = 0;
+    return page.routeWebSocket(/./, (ws) => {
+      sockets.push(ws);
+      const server = ws.connectToServer();
+      server.onMessage((message) => {
+        if (!held.on) ws.send(message);
+      });
+    });
+  };
+  // Offline as a phone is: the open connection drops, and no new one gets through.
+  const cutOff = async (page: Page) => {
+    await page.routeWebSocket(/./, (ws) => ws.close());
+    for (const socket of sockets) await socket.close();
+    await page.context().setOffline(true);
+  };
   // A Recipe's Plan it, the article's one secondary, and its day list once the Week has loaded.
   const planIt = async (page: Page) => {
     await page.locator("article button.button-secondary").first().click();
@@ -501,7 +614,7 @@ function screens(ids: Map<string, number>): Screen[] {
         // Change dinner, after Keep when the Leftovers are pencilled.
         await nextMonday(page).locator("button.button-row").last().click();
         // Its meals from the Week before arrive a moment after the form opens.
-        const list = page.locator(".slot-form select").filter({ has: page.locator('option[value*="/"]') });
+        const list = page.locator(".sheet form select").filter({ has: page.locator('option[value*="/"]') });
         await list.waitFor();
         // A select's list is drawn by the system, which a screenshot leaves out: shown in the page instead.
         await list.evaluate((select: HTMLSelectElement) => {
@@ -545,6 +658,85 @@ function screens(ids: Map<string, number>): Screen[] {
         await page.locator(".page-header p.banner-plum").waitFor();
       },
       focus: weekControls,
+    },
+    {
+      name: "week-loading",
+      // Next Week opened with the household's answers held back: the still blocks it shows while it loads.
+      before: holdAnswers,
+      open: async (page) => {
+        held.on = true;
+        await nextTab(page);
+      },
+      overlay: true,
+    },
+    {
+      name: "week-next-offline-none",
+      // Offline before next Week was ever kept on this device: This Week, with Next Week's tab
+      // disabled. The Weeks' keeper saves both on loading, so next Week is taken out of what this
+      // device keeps, once no answer can save it again and before the connection drops.
+      before: (page) => {
+        held.on = false;
+        return holdAnswers(page);
+      },
+      open: async (page) => {
+        // Cut off once This Week has shown, or the page has no Week to switch from.
+        await page.locator(".week-screen section.day").first().waitFor();
+        held.on = true;
+        await page.evaluate(() => {
+          const kept = JSON.parse(localStorage.getItem("mise.weeks") ?? "[]") as { startDate: string }[];
+          kept.sort((a, b) => a.startDate.localeCompare(b.startDate));
+          localStorage.setItem("mise.weeks", JSON.stringify(kept.slice(0, 1)));
+        });
+        await cutOff(page);
+        await page.locator(".week-screen .segmented button:disabled").waitFor();
+      },
+      overlay: true,
+    },
+    {
+      name: "week-day-diners",
+      // The first day's Day's Diners sheet, opened from its strip's count.
+      open: (page) => page.locator("section.day button.strip-diners").first().click(),
+      overlay: true,
+    },
+    // Two people a Recipe with Unresolved Ingredients may not suit, and the Guests one contains theirs.
+    { name: "week-conflict-refused", open: refused("Shiso Rice Bowls"), overlay: true },
+    { name: "week-conflict-refused-guests", open: refused(READY_MADE.title, "sesame"), overlay: true },
+    {
+      name: "week-conflict-override",
+      // The refusal's reasons typed in, ready to save anyway.
+      open: async (page) => {
+        await refused("Shiso Rice Bowls")(page);
+        for (const field of await page.locator(".sheet-header-warn ~ .sheet-body input").all())
+          await field.fill("We checked the furikake and ginger labels");
+      },
+      overlay: true,
+    },
+    { name: "week-conflict-card", stage: "lived-in", focus: flagged },
+    {
+      name: "week-conflict-sheet",
+      stage: "lived-in",
+      open: (page) => flagged(page).locator(".dish-open").click(),
+      overlay: true,
+    },
+    { name: "week-overridden-card", stage: "lived-in", focus: overridden },
+    { name: "week-cooked-card", stage: "lived-in", focus: (page) => page.locator("section.day").first() },
+    {
+      name: "week-day-lunch",
+      stage: "lived-in",
+      // The second day unfolded: a lunch with a Recipe, whose title opens it.
+      open: (page) => page.locator("section.day .strip-plan").nth(1).click(),
+      focus: (page) => page.locator("section.day").nth(1),
+    },
+    { name: "week-cooked-rate", stage: "lived-in", open: rateIt, overlay: true },
+    {
+      name: "week-cooked-rate-picked",
+      stage: "lived-in",
+      // A rating picked: its note and Rate follow.
+      open: async (page) => {
+        await rateIt(page);
+        await page.locator(".rating-choices label").first().click();
+      },
+      overlay: true,
     },
     { name: "grocery", open: nav(2) },
     { name: "pantry", path: "/?pantry" },
@@ -614,6 +806,7 @@ const MAX_SCREENFULS = 6;
 async function capture(page: Page, screen: Screen, query: string, base: string): Promise<string[]> {
   const url = new URL(screen.path ?? "/", `http://${host}`);
   if (query) url.searchParams.set(query, "");
+  await screen.before?.(page);
   await page.goto(url.toString());
   await page.locator("main").first().waitFor();
   await page.waitForTimeout(1500);
@@ -765,6 +958,8 @@ const worker = Bun.spawn(
     "dev",
     "--port",
     String(PORT),
+    "--inspector-port",
+    String(PORT + 1000),
     "--persist-to",
     store,
     "--var",

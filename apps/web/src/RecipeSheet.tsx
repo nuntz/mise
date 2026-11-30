@@ -7,7 +7,7 @@ import { scaledForText } from "./Kitchen";
 import { t } from "./messages";
 import { savedRecipe, saveRecipe } from "./offline";
 import { RecipeChips, recipeChips } from "./Recipes";
-import { Sheet } from "./Sheet";
+import { Sheet, SheetFoot } from "./Sheet";
 
 /**
  * A Slot's Recipe, looked at over the Week: its photo, its Ingredients scaled to `servings`, what the Slot is
@@ -23,6 +23,8 @@ export function RecipeSheet(props: {
   locale: string;
   /** Without it, nothing to cook: Leftovers are cooked on the Slot they're of. */
   onCook?: (recipe: RecipeId, servings: number) => void;
+  /** Cook steps down to a row button, since the foot leads with something else, such as rating it. */
+  cookStepsDown?: boolean;
   onClose: () => void;
   /** What can be done with the Slot once cooked. */
   slotActions?: JSX.Element;
@@ -119,13 +121,17 @@ export function RecipeSheet(props: {
         </Show>
       </div>
       <Show when={recipe() && (props.onCook || footShows())}>
-        <div class="sheet-foot">
+        <SheetFoot>
           {foot()}
           <Show when={recipe()}>
             {(open) => (
               <Show when={props.onCook}>
                 {(cook) => (
-                  <button type="button" class="button-primary" onClick={() => cook()(open().id, props.servings)}>
+                  <button
+                    type="button"
+                    class={props.cookStepsDown ? "button-row" : "button-primary"}
+                    onClick={() => cook()(open().id, props.servings)}
+                  >
                     <Icon name="pot" />
                     {t("kitchen.cook")}
                   </button>
@@ -133,7 +139,7 @@ export function RecipeSheet(props: {
               </Show>
             )}
           </Show>
-        </div>
+        </SheetFoot>
       </Show>
     </Sheet>
   );

@@ -24,7 +24,7 @@ import { dayInitial, formatDate } from "./dates";
 import { errorText } from "./errors";
 import { Icon } from "./icons";
 import { itemNamed } from "./items";
-import { t } from "./messages";
+import { nameText, t } from "./messages";
 import { NeedsConnection } from "./NeedsConnection";
 import { Sheet } from "./Sheet";
 
@@ -244,6 +244,38 @@ export function nothingPlanned(week: Week): boolean {
   return week.proposalSeed === null && week.slots.every((slot) => slot.meal !== "dinner" || slot.kind === "unplanned");
 }
 
+/**
+ * A proposed Week's controls in still blocks while the Week loads, so the days don't jump down when they
+ * land: Re-roll's pill, Use it up's taking the rest of the line, and Re-roll's hint under them. Each holds
+ * its control's own icon and words, unseen, so it is as wide and as tall, and wraps as, the control will in
+ * kitchen mode or another language; Use it up's as it reads with nothing chosen. An unproposed or empty
+ * Week still moves the days when it lands.
+ */
+export function ProposalLoading() {
+  return (
+    <div class="proposal-loading" aria-hidden="true">
+      <div class="proposal-tools">
+        <span class="skeleton sk-control">
+          <Icon name="refresh" />
+          {t("week.reroll")}
+        </span>
+        <span class="skeleton sk-control proposal-use-up">
+          <Icon name="sprout" />
+          <span>{t("useUp.none")}</span>
+        </span>
+      </div>
+      <div class="proposal-notes">
+        <p class="control-reason proposal-hint">
+          <span class="sk-words">
+            <PencilledChip />
+            {t("week.proposeHint")}
+          </span>
+        </p>
+      </div>
+    </div>
+  );
+}
+
 /** What marks a pencilled dinner on the Week: Mise chose it, and a Re-roll may change it (ADR 0032). */
 export function PencilledChip() {
   return (
@@ -293,7 +325,9 @@ function UseUpPicker(props: { items: Map<ItemId, Item>; picked: ItemId[]; onChan
           <For each={props.picked}>
             {(id) => (
               <li>
-                <span class="row-body">{nameOf(id)}</span>
+                <span class="row-body">
+                  <span class="row-title name">{nameText(nameOf(id))}</span>
+                </span>
                 <button
                   type="button"
                   class="button-row"
@@ -440,10 +474,13 @@ export function EffortBudgetsEditor(props: {
         {row("week")}
         {row("every")}
         <div class="budget-foot">
-          <p class="meta">
-            <span class="budget-key" aria-hidden="true" />
-            {t(props.next ? "effort.overriddenKeyNext" : "effort.overriddenKey")}
-          </p>
+          {/* The key, only while the Week shown's row has a cell for it to explain. */}
+          <Show when={WEEKDAYS.some(overridden)}>
+            <p class="meta">
+              <span class="budget-key" aria-hidden="true" />
+              {t(props.next ? "effort.overriddenKeyNext" : "effort.overriddenKey")}
+            </p>
+          </Show>
           <button type="submit" class="button-secondary" disabled={busy()}>
             {busy() ? t("slot.saving") : t("slot.save")}
           </button>

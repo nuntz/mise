@@ -53,6 +53,7 @@ import { Icon, PlateGlyph } from "./icons";
 import { createItems } from "./items";
 import { type ConstraintDraft, ConstraintFields, constraintDraftsOf, constraintsOf } from "./MemberFields";
 import { nameText, t } from "./messages";
+import { NeedsConnection } from "./NeedsConnection";
 import { savedWeeks, saveWeek } from "./offline";
 import { RunOut } from "./Pantry";
 import {
@@ -62,6 +63,7 @@ import {
   nothingPlanned,
   PencilledChip,
   ProposalControls,
+  ProposalLoading,
   reasonText,
   recurringNightText,
   whoName,
@@ -69,7 +71,7 @@ import {
 import { RecipePicker } from "./RecipePicker";
 import { RecipeSheet } from "./RecipeSheet";
 import { ReadyMadeChip, type RecipeFlag } from "./Recipes";
-import { Sheet } from "./Sheet";
+import { Sheet, SheetFoot } from "./Sheet";
 
 /** Which Slot of the Week: its day and meal. */
 export type SlotKey = Pick<Slot, "date" | "meal">;
@@ -118,6 +120,10 @@ export function WeekPage(props: {
   };
   // Next Week as kept on this device shows only while the household can't be reached.
   const keptNext = () => savedWeeks().find((saved) => saved.startDate === nextStart());
+  // Offline with no Next Week kept, there is none to show: its tab says so rather than open an empty
+  // page. Once Next Week is on screen it stays, as kept or not.
+  const nextNeedsConnection = () => readOnly() && !next() && !!week() && !keptNext();
+  const nextReasonId = createUniqueId();
   createEffect(() => props.onWeekShown?.(week()?.startDate));
   // Whether a link has opened next Week already: it does so only once.
   let openedNext = false;
@@ -226,16 +232,32 @@ export function WeekPage(props: {
         <h1 id="week-title" class="week-title">
           {week() ? weekRange(week() as Week, props.household.locale) : t("week.title")}
         </h1>
-        <div class="segmented">
-          <button type="button" aria-pressed={!next()} onClick={() => show(false)}>
-            {t("week.this")}
-          </button>
-          <button type="button" aria-pressed={next()} disabled={!nextStart()} onClick={() => show(true)}>
-            {t("week.next")}
-          </button>
+        <div class="control week-switch">
+          <div class="segmented">
+            <button type="button" aria-pressed={!next()} onClick={() => show(false)}>
+              {t("week.this")}
+            </button>
+            <button
+              type="button"
+              aria-pressed={next()}
+              disabled={!nextStart() || nextNeedsConnection()}
+              aria-describedby={nextNeedsConnection() ? nextReasonId : undefined}
+              onClick={() => show(true)}
+            >
+              {t("week.next")}
+            </button>
+          </div>
+          <NeedsConnection id={nextReasonId} online={!nextNeedsConnection()} />
         </div>
         {props.banner}
-        <Show when={week()}>
+        <Show
+          when={week()}
+          fallback={
+            <Show when={!readOnly()}>
+              <ProposalLoading />
+            </Show>
+          }
+        >
           {(shown) => (
             <ProposalControls
               client={props.client}
@@ -308,11 +330,13 @@ export function WeekPage(props: {
                     ? (recipe, servings) => props.onCook(recipe, servings, { date: slot().date, meal: slot().meal })
                     : undefined
                 }
+                cookStepsDown={ratingLeads(slot(), readOnly())}
                 onClose={() => setOpened(undefined)}
                 foot={
                   <SlotFoot
                     client={props.client}
                     slot={slot()}
+                    today={today()}
                     readOnly={readOnly()}
                     rate={open.rate}
                     onEdit={() => {
@@ -355,7 +379,10 @@ function clearable(slot: Slot): boolean {
   );
 }
 
-/** The Week's shape in still blocks while it loads: a compact card per day, as they will land. */
+/**
+ * The Week's shape in still blocks while it loads: a compact card per day, its day over its dish's name and
+ * the strip under them, as they will land.
+ */
 function WeekLoading() {
   return (
     <div class="days" aria-busy="true">
@@ -367,8 +394,8 @@ function WeekLoading() {
               <div class="compact">
                 <span class="skeleton thumb" />
                 <div class="dish">
-                  <span class="skeleton sk-title-sm" />
-                  <span class="skeleton sk-meta" />
+                  <span class="skeleton sk-day" />
+                  <span class="skeleton sk-dish-title" />
                 </div>
               </div>
             </div>
@@ -403,6 +430,7 @@ function Day(props: {
   const isEditing = (meal: Meal) => !!props.editing && sameSlot(props.editing, { date: props.date, meal });
   const slot = (meal: Meal) => props.slots.find((s) => s.meal === meal) as Slot;
   const [editingDiners, setEditingDiners] = createSignal(false);
+  let dinersButton: HTMLButtonElement | undefined;
   const [unfolded, setUnfolded] = createSignal(false);
   const otherMealsId = createUniqueId();
   // Unfolds when breakfast or lunch comes to need attention or be edited; it can be folded again.
@@ -458,8 +486,14 @@ function Day(props: {
       <h2 class="visually-hidden">{title()}</h2>
       {view("dinner", true)}
       <div class="strip">
-        <Show when={!props.readOnly && !editingDiners()} fallback={<span class="strip-diners">{eatingText()}</span>}>
-          <button type="button" class="strip-diners" onClick={() => setEditingDiners(true)}>
+        <Show when={!props.readOnly} fallback={<span class="strip-diners">{eatingText()}</span>}>
+          <button
+            type="button"
+            class="strip-diners"
+            ref={dinersButton}
+            aria-haspopup="dialog"
+            onClick={() => setEditingDiners(true)}
+          >
             {eatingText()}
           </button>
         </Show>
@@ -487,8 +521,12 @@ function Day(props: {
           client={props.client}
           household={props.household}
           date={props.date}
+          day={dayLabel(props.date, props.household.locale, props.today)}
           slots={props.slots}
-          onDone={() => setEditingDiners(false)}
+          onDone={() => {
+            setEditingDiners(false);
+            dinersButton?.focus();
+          }}
         />
       </Show>
     </section>
@@ -778,29 +816,33 @@ function OpenTitle(props: { slot: Slot; onOpen: (slot: Slot) => void }) {
   );
 }
 
-/** A Slot's Conflicts: blocking ones as warnings, overridden ones with their reason. */
+/**
+ * A Slot's Conflicts: each one nobody has overridden as a warning, then its Overrides as one quiet note, a
+ * sentence a line, in their exact words.
+ */
 function SlotConflicts(props: { household: Household; slot: Slot }) {
+  const blocking = () => props.slot.conflicts.filter((conflict) => !conflict.override);
+  const overridden = () =>
+    props.slot.conflicts.flatMap((conflict) =>
+      conflict.override
+        ? [t("conflict.overridden", { ...conflictParams(conflict, props.household), reason: conflict.override })]
+        : [],
+    );
   return (
-    <For each={props.slot.conflicts}>
-      {(conflict) => (
-        <Show
-          when={conflict.override}
-          fallback={
-            <p class="banner banner-warn" role="alert">
-              {conflictText(conflict, props.household, slotTitle(props.slot))}
-            </p>
-          }
-        >
-          {(reason) => (
-            <p class="chips">
-              <span class="chip chip-warn">
-                {t("conflict.overridden", { ...conflictParams(conflict, props.household), reason: reason() })}
-              </span>
-            </p>
-          )}
-        </Show>
-      )}
-    </For>
+    <>
+      <For each={blocking()}>
+        {(conflict) => (
+          <p class="banner banner-warn" role="alert">
+            {conflictText(conflict, props.household, slotTitle(props.slot))}
+          </p>
+        )}
+      </For>
+      <Show when={overridden().length > 0}>
+        <div class="override-note" role="note">
+          <For each={overridden()}>{(sentence) => <p>{sentence}</p>}</For>
+        </div>
+      </Show>
+    </>
   );
 }
 
@@ -862,9 +904,18 @@ export function CookedChip() {
 
 /**
  * What a Slot's Recipe sheet holds at its foot above Cook: once cooked, rating it; and, while the Week
- * can be changed, Keep, Mark cooked or "Not cooked after all", and Edit. Nothing, when none applies.
+ * can be changed, Keep, Mark cooked or "Not cooked after all", and Edit. Mark cooked waits for the Slot's
+ * own day, since one after today can't be cooked yet (ADR 0014). Nothing, when none applies.
  */
-function SlotFoot(props: { client: MiseClient; slot: Slot; readOnly: boolean; rate: boolean; onEdit: () => void }) {
+function SlotFoot(props: {
+  client: MiseClient;
+  slot: Slot;
+  /** Today, in the Household's timezone. */
+  today: LocalDate;
+  readOnly: boolean;
+  rate: boolean;
+  onEdit: () => void;
+}) {
   return (
     <>
       <Show when={props.slot.recipe && props.slot.cookedAt}>
@@ -876,7 +927,9 @@ function SlotFoot(props: { client: MiseClient; slot: Slot; readOnly: boolean; ra
             <KeepButton client={props.client} slot={props.slot} />
           </Show>
           <Show when={props.slot.recipe}>
-            <MarkCooked client={props.client} slot={props.slot} />
+            <Show when={props.slot.cookedAt !== null || props.slot.date <= props.today}>
+              <MarkCooked client={props.client} slot={props.slot} />
+            </Show>
             <button type="button" class="button-row" onClick={() => props.onEdit()}>
               {t(`slot.edit.${props.slot.meal}`)}
             </button>
@@ -888,8 +941,18 @@ function SlotFoot(props: { client: MiseClient; slot: Slot; readOnly: boolean; ra
 }
 
 /**
+ * Whether rating a Slot is what its Recipe sheet leads with: once cooked and until anyone rates it, Rate is
+ * the sheet's primary and Cook steps down. Rated, Cook leads again; so it does offline, where rating can't
+ * be done and Cook still can.
+ */
+function ratingLeads(slot: Slot, readOnly: boolean): boolean {
+  return !readOnly && slot.recipe !== null && slot.cookedAt !== null && slot.ratings.length === 0;
+}
+
+/**
  * Rates a cooked Slot's Recipe, at the foot of its sheet: the choices in one row, and the note and Rate
- * only once one is picked, so the foot leaves the Recipe room until then.
+ * only once one is picked, so the foot leaves the Recipe room until then. Rate is the sheet's primary
+ * while rating it leads (`ratingLeads`); there is no primary before a choice is picked.
  */
 function RateForm(props: {
   client: MiseClient;
@@ -945,7 +1008,11 @@ function RateForm(props: {
           {t("cooking.note")}
           <input maxLength={500} value={note()} onInput={(e) => setNote(e.currentTarget.value)} />
         </label>
-        <button type="submit" class="button-secondary" disabled={busy() || props.readOnly}>
+        <button
+          type="submit"
+          class={ratingLeads(props.slot, props.readOnly) ? "button-primary" : "button-secondary"}
+          disabled={busy() || props.readOnly}
+        >
           {t("cooking.rate")}
         </button>
       </Show>
@@ -1226,162 +1293,164 @@ function SlotForm(props: {
           <Icon name="close" />
         </button>
       </div>
-      <form class="slot-form sheet-body" aria-label={t(`meal.${slot.meal}`)} onSubmit={save}>
-        <Show when={error()}>
-          <p class="banner banner-warn" role="alert">
-            {error()}
-          </p>
-        </Show>
-        {/* What acts at once, Keep or "Let Mise choose", set apart from the fields that wait for Save. Both go
-            by the Slot as the Week now has it: once kept, it has nothing left to keep and can be handed back.
-            What's typed stays. */}
-        <Show when={isKeepable(props.slot) || canHandBack(props.slot)}>
-          <div class="slot-form-now">
-            <Show when={isKeepable(props.slot)}>
-              <KeepButton client={props.client} slot={props.slot} />
-            </Show>
-            <Show when={canHandBack(props.slot)}>
-              <button
-                type="button"
-                class="button-row"
-                disabled={busy() || unchanged() !== undefined}
-                onClick={handBack}
-              >
-                <Icon name="refresh" />
-                {t("slot.letMiseChoose")}
-              </button>
-            </Show>
-          </div>
-          <Show when={unchanged()}>
-            <p class="banner banner-plum" role="status">
-              {unchanged()}
+      <form aria-label={t(`meal.${slot.meal}`)} onSubmit={save}>
+        <div class="sheet-body slot-form-body">
+          <Show when={error()}>
+            <p class="banner banner-warn" role="alert">
+              {error()}
             </p>
           </Show>
-        </Show>
-        <div class="field-grid">
-          <label>
-            <span>{t("slot.kind")}</span>
-            <select value={kind()} onChange={(e) => changing(setKind)(e.currentTarget.value as SlotKind)}>
-              <For each={SLOT_KINDS}>{(option) => <option value={option}>{t(`slotKind.${option}`)}</option>}</For>
-            </select>
-          </label>
-          <Show when={kind() === "recipe"}>
-            {/* The Recipe chosen, by its photo and title, which opens Choose a Recipe to pick another. */}
-            <div class="field-row">
-              <span id={recipeLabelId}>{t("slot.recipe")}</span>
-              <button
-                type="button"
-                class="recipe-field"
-                ref={recipeField}
-                aria-labelledby={`${recipeLabelId} ${recipeChosenId}`}
-                aria-haspopup="dialog"
-                onClick={() => setPicking(true)}
-              >
-                <Show
-                  when={recipe()}
-                  fallback={
-                    <>
-                      <span class="thumb thumb-dashed" aria-hidden="true" />
-                      <span class="recipe-field-none" id={recipeChosenId}>
-                        {t("slot.chooseRecipe")}
-                      </span>
-                    </>
-                  }
+          {/* What acts at once, Keep or "Let Mise choose", set apart from the fields that wait for Save. Both go
+            by the Slot as the Week now has it: once kept, it has nothing left to keep and can be handed back.
+            What's typed stays. */}
+          <Show when={isKeepable(props.slot) || canHandBack(props.slot)}>
+            <div class="slot-form-now">
+              <Show when={isKeepable(props.slot)}>
+                <KeepButton client={props.client} slot={props.slot} />
+              </Show>
+              <Show when={canHandBack(props.slot)}>
+                <button
+                  type="button"
+                  class="button-row"
+                  disabled={busy() || unchanged() !== undefined}
+                  onClick={handBack}
                 >
-                  {(chosen) => (
-                    <>
-                      <span class="thumb" aria-hidden="true">
-                        <Show when={chosen().photoKey} fallback={<PlateGlyph size={22} />}>
-                          {(key) => <img src={props.client.photoUrl(chosen().id, key())} alt="" />}
-                        </Show>
-                      </span>
-                      <span class="recipe-field-title" id={recipeChosenId}>
-                        {chosen().title}
-                      </span>
-                    </>
-                  )}
-                </Show>
-                <Icon name="chevronRight" />
-              </button>
+                  <Icon name="refresh" />
+                  {t("slot.letMiseChoose")}
+                </button>
+              </Show>
             </div>
+            <Show when={unchanged()}>
+              <p class="banner banner-plum" role="status">
+                {unchanged()}
+              </p>
+            </Show>
           </Show>
-          <Show when={kind() === "leftovers"}>
+          <div class="field-grid">
             <label>
-              <span>{t("slot.leftoversOfMeal")}</span>
-              <select onChange={(e) => changing(setLeftoversOf)(e.currentTarget.value)}>
-                <option value="" selected={leftoversOf() === ""}>
-                  {t("slot.leftoversOfNothing")}
-                </option>
-                {/* Selected option by option: the Week before may arrive after the list is drawn. */}
-                <For each={choices()}>
-                  {(choice) => (
-                    <option value={choiceValue(choice)} selected={leftoversOf() === choiceValue(choice)}>
-                      {choiceText(choice)}
-                    </option>
-                  )}
-                </For>
+              <span>{t("slot.kind")}</span>
+              <select value={kind()} onChange={(e) => changing(setKind)(e.currentTarget.value as SlotKind)}>
+                <For each={SLOT_KINDS}>{(option) => <option value={option}>{t(`slotKind.${option}`)}</option>}</For>
               </select>
             </label>
-          </Show>
-          <label>
-            <span>{t("slot.note")}</span>
-            <input maxLength={500} value={note()} onInput={(e) => setNote(e.currentTarget.value)} />
-          </label>
-        </div>
-        <DinersFields members={props.household.members} draft={diners()} onChange={changing(setDiners)} />
-        {/* Guests by a step either side, and their Constraints only once there are Guests to have them. */}
-        <div class="field-grid">
-          <div class="field-row">
-            <label for={guestsId}>{t("slot.guests")}</label>
-            <span class="stepper">
-              <button
-                type="button"
-                class="icon-button"
-                aria-label={t("slot.guestsFewer")}
-                disabled={guestCount() <= 0}
-                onClick={() => stepGuests(-1)}
-              >
-                <Icon name="minus" />
-              </button>
-              <input
-                id={guestsId}
-                type="number"
-                min={0}
-                max={50}
-                value={guests()}
-                onInput={(e) => changing(setGuests)(e.currentTarget.value)}
-              />
-              <button
-                type="button"
-                class="icon-button"
-                aria-label={t("slot.guestsMore")}
-                disabled={guestCount() >= 50}
-                onClick={() => stepGuests(1)}
-              >
-                <Icon name="plus" />
-              </button>
-            </span>
+            <Show when={kind() === "recipe"}>
+              {/* The Recipe chosen, by its photo and title, which opens Choose a Recipe to pick another. */}
+              <div class="field-row">
+                <span id={recipeLabelId}>{t("slot.recipe")}</span>
+                <button
+                  type="button"
+                  class="recipe-field"
+                  ref={recipeField}
+                  aria-labelledby={`${recipeLabelId} ${recipeChosenId}`}
+                  aria-haspopup="dialog"
+                  onClick={() => setPicking(true)}
+                >
+                  <Show
+                    when={recipe()}
+                    fallback={
+                      <>
+                        <span class="thumb thumb-dashed" aria-hidden="true" />
+                        <span class="recipe-field-none" id={recipeChosenId}>
+                          {t("slot.chooseRecipe")}
+                        </span>
+                      </>
+                    }
+                  >
+                    {(chosen) => (
+                      <>
+                        <span class="thumb" aria-hidden="true">
+                          <Show when={chosen().photoKey} fallback={<PlateGlyph size={22} />}>
+                            {(key) => <img src={props.client.photoUrl(chosen().id, key())} alt="" />}
+                          </Show>
+                        </span>
+                        <span class="recipe-field-title" id={recipeChosenId}>
+                          {chosen().title}
+                        </span>
+                      </>
+                    )}
+                  </Show>
+                  <Icon name="chevronRight" />
+                </button>
+              </div>
+            </Show>
+            <Show when={kind() === "leftovers"}>
+              <label>
+                <span>{t("slot.leftoversOfMeal")}</span>
+                <select onChange={(e) => changing(setLeftoversOf)(e.currentTarget.value)}>
+                  <option value="" selected={leftoversOf() === ""}>
+                    {t("slot.leftoversOfNothing")}
+                  </option>
+                  {/* Selected option by option: the Week before may arrive after the list is drawn. */}
+                  <For each={choices()}>
+                    {(choice) => (
+                      <option value={choiceValue(choice)} selected={leftoversOf() === choiceValue(choice)}>
+                        {choiceText(choice)}
+                      </option>
+                    )}
+                  </For>
+                </select>
+              </label>
+            </Show>
+            <label>
+              <span>{t("slot.note")}</span>
+              <input maxLength={500} value={note()} onInput={(e) => setNote(e.currentTarget.value)} />
+            </label>
           </div>
+          <DinersFields members={props.household.members} draft={diners()} onChange={changing(setDiners)} />
+          {/* Guests by a step either side, and their Constraints only once there are Guests to have them. */}
+          <div class="field-grid">
+            <div class="field-row">
+              <label for={guestsId}>{t("slot.guests")}</label>
+              <span class="stepper">
+                <button
+                  type="button"
+                  class="icon-button"
+                  aria-label={t("slot.guestsFewer")}
+                  disabled={guestCount() <= 0}
+                  onClick={() => stepGuests(-1)}
+                >
+                  <Icon name="minus" />
+                </button>
+                <input
+                  id={guestsId}
+                  type="number"
+                  min={0}
+                  max={50}
+                  value={guests()}
+                  onInput={(e) => changing(setGuests)(e.currentTarget.value)}
+                />
+                <button
+                  type="button"
+                  class="icon-button"
+                  aria-label={t("slot.guestsMore")}
+                  disabled={guestCount() >= 50}
+                  onClick={() => stepGuests(1)}
+                >
+                  <Icon name="plus" />
+                </button>
+              </span>
+            </div>
+          </div>
+          <Show when={guestCount() > 0 || guestConstraints().length > 0}>
+            <fieldset>
+              <legend>{t("slot.guestConstraints")}</legend>
+              <ConstraintFields constraints={guestConstraints()} onChange={changing(setGuestConstraints)} />
+            </fieldset>
+          </Show>
+          <ConflictOverrides
+            household={props.household}
+            conflicts={refused()}
+            describe={(conflict) => conflictText(conflict, props.household, recipeTitle())}
+            reasons={reasons()}
+            busy={busy()}
+            onChange={setReasons}
+            onChangeIt={() => {
+              setRefused([]);
+              setReasons({});
+            }}
+            onCancel={() => props.onDone()}
+          />
         </div>
-        <Show when={guestCount() > 0 || guestConstraints().length > 0}>
-          <fieldset>
-            <legend>{t("slot.guestConstraints")}</legend>
-            <ConstraintFields constraints={guestConstraints()} onChange={changing(setGuestConstraints)} />
-          </fieldset>
-        </Show>
-        <ConflictOverrides
-          household={props.household}
-          conflicts={refused()}
-          describe={(conflict) => conflictText(conflict, props.household, recipeTitle())}
-          reasons={reasons()}
-          busy={busy()}
-          onChange={setReasons}
-          onChangeIt={() => {
-            setRefused([]);
-            setReasons({});
-          }}
-          onCancel={() => props.onDone()}
-        />
         <FormButtons busy={busy()} refused={refused().length > 0} onCancel={() => props.onDone()} />
       </form>
       {/* Outside the form, so that Enter in its search never saves the Slot. */}
@@ -1405,11 +1474,16 @@ function SlotForm(props: {
 /** The Recipe the Slot form has chosen, as the Slot holds it or as Choose a Recipe found it. */
 type ChosenRecipe = Pick<SlotRecipe, "id" | "title" | "photoKey">;
 
-/** Who is eating every meal of a day; it starts from who is eating dinner. */
+/**
+ * Who is eating every meal of a day, as a sheet that names the day; it starts from who is eating dinner.
+ * Save and Cancel are held at its foot, as the Slot form's are.
+ */
 function DayDinersForm(props: {
   client: MiseClient;
   household: Household;
   date: LocalDate;
+  /** The day as its card says it, such as "Tonight · Mon 26". */
+  day: string;
   slots: Slot[];
   onDone: () => void;
 }) {
@@ -1454,29 +1528,52 @@ function DayDinersForm(props: {
     });
   };
 
+  const titleId = createUniqueId();
   return (
-    <form class="slot-form" aria-label={t("week.dayDiners")} onSubmit={save}>
-      <Show when={error()}>
-        <p class="banner banner-warn" role="alert">
-          {error()}
-        </p>
-      </Show>
-      <DinersFields members={props.household.members} draft={diners()} onChange={changing(setDiners)} />
-      <ConflictOverrides
-        household={props.household}
-        conflicts={refused()}
-        describe={describe}
-        reasons={reasons()}
-        busy={busy()}
-        onChange={setReasons}
-        onChangeIt={() => {
-          setRefused([]);
-          setReasons({});
-        }}
-        onCancel={() => props.onDone()}
-      />
-      <FormButtons busy={busy()} refused={refused().length > 0} onCancel={() => props.onDone()} />
-    </form>
+    <Sheet labelledBy={titleId} onEscape={() => props.onDone()}>
+      <div class="sheet-header">
+        <div class="page-heading">
+          <p class="overline">{props.day}</p>
+          <h2 id={titleId} class="dish-title">
+            {t("week.dayDiners")}
+          </h2>
+          <p class="meta">{t("week.dayDinersMeals")}</p>
+        </div>
+        <button type="button" class="icon-button" aria-label={t("slot.close")} onClick={() => props.onDone()}>
+          <Icon name="close" />
+        </button>
+      </div>
+      <form onSubmit={save}>
+        <div class="sheet-body">
+          <Show when={error()}>
+            <p class="banner banner-warn" role="alert">
+              {error()}
+            </p>
+          </Show>
+          {/* The title says "Who's eating"; the chips' legend says it again only to a screen reader. */}
+          <DinersFields
+            members={props.household.members}
+            draft={diners()}
+            onChange={changing(setDiners)}
+            legendHidden
+          />
+          <ConflictOverrides
+            household={props.household}
+            conflicts={refused()}
+            describe={describe}
+            reasons={reasons()}
+            busy={busy()}
+            onChange={setReasons}
+            onChangeIt={() => {
+              setRefused([]);
+              setReasons({});
+            }}
+            onCancel={() => props.onDone()}
+          />
+        </div>
+        <FormButtons busy={busy()} refused={refused().length > 0} onCancel={() => props.onDone()} />
+      </form>
+    </Sheet>
   );
 }
 
@@ -1537,33 +1634,44 @@ export function ConflictOverrides(props: {
               </label>
             )}
           </For>
+        </div>
+        {/* Held in view however many reasons the body lists, and above the keyboard while one is typed. */}
+        <SheetFoot>
+          <div class="sheet-foot-row">
+            <button type="submit" class="button-secondary" disabled={props.busy}>
+              {props.busy ? t("slot.saving") : t("conflict.saveAnyway")}
+            </button>
+            <button type="button" class="button-quiet" onClick={() => props.onCancel()}>
+              {t("slot.cancel")}
+            </button>
+          </div>
           <button type="button" class="button-primary" onClick={() => props.onChangeIt()}>
             {t("conflict.changeIt")}
           </button>
-          <button type="submit" class="button-secondary" disabled={props.busy}>
-            {props.busy ? t("slot.saving") : t("conflict.saveAnyway")}
-          </button>
-          <button type="button" class="button-quiet" onClick={() => props.onCancel()}>
-            {t("slot.cancel")}
-          </button>
-        </div>
+        </SheetFoot>
       </Sheet>
     </Show>
   );
 }
 
-/** Save and Cancel; while a refusal's sheet is up, it has them instead. */
+/**
+ * A sheet form's Save and Cancel at the sheet's foot, Save its one primary: side by side as a form's
+ * actions are, rather than stacked as a row above a primary. While a refusal's sheet is up, it has them
+ * instead.
+ */
 function FormButtons(props: { busy: boolean; refused: boolean; onCancel: () => void }) {
   return (
     <Show when={!props.refused}>
-      <div class="actions">
-        <button type="submit" class="button-primary" disabled={props.busy}>
-          {props.busy ? t("slot.saving") : t("slot.save")}
-        </button>
-        <button type="button" class="button-secondary" onClick={() => props.onCancel()}>
-          {t("slot.cancel")}
-        </button>
-      </div>
+      <SheetFoot>
+        <div class="actions">
+          <button type="submit" class="button-primary" disabled={props.busy}>
+            {props.busy ? t("slot.saving") : t("slot.save")}
+          </button>
+          <button type="button" class="button-secondary" onClick={() => props.onCancel()}>
+            {t("slot.cancel")}
+          </button>
+        </div>
+      </SheetFoot>
     </Show>
   );
 }
@@ -1591,7 +1699,13 @@ export function overridesOf(conflicts: RefusedConflict[], reasons: Record<string
  * Who's eating, as chips that toggle. "Everyone" follows the Household's default; untick a Member from it
  * to choose them one by one, starting from everyone else.
  */
-function DinersFields(props: { members: Member[]; draft: DinersDraft; onChange: (draft: DinersDraft) => void }) {
+function DinersFields(props: {
+  members: Member[];
+  draft: DinersDraft;
+  onChange: (draft: DinersDraft) => void;
+  /** Whether the legend is there only for a screen reader, as where a title above says it. */
+  legendHidden?: boolean;
+}) {
   const eating = (id: MemberId) => props.draft.everyone || props.draft.diners.includes(id);
   const toggle = (id: MemberId, on: boolean) => {
     const before = props.draft.everyone ? props.members.map((member) => member.id) : props.draft.diners;
@@ -1600,7 +1714,7 @@ function DinersFields(props: { members: Member[]; draft: DinersDraft; onChange: 
 
   return (
     <fieldset class="field">
-      <legend>{t("slot.diners")}</legend>
+      <legend class={props.legendHidden ? "visually-hidden" : undefined}>{t("slot.diners")}</legend>
       <div class="chips">
         <label class="toggle-chip">
           <input
@@ -1661,19 +1775,14 @@ function cookForText(slot: Slot, household: Household): string {
 }
 
 /**
- * What a Slot's Recipe is cooked for, when that isn't plain: with its Leftovers, for more or fewer than the
- * Recipe makes, and with how many Guests, whom the day's strip doesn't count.
+ * What changes the cooking of a Slot's Recipe: its Leftovers, else how many Guests, whom the day's strip
+ * doesn't count. How the Recipe is scaled is said in its sheet, over the Ingredients.
  */
 function cookedForText(slot: Slot, household: Household): string | undefined {
   if (!slot.recipe) return undefined;
   if (slot.leftovers.length > 0) return cookForText(slot, household);
-  if (slot.servings === 0) return undefined;
-  const parts = [
-    slot.servings !== slot.recipe.baseServings &&
-      t("slot.forRecipe", { count: String(slot.servings), base: String(slot.recipe.baseServings) }),
-    slot.guests > 0 && (slot.guests === 1 ? t("slot.withGuest") : t("slot.withGuests", { count: String(slot.guests) })),
-  ].filter((part) => part !== false);
-  return parts.length > 0 ? parts.join(" · ") : undefined;
+  if (slot.servings === 0 || slot.guests === 0) return undefined;
+  return slot.guests === 1 ? t("slot.withGuest") : t("slot.withGuests", { count: String(slot.guests) });
 }
 
 export function sameSlot(slot: SlotKey, other: SlotKey): boolean {
