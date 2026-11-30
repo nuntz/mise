@@ -691,9 +691,9 @@ function screens(ids: Map<string, number>): Screen[] {
     },
     {
       name: "week-day-diners",
-      // The first day's Day's Diners form, opened from its strip's count.
+      // The first day's Day's Diners sheet, opened from its strip's count.
       open: (page) => page.locator("section.day button.strip-diners").first().click(),
-      focus: (page) => page.locator("section.day").first(),
+      overlay: true,
     },
     // Two people a Recipe with Unresolved Ingredients may not suit, and the Guests one contains theirs.
     { name: "week-conflict-refused", open: refused("Shiso Rice Bowls"), overlay: true },

@@ -430,6 +430,7 @@ function Day(props: {
   const isEditing = (meal: Meal) => !!props.editing && sameSlot(props.editing, { date: props.date, meal });
   const slot = (meal: Meal) => props.slots.find((s) => s.meal === meal) as Slot;
   const [editingDiners, setEditingDiners] = createSignal(false);
+  let dinersButton: HTMLButtonElement | undefined;
   const [unfolded, setUnfolded] = createSignal(false);
   const otherMealsId = createUniqueId();
   // Unfolds when breakfast or lunch comes to need attention or be edited; it can be folded again.
@@ -485,8 +486,14 @@ function Day(props: {
       <h2 class="visually-hidden">{title()}</h2>
       {view("dinner", true)}
       <div class="strip">
-        <Show when={!props.readOnly && !editingDiners()} fallback={<span class="strip-diners">{eatingText()}</span>}>
-          <button type="button" class="strip-diners" onClick={() => setEditingDiners(true)}>
+        <Show when={!props.readOnly} fallback={<span class="strip-diners">{eatingText()}</span>}>
+          <button
+            type="button"
+            class="strip-diners"
+            ref={dinersButton}
+            aria-haspopup="dialog"
+            onClick={() => setEditingDiners(true)}
+          >
             {eatingText()}
           </button>
         </Show>
@@ -514,8 +521,12 @@ function Day(props: {
           client={props.client}
           household={props.household}
           date={props.date}
+          day={dayLabel(props.date, props.household.locale, props.today)}
           slots={props.slots}
-          onDone={() => setEditingDiners(false)}
+          onDone={() => {
+            setEditingDiners(false);
+            dinersButton?.focus();
+          }}
         />
       </Show>
     </section>
@@ -1460,11 +1471,16 @@ function SlotForm(props: {
 /** The Recipe the Slot form has chosen, as the Slot holds it or as Choose a Recipe found it. */
 type ChosenRecipe = Pick<SlotRecipe, "id" | "title" | "photoKey">;
 
-/** Who is eating every meal of a day; it starts from who is eating dinner. */
+/**
+ * Who is eating every meal of a day, as a sheet that names the day; it starts from who is eating dinner.
+ * Save and Cancel are held at its foot, outside the form they submit.
+ */
 function DayDinersForm(props: {
   client: MiseClient;
   household: Household;
   date: LocalDate;
+  /** The day as its card says it, such as "Tonight · Mon 26". */
+  day: string;
   slots: Slot[];
   onDone: () => void;
 }) {
@@ -1509,29 +1525,58 @@ function DayDinersForm(props: {
     });
   };
 
+  const titleId = createUniqueId();
+  const formId = createUniqueId();
   return (
-    <form class="slot-form" aria-label={t("week.dayDiners")} onSubmit={save}>
-      <Show when={error()}>
-        <p class="banner banner-warn" role="alert">
-          {error()}
-        </p>
+    <Sheet labelledBy={titleId} onEscape={() => props.onDone()}>
+      <div class="sheet-header">
+        <div class="page-heading">
+          <p class="overline">{props.day}</p>
+          <h2 id={titleId} class="dish-title">
+            {t("week.dayDiners")}
+          </h2>
+          <p class="meta">{t("week.dayDinersMeals")}</p>
+        </div>
+        <button type="button" class="icon-button" aria-label={t("slot.close")} onClick={() => props.onDone()}>
+          <Icon name="close" />
+        </button>
+      </div>
+      <form id={formId} class="sheet-body" onSubmit={save}>
+        <Show when={error()}>
+          <p class="banner banner-warn" role="alert">
+            {error()}
+          </p>
+        </Show>
+        {/* The title says "Who's eating"; the chips' legend says it again only to a screen reader. */}
+        <DinersFields members={props.household.members} draft={diners()} onChange={changing(setDiners)} legendHidden />
+        <ConflictOverrides
+          household={props.household}
+          conflicts={refused()}
+          describe={describe}
+          reasons={reasons()}
+          busy={busy()}
+          onChange={setReasons}
+          onChangeIt={() => {
+            setRefused([]);
+            setReasons({});
+          }}
+          onCancel={() => props.onDone()}
+        />
+      </form>
+      {/* While a refusal's sheet is up, it has Save anyway and Cancel instead. */}
+      <Show when={refused().length === 0}>
+        <div class="sheet-foot">
+          <div class="sheet-foot-row">
+            <button type="submit" form={formId} class="button-primary" disabled={busy()}>
+              {busy() ? t("slot.saving") : t("slot.save")}
+            </button>
+            <button type="button" class="button-secondary" onClick={() => props.onDone()}>
+              {t("slot.cancel")}
+            </button>
+          </div>
+        </div>
       </Show>
-      <DinersFields members={props.household.members} draft={diners()} onChange={changing(setDiners)} />
-      <ConflictOverrides
-        household={props.household}
-        conflicts={refused()}
-        describe={describe}
-        reasons={reasons()}
-        busy={busy()}
-        onChange={setReasons}
-        onChangeIt={() => {
-          setRefused([]);
-          setReasons({});
-        }}
-        onCancel={() => props.onDone()}
-      />
-      <FormButtons busy={busy()} refused={refused().length > 0} onCancel={() => props.onDone()} />
-    </form>
+    </Sheet>
   );
 }
 
@@ -1651,7 +1696,13 @@ export function overridesOf(conflicts: RefusedConflict[], reasons: Record<string
  * Who's eating, as chips that toggle. "Everyone" follows the Household's default; untick a Member from it
  * to choose them one by one, starting from everyone else.
  */
-function DinersFields(props: { members: Member[]; draft: DinersDraft; onChange: (draft: DinersDraft) => void }) {
+function DinersFields(props: {
+  members: Member[];
+  draft: DinersDraft;
+  onChange: (draft: DinersDraft) => void;
+  /** Whether the legend is there only for a screen reader, as where a title above says it. */
+  legendHidden?: boolean;
+}) {
   const eating = (id: MemberId) => props.draft.everyone || props.draft.diners.includes(id);
   const toggle = (id: MemberId, on: boolean) => {
     const before = props.draft.everyone ? props.members.map((member) => member.id) : props.draft.diners;
@@ -1660,7 +1711,7 @@ function DinersFields(props: { members: Member[]; draft: DinersDraft; onChange: 
 
   return (
     <fieldset class="field">
-      <legend>{t("slot.diners")}</legend>
+      <legend class={props.legendHidden ? "visually-hidden" : undefined}>{t("slot.diners")}</legend>
       <div class="chips">
         <label class="toggle-chip">
           <input

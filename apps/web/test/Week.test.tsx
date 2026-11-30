@@ -894,16 +894,68 @@ test("who's eating can be set for a whole day", async () => {
   render(() => <App client={client} />);
   const wednesday = await screen.findByRole("region", { name: "Wednesday, October 28" });
 
-  expect(within(wednesday).queryByRole("button", { name: "Who's eating today" })).toBeNull();
+  expect(screen.queryByRole("dialog")).toBeNull();
   await user.click(within(wednesday).getByRole("button", { name: "3 eating" }));
-  const form = within(wednesday).getByRole("form", { name: "Who's eating today" });
-  await user.click(within(form).getByRole("checkbox", { name: "Everyone" }));
-  await user.click(within(form).getByRole("checkbox", { name: "Robin" }));
-  await user.click(within(form).getByRole("button", { name: "Save" }));
+  // A sheet that names the day as its card does, and says it covers every meal of it.
+  const sheet = screen.getByRole("dialog", { name: "Who's eating" });
+  expect(sheet.querySelector(".overline")?.textContent).toBe("Wed 28");
+  expect(within(sheet).getByText("For breakfast, lunch and dinner that day.")).toBeTruthy();
+  // Its title says "Who's eating" once; the chips' legend is there only for a screen reader.
+  expect(within(sheet).getByRole("group", { name: "Who's eating" }).querySelector("legend")?.className).toBe(
+    "visually-hidden",
+  );
+  // The Week's own primary is under the sheet; the sheet has one, Save, held at its foot with Cancel.
+  expect(primaries(sheet)).toEqual(["Save"]);
+  const foot = sheet.querySelector(".sheet-foot") as HTMLElement;
+  expect(foot.parentElement).toBe(sheet);
+  expect(within(foot).getAllByRole("button").map(buttonName)).toEqual(["Save", "Cancel"]);
+  await user.click(within(sheet).getByRole("checkbox", { name: "Everyone" }));
+  await user.click(within(sheet).getByRole("checkbox", { name: "Robin" }));
+  await user.click(within(foot).getByRole("button", { name: "Save" }));
 
   await vi.waitFor(() =>
     expect(writes(calls)).toEqual([{ name: "set_diners", input: { date: "2026-10-28", diners: [2, 3] } }]),
   );
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("the Day's Diners sheet names Tonight as its card does", async () => {
+  vi.setSystemTime(new Date("2026-10-26T12:00:00-07:00"));
+  const { client } = fakeClient();
+  const user = userEvent.setup();
+  render(() => <App client={client} />);
+  const monday = await screen.findByRole("region", { name: "Monday, October 26" });
+
+  await user.click(within(monday).getByRole("button", { name: "3 eating" }));
+  const sheet = screen.getByRole("dialog", { name: "Who's eating" });
+  expect(sheet.querySelector(".overline")?.textContent).toBe("Tonight · Mon 26");
+});
+
+test.each([
+  [
+    "Cancel",
+    (user: ReturnType<typeof userEvent.setup>, sheet: HTMLElement) =>
+      user.click(within(sheet).getByRole("button", { name: "Cancel" })),
+  ],
+  [
+    "Close",
+    (user: ReturnType<typeof userEvent.setup>, sheet: HTMLElement) =>
+      user.click(within(sheet).getByRole("button", { name: "Close" })),
+  ],
+  ["Escape", (user: ReturnType<typeof userEvent.setup>) => user.keyboard("{Escape}")],
+] as const)("the Day's Diners sheet closes on %s, saving nothing", async (_, close) => {
+  const { client, calls } = fakeClient();
+  const user = userEvent.setup();
+  render(() => <App client={client} />);
+  const wednesday = await screen.findByRole("region", { name: "Wednesday, October 28" });
+
+  await user.click(within(wednesday).getByRole("button", { name: "3 eating" }));
+  const sheet = screen.getByRole("dialog", { name: "Who's eating" });
+  await user.click(within(sheet).getByRole("checkbox", { name: "Robin" }));
+  await close(user, sheet);
+
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(writes(calls)).toEqual([]);
 });
 
 test("clearing the Week asks first, in Mise's own sheet", async () => {
@@ -1310,16 +1362,23 @@ test("who's eating for a day is refused and overridden the same way", async () =
   const tuesday = await screen.findByRole("region", { name: "Tuesday, October 27" });
 
   await user.click(within(tuesday).getByRole("button", { name: "3 eating" }));
-  const form = within(tuesday).getByRole("form", { name: "Who's eating today" });
+  const form = screen.getByRole("dialog", { name: "Who's eating" });
   await user.click(within(form).getByRole("checkbox", { name: "Everyone" }));
   await user.click(within(form).getByRole("checkbox", { name: "Alex" }));
   await user.click(within(form).getByRole("button", { name: "Save" }));
 
-  expect((await within(form).findByRole("alert")).textContent).toContain(
+  // The refusal's sheet opens over the Day's Diners, with Save anyway and Cancel above Change it at its foot.
+  const sheet = await within(form).findByRole("dialog", { name: "Robin can't eat this" });
+  expect(within(sheet).getByRole("alert").textContent).toContain(
     "Dinner: Not safe for Robin (Peanut, Allergy): Pasta contains it.",
   );
-  await user.type(within(form).getByRole("textbox", { name: "Why it's safe for Robin (Peanut)" }), "No sauce");
-  await user.click(within(form).getByRole("button", { name: "Save anyway" }));
+  const foot = sheet.querySelector(".sheet-foot") as HTMLElement;
+  expect(foot.parentElement).toBe(sheet);
+  expect(within(foot).getAllByRole("button").map(buttonName)).toEqual(["Save anyway", "Cancel", "Change it"]);
+  // The Day's Diners' own Save and Cancel make way while it's up.
+  expect(within(form).queryByRole("button", { name: "Save" })).toBeNull();
+  await user.type(within(sheet).getByRole("textbox", { name: "Why it's safe for Robin (Peanut)" }), "No sauce");
+  await user.click(within(foot).getByRole("button", { name: "Save anyway" }));
 
   await vi.waitFor(() =>
     expect(writes(calls).at(-1)).toEqual({
