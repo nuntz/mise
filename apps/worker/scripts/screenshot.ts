@@ -28,8 +28,9 @@ import { type Browser, chromium, devices, type Locator, type Page, type WebSocke
 import sampleHousehold from "../../../fixtures/sample-household.json";
 import sampleWeek from "../../../fixtures/sample-week.json";
 
-// Away from `bun run dev`'s 8787, so a local deployment can keep running alongside.
-const PORT = 8797;
+// Away from `bun run dev`'s 8787, so a local deployment can keep running alongside. SCREENSHOT_PORT
+// moves it (and the inspector, a thousand above) so worktrees can take screens at once.
+const PORT = Number(process.env.SCREENSHOT_PORT ?? 8797);
 const host = `localhost:${PORT}`;
 const repo = join(import.meta.dir, "../../..");
 const out = join(repo, "docs/screenshots");
@@ -937,6 +938,8 @@ const worker = Bun.spawn(
     "dev",
     "--port",
     String(PORT),
+    "--inspector-port",
+    String(PORT + 1000),
     "--persist-to",
     store,
     "--var",
