@@ -1552,14 +1552,19 @@ export function ConflictOverrides(props: {
               </label>
             )}
           </For>
+        </div>
+        {/* Held in view however many reasons the body lists, and above the keyboard while one is typed. */}
+        <div class="sheet-foot">
+          <div class="sheet-foot-row">
+            <button type="submit" class="button-secondary" disabled={props.busy}>
+              {props.busy ? t("slot.saving") : t("conflict.saveAnyway")}
+            </button>
+            <button type="button" class="button-quiet" onClick={() => props.onCancel()}>
+              {t("slot.cancel")}
+            </button>
+          </div>
           <button type="button" class="button-primary" onClick={() => props.onChangeIt()}>
             {t("conflict.changeIt")}
-          </button>
-          <button type="submit" class="button-secondary" disabled={props.busy}>
-            {props.busy ? t("slot.saving") : t("conflict.saveAnyway")}
-          </button>
-          <button type="button" class="button-quiet" onClick={() => props.onCancel()}>
-            {t("slot.cancel")}
           </button>
         </div>
       </Sheet>
