@@ -1371,8 +1371,9 @@ fieldset > .toggle-chip {
 }
 
 /* The Pencilled chip is plum-soft itself, and a Conflict's warn-soft chip and banner all but match the
- * tint, so on today's ground they sit on the page's, in their own ink. */
-.day[aria-current="date"] :is(.chip-plum, .chip-warn, .banner-warn) {
+ * tint, so on today's ground they sit on the page's, in their own ink. A sheet opened from today's day
+ * is on its own ground, so its banners keep their fill. */
+.day[aria-current="date"] :is(.chip-plum, .chip-warn, .banner-warn):not(.sheet *) {
   background: var(--surface);
 }
 

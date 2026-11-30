@@ -57,6 +57,11 @@ test("a field scrolled into view clears the sheet's foot, however tall the foot 
   // The foot as the browser lays it out, since the test's page lays nothing out.
   let resized: () => void = () => {};
   let height = 60;
+  const original = Object.getOwnPropertyDescriptor(window, "ResizeObserver");
+  onTestFinished(() => {
+    if (original) Object.defineProperty(window, "ResizeObserver", original);
+    else Reflect.deleteProperty(window, "ResizeObserver");
+  });
   window.ResizeObserver = class {
     constructor(callback: ResizeObserverCallback) {
       resized = () => callback([{ borderBoxSize: [{ blockSize: height, inlineSize: 390 }] } as never], this as never);
@@ -67,9 +72,6 @@ test("a field scrolled into view clears the sheet's foot, however tall the foot 
     unobserve() {}
     disconnect() {}
   } as never;
-  onTestFinished(() => {
-    Reflect.deleteProperty(window, "ResizeObserver");
-  });
   render(() => (
     <Sheet labelledBy="title" onEscape={() => {}}>
       <h2 id="title">Not safe</h2>

@@ -474,14 +474,17 @@ function screens(ids: Map<string, number>): Screen[] {
   // `holdAnswers`, as `setOffline` alone leaves an open WebSocket working.
   const held = { on: false };
   const sockets: WebSocketRoute[] = [];
-  const holdAnswers = (page: Page) =>
-    page.routeWebSocket(/./, (ws) => {
+  // Each screen's page is new, so the sockets of the screen before, closed with its page, are let go.
+  const holdAnswers = (page: Page) => {
+    sockets.length = 0;
+    return page.routeWebSocket(/./, (ws) => {
       sockets.push(ws);
       const server = ws.connectToServer();
       server.onMessage((message) => {
         if (!held.on) ws.send(message);
       });
     });
+  };
   // Offline as a phone is: the open connection drops, and no new one gets through.
   const cutOff = async (page: Page) => {
     await page.routeWebSocket(/./, (ws) => ws.close());

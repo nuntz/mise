@@ -12,7 +12,7 @@ import {
   type ToolResult,
   type Week,
 } from "@mise/domain";
-import { cleanup, render, screen, within } from "@solidjs/testing-library";
+import { cleanup, render, screen, waitFor, within } from "@solidjs/testing-library";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import { App } from "../src/App";
@@ -2736,6 +2736,27 @@ test("a cooked dinner nobody has rated leads with rating it: Rate is its sheet's
 
   await user.click(within(sheet).getByRole("button", { name: "Cook" }));
   expect(await screen.findByRole("region", { name: "Kitchen mode" })).toBeTruthy();
+});
+
+test("offline, a cooked dinner nobody has rated leads with Cook, since it can't be rated", async () => {
+  const cooked = emptyWeek("2026-10-26");
+  Object.assign(cooked.slots[5] as Slot, {
+    kind: "recipe",
+    recipe: { id: 1, title: "Pasta", baseServings: 4, photoKey: null },
+    cookedAt: "2026-10-27T02:00:00.000Z",
+  });
+  const { client, goOffline } = fakeClient({ get_week: () => ({ ok: true, value: cooked }) });
+  const user = userEvent.setup();
+  render(() => <App client={client} />);
+  const tuesday = await screen.findByRole("region", { name: "Tuesday, October 27" });
+  await user.click(within(tuesday).getByRole("button", { name: "Rate it" }));
+  const sheet = await screen.findByRole("dialog", { name: "Pasta" });
+  await within(sheet).findByRole("button", { name: "Cook" });
+  goOffline();
+
+  await waitFor(() => expect(primaries(sheet)).toEqual(["Cook"]));
+  await user.click(within(sheet).getByRole("radio", { name: "Again" }));
+  expect(primaries(sheet)).toEqual(["Cook"]);
 });
 
 test("a cooked dinner someone has rated leads with Cook again", async () => {

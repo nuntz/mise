@@ -330,7 +330,7 @@ export function WeekPage(props: {
                     ? (recipe, servings) => props.onCook(recipe, servings, { date: slot().date, meal: slot().meal })
                     : undefined
                 }
-                cookStepsDown={ratingLeads(slot())}
+                cookStepsDown={ratingLeads(slot(), readOnly())}
                 onClose={() => setOpened(undefined)}
                 foot={
                   <SlotFoot
@@ -942,10 +942,11 @@ function SlotFoot(props: {
 
 /**
  * Whether rating a Slot is what its Recipe sheet leads with: once cooked and until anyone rates it, Rate is
- * the sheet's primary and Cook steps down. Rated, Cook leads again.
+ * the sheet's primary and Cook steps down. Rated, Cook leads again; so it does offline, where rating can't
+ * be done and Cook still can.
  */
-function ratingLeads(slot: Slot): boolean {
-  return slot.recipe !== null && slot.cookedAt !== null && slot.ratings.length === 0;
+function ratingLeads(slot: Slot, readOnly: boolean): boolean {
+  return !readOnly && slot.recipe !== null && slot.cookedAt !== null && slot.ratings.length === 0;
 }
 
 /**
@@ -1009,7 +1010,7 @@ function RateForm(props: {
         </label>
         <button
           type="submit"
-          class={ratingLeads(props.slot) ? "button-primary" : "button-secondary"}
+          class={ratingLeads(props.slot, props.readOnly) ? "button-primary" : "button-secondary"}
           disabled={busy() || props.readOnly}
         >
           {t("cooking.rate")}
