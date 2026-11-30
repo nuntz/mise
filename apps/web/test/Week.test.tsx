@@ -2859,8 +2859,8 @@ test("offline, next Week opens read-only as last loaded, and its Recipes open fr
   expect(within(kitchen).getByText("Simmer the curry.")).toBeTruthy();
 });
 
-test("offline, with no next Week kept, next Week says it needs a connection", async () => {
-  const user = userEvent.setup();
+/** This Week kept on this device, and next Week never kept: its load failed. */
+async function keepOnlyThisWeek() {
   const online = fakeClient({
     get_week: (input) =>
       input.date === "2026-11-02" ? { ok: false, error: { code: "not_found", message: "No" } } : undefined,
@@ -2868,21 +2868,48 @@ test("offline, with no next Week kept, next Week says it needs a connection", as
   render(() => <App client={online.client} />);
   await screen.findByRole("region", { name: "Tuesday, October 27" });
   cleanup();
+}
+
+test("offline, with no next Week kept, Next Week is disabled and says it needs a connection, and This Week stays shown", async () => {
+  const user = userEvent.setup();
+  await keepOnlyThisWeek();
 
   const offline = fakeClient();
   offline.goOffline();
   render(() => <App client={offline.client} />);
   await screen.findByRole("region", { name: "Tuesday, October 27" });
-  await user.click(screen.getByRole("button", { name: "Next Week" }));
 
-  const next = await screen.findByRole("region", { name: "The Week" });
-  expect(within(next).getByText("Needs a connection.")).toBeTruthy();
-  expect(within(next).queryByText("Loading the Week…")).toBeNull();
+  const next = screen.getByRole("button", { name: "Next Week" }) as HTMLButtonElement;
+  expect(next.disabled).toBe(true);
+  expect(description(next)).toBe("Needs a connection.");
+  await user.click(next);
+  expect(screen.getByRole("button", { name: "This Week" }).getAttribute("aria-pressed")).toBe("true");
+  expect(
+    within(screen.getByRole("region", { name: "Tuesday, October 27" })).getByRole("heading", { name: "Pasta" }),
+  ).toBeTruthy();
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
-test("offline into a new Week, the Week kept as next shows as this one, and the one ended isn't shown", async () => {
+test("back online, a Next Week disabled for want of one kept can be tapped and loads", async () => {
   const user = userEvent.setup();
+  await keepOnlyThisWeek();
+
+  const fake = fakeClient();
+  fake.goOffline();
+  render(() => <App client={fake.client} />);
+  await screen.findByRole("region", { name: "Tuesday, October 27" });
+  expect((screen.getByRole("button", { name: "Next Week" }) as HTMLButtonElement).disabled).toBe(true);
+
+  fake.goOnline();
+  const next = screen.getByRole("button", { name: "Next Week" }) as HTMLButtonElement;
+  await vi.waitFor(() => expect(next.disabled).toBe(false));
+  expect(next.getAttribute("aria-describedby")).toBeNull();
+  expect(screen.queryByText("Needs a connection.")).toBeNull();
+  await user.click(next);
+  expect(await screen.findByRole("region", { name: "Tuesday, November 3" })).toBeTruthy();
+});
+
+test("offline into a new Week, the Week kept as next shows as this one, and the one ended isn't shown", async () => {
   await loadOnce(withCurryNextWeek);
   vi.setSystemTime(new Date("2026-11-03T12:00:00-08:00"));
 
@@ -2895,8 +2922,9 @@ test("offline into a new Week, the Week kept as next shows as this one, and the 
   expect(screen.getByRole("button", { name: "This Week" }).getAttribute("aria-pressed")).toBe("true");
   expect(screen.queryByRole("region", { name: "Tuesday, October 27" })).toBeNull();
 
-  await user.click(screen.getByRole("button", { name: "Next Week" }));
-  expect(within(await screen.findByRole("region", { name: "The Week" })).getByText("Needs a connection.")).toBeTruthy();
+  const next = screen.getByRole("button", { name: "Next Week" }) as HTMLButtonElement;
+  expect(next.disabled).toBe(true);
+  expect(description(next)).toBe("Needs a connection.");
 });
 
 test("online, next Week waits for this Week to answer, even with one kept", async () => {
