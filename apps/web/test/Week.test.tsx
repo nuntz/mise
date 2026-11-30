@@ -261,6 +261,30 @@ test("a dinner's Recipe opens over the Week, its Ingredients scaled to what the 
   ).toEqual(["300 g spaghetti", "3 cloves garlic, minced", "salt to taste"]);
 });
 
+test("a dinner's card says only what changes the cooking: how its Recipe is scaled is said in its sheet", async () => {
+  const user = userEvent.setup();
+  const week = emptyWeek("2026-10-26");
+  const pasta = { id: 1, title: "Pasta", baseServings: 4, photoKey: null };
+  Object.assign(week.slots[5] as Slot, { kind: "recipe", recipe: pasta, servings: 3, cookFor: 3 });
+  Object.assign(week.slots[8] as Slot, { kind: "recipe", recipe: pasta, guests: 2, servings: 5, cookFor: 5 });
+  Object.assign(week.slots[3] as Slot, { kind: "recipe", recipe: pasta, servings: 3, cookFor: 3 });
+  const { client } = fakeClient({ get_week: () => ({ ok: true, value: week }) });
+  render(() => <App client={client} />);
+
+  const tuesday = await screen.findByRole("region", { name: "Tuesday, October 27" });
+  const dinner = within(tuesday).getByRole("region", { name: "Dinner" });
+  expect(dinner.querySelector(".meta")).toBeNull();
+  const wednesday = within(screen.getByRole("region", { name: "Wednesday, October 28" }));
+  const guestsDinner = wednesday.getByRole("region", { name: "Dinner" });
+  expect([...guestsDinner.querySelectorAll(".meta")].map((line) => line.textContent)).toEqual(["With 2 Guests"]);
+  await user.click(within(tuesday).getByRole("button", { name: "Breakfast: Pasta" }));
+  expect(within(tuesday).getByRole("region", { name: "Breakfast" }).querySelector(".meta")).toBeNull();
+
+  await user.click(within(dinner).getByRole("button", { name: "Pasta" }));
+  const sheet = await screen.findByRole("dialog", { name: "Pasta" });
+  expect(await within(sheet).findByText("For 3. The Recipe makes 4.")).toBeTruthy();
+});
+
 test("a Ready-made dish opened over the Week is heated whole, in as many packages as it takes", async () => {
   const user = userEvent.setup();
   const week = emptyWeek("2026-10-26");
