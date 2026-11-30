@@ -1721,19 +1721,14 @@ function cookForText(slot: Slot, household: Household): string {
 }
 
 /**
- * What a Slot's Recipe is cooked for, when that isn't plain: with its Leftovers, for more or fewer than the
- * Recipe makes, and with how many Guests, whom the day's strip doesn't count.
+ * What changes the cooking of a Slot's Recipe: its Leftovers, else how many Guests, whom the day's strip
+ * doesn't count. How the Recipe is scaled is said in its sheet, over the Ingredients.
  */
 function cookedForText(slot: Slot, household: Household): string | undefined {
   if (!slot.recipe) return undefined;
   if (slot.leftovers.length > 0) return cookForText(slot, household);
-  if (slot.servings === 0) return undefined;
-  const parts = [
-    slot.servings !== slot.recipe.baseServings &&
-      t("slot.forRecipe", { count: String(slot.servings), base: String(slot.recipe.baseServings) }),
-    slot.guests > 0 && (slot.guests === 1 ? t("slot.withGuest") : t("slot.withGuests", { count: String(slot.guests) })),
-  ].filter((part) => part !== false);
-  return parts.length > 0 ? parts.join(" · ") : undefined;
+  if (slot.servings === 0 || slot.guests === 0) return undefined;
+  return slot.guests === 1 ? t("slot.withGuest") : t("slot.withGuests", { count: String(slot.guests) });
 }
 
 export function sameSlot(slot: SlotKey, other: SlotKey): boolean {

@@ -833,7 +833,6 @@ const en = {
   "slot.formOverline": "{day} · {meal}",
   "slot.guestsFewer": "One Guest fewer",
   "slot.guestsMore": "One Guest more",
-  "slot.forRecipe": "For {count}; the Recipe makes {base}",
   "slot.withGuest": "With 1 Guest",
   "slot.withGuests": "With {count} Guests",
   "slot.save": "Save",
