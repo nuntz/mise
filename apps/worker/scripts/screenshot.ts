@@ -659,6 +659,8 @@ function screens(ids: Map<string, number>): Screen[] {
       // saves both on loading, so next Week is taken out of what this device keeps first.
       before: holdAnswers,
       open: async (page) => {
+        // Cut off once This Week has shown, or the page has no Week to switch from.
+        await page.locator(".week-screen section.day").first().waitFor();
         await cutOff(page);
         await page.evaluate(() => {
           const kept = JSON.parse(localStorage.getItem("mise.weeks") ?? "[]") as { startDate: string }[];
