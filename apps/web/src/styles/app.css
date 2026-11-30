@@ -942,13 +942,8 @@ fieldset > .toggle-chip {
   width: 28%;
 }
 
-.sk-title-sm,
 .sk-section {
   height: 20px;
-  width: 50%;
-}
-
-.sk-section {
   width: 38%;
 }
 
@@ -957,14 +952,23 @@ fieldset > .toggle-chip {
   width: 64%;
 }
 
-.sk-meta {
-  height: 14px;
-  width: 44%;
-}
-
 .sk-body {
   height: 15px;
   width: 80%;
+}
+
+/* A Week card's day and dish name, a line each in the card's own type, so they grow with kitchen mode
+ * as the card does. */
+.sk-day {
+  font: var(--type-label);
+  height: 1lh;
+  width: 28%;
+}
+
+.sk-dish-title {
+  font: var(--type-title-card);
+  height: 1lh;
+  width: 64%;
 }
 
 /* In under the card's name, as the strip is, and centred in the strip's height. */
@@ -1302,8 +1306,9 @@ fieldset > .toggle-chip {
   --line-dashed: var(--plum-line);
 }
 
-/* The Pencilled chip is plum-soft itself, so on today's ground it sits on the page's. */
-.day[aria-current="date"] .chip-plum {
+/* The Pencilled chip is plum-soft itself, and a Conflict's warn-soft chip and banner all but match the
+ * tint, so on today's ground they sit on the page's, in their own ink. */
+.day[aria-current="date"] :is(.chip-plum, .chip-warn, .banner-warn) {
   background: var(--surface);
 }
 
@@ -1767,6 +1772,13 @@ fieldset > .toggle-chip {
   padding-inline-end: var(--space-2);
 }
 
+/* A breakfast's or lunch's title that opens its Recipe: a tap target as tall as its line. */
+.meal-row-title .dish-open {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-min);
+}
+
 /* The meal, what's planned, then its action, which goes under them when a long translation needs the room. */
 .meal-row-line {
   display: flex;
@@ -1827,6 +1839,12 @@ fieldset > .toggle-chip {
 .rating-choices > .toggle-chip {
   flex: 1 1 auto;
   justify-content: center;
+}
+
+/* The Day's Diners form, open in its day: Save and Cancel side by side in kitchen mode too, whose larger
+ * type would otherwise widen the shared columns past the boxed form. */
+.day > .slot-form > .actions {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8em), 1fr));
 }
 
 /* Re-roll and Use it up side by side under the Week's switch; Use it up takes the rest of the line. */

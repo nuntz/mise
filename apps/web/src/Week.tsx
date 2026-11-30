@@ -313,6 +313,7 @@ export function WeekPage(props: {
                   <SlotFoot
                     client={props.client}
                     slot={slot()}
+                    today={today()}
                     readOnly={readOnly()}
                     rate={open.rate}
                     onEdit={() => {
@@ -355,7 +356,10 @@ function clearable(slot: Slot): boolean {
   );
 }
 
-/** The Week's shape in still blocks while it loads: a compact card per day, as they will land. */
+/**
+ * The Week's shape in still blocks while it loads: a compact card per day, its day over its dish's name and
+ * the strip under them, as they will land.
+ */
 function WeekLoading() {
   return (
     <div class="days" aria-busy="true">
@@ -367,8 +371,8 @@ function WeekLoading() {
               <div class="compact">
                 <span class="skeleton thumb" />
                 <div class="dish">
-                  <span class="skeleton sk-title-sm" />
-                  <span class="skeleton sk-meta" />
+                  <span class="skeleton sk-day" />
+                  <span class="skeleton sk-dish-title" />
                 </div>
               </div>
             </div>
@@ -862,9 +866,18 @@ export function CookedChip() {
 
 /**
  * What a Slot's Recipe sheet holds at its foot above Cook: once cooked, rating it; and, while the Week
- * can be changed, Keep, Mark cooked or "Not cooked after all", and Edit. Nothing, when none applies.
+ * can be changed, Keep, Mark cooked or "Not cooked after all", and Edit. Mark cooked waits for the Slot's
+ * own day, since one after today can't be cooked yet (ADR 0014). Nothing, when none applies.
  */
-function SlotFoot(props: { client: MiseClient; slot: Slot; readOnly: boolean; rate: boolean; onEdit: () => void }) {
+function SlotFoot(props: {
+  client: MiseClient;
+  slot: Slot;
+  /** Today, in the Household's timezone. */
+  today: LocalDate;
+  readOnly: boolean;
+  rate: boolean;
+  onEdit: () => void;
+}) {
   return (
     <>
       <Show when={props.slot.recipe && props.slot.cookedAt}>
@@ -876,7 +889,9 @@ function SlotFoot(props: { client: MiseClient; slot: Slot; readOnly: boolean; ra
             <KeepButton client={props.client} slot={props.slot} />
           </Show>
           <Show when={props.slot.recipe}>
-            <MarkCooked client={props.client} slot={props.slot} />
+            <Show when={props.slot.cookedAt !== null || props.slot.date <= props.today}>
+              <MarkCooked client={props.client} slot={props.slot} />
+            </Show>
             <button type="button" class="button-row" onClick={() => props.onEdit()}>
               {t(`slot.edit.${props.slot.meal}`)}
             </button>

@@ -24,7 +24,7 @@ import { dayInitial, formatDate } from "./dates";
 import { errorText } from "./errors";
 import { Icon } from "./icons";
 import { itemNamed } from "./items";
-import { t } from "./messages";
+import { nameText, t } from "./messages";
 import { NeedsConnection } from "./NeedsConnection";
 import { Sheet } from "./Sheet";
 
@@ -293,7 +293,9 @@ function UseUpPicker(props: { items: Map<ItemId, Item>; picked: ItemId[]; onChan
           <For each={props.picked}>
             {(id) => (
               <li>
-                <span class="row-body">{nameOf(id)}</span>
+                <span class="row-body">
+                  <span class="row-title name">{nameText(nameOf(id))}</span>
+                </span>
                 <button
                   type="button"
                   class="button-row"

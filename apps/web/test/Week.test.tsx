@@ -291,6 +291,8 @@ test("a Ready-made dish opened over the Week is heated whole, in as many package
 });
 
 test("a Recipe sheet's Keep, Mark cooked, Edit dinner and Cook sit at its foot, after the Steps, where a thumb reaches them", async () => {
+  // On Monday evening, so Monday's dinner can be marked cooked.
+  vi.setSystemTime(new Date("2026-10-26T19:00:00-07:00"));
   const user = userEvent.setup();
   const { client } = fakeClient({ get_week: () => ({ ok: true, value: proposedWeek() }) });
   render(() => <App client={client} />);
@@ -1391,7 +1393,7 @@ test("the Week's Use it up shows under Re-roll, and changing it stores it; Re-ro
     within(useUp)
       .getAllByRole("listitem")
       .map((item) => item.textContent),
-  ).toEqual([expect.stringContaining("spinach"), expect.stringContaining("rice")]);
+  ).toEqual([expect.stringContaining("Spinach"), expect.stringContaining("Rice")]);
   await user.click(within(sheet).getByRole("button", { name: "Save" }));
   expect(screen.queryByRole("dialog")).toBeNull();
   await user.click(screen.getByRole("button", { name: "Re-roll" }));
@@ -1415,6 +1417,22 @@ test("the Week's Use it up shows under Re-roll, and changing it stores it; Re-ro
       { name: "set_use_up", input: { date: "2026-10-26", items: [] } },
     ]),
   );
+});
+
+test("the Use it up sheet lists each Item by its name, capitalised as a name standing alone is", async () => {
+  const { client } = fakeClient({
+    get_week: () => ({ ok: true, value: { ...proposedWeek(), useUp: ["spinach", "rice"] } }),
+  });
+  const user = userEvent.setup();
+  render(() => <App client={client} />);
+
+  await user.click(await screen.findByRole("button", { name: "Use it up: spinach, rice" }));
+  const useUp = within(screen.getByRole("dialog", { name: "Use it up" })).getByRole("form", { name: "Use it up" });
+
+  expect(within(useUp).getByText("Spinach")).toBeTruthy();
+  expect(within(useUp).getByText("Rice")).toBeTruthy();
+  // Mid-sentence, a name stays as it is.
+  expect(within(useUp).getByRole("button", { name: "Remove spinach" })).toBeTruthy();
 });
 
 test("a Week with no Use it up says so under Re-roll, and names its Items once it has some", async () => {
@@ -2328,7 +2346,23 @@ test("an unplanned Week is seven compact rows, each with Choose a dinner", async
   expect(screen.queryByRole("img")).toBeNull();
 });
 
-test("a dinner with a Recipe is marked cooked from its Recipe's sheet", async () => {
+test("a dinner after today can't be marked cooked yet: its sheet offers Edit dinner and Cook, not Mark cooked", async () => {
+  const { client } = fakeClient();
+  const user = userEvent.setup();
+  render(() => <App client={client} />);
+  const tuesday = await screen.findByRole("region", { name: "Tuesday, October 27" });
+
+  await user.click(within(tuesday).getByRole("button", { name: "Pasta" }));
+  const sheet = await screen.findByRole("dialog", { name: "Pasta" });
+  const foot = await within(sheet).findByRole("button", { name: "Cook" });
+
+  expect(within(sheet).queryByRole("button", { name: "Mark cooked" })).toBeNull();
+  expect(within(sheet).getByRole("button", { name: "Edit dinner" })).toBeTruthy();
+  expect(foot).toBeTruthy();
+});
+
+test("a dinner with a Recipe is marked cooked from its Recipe's sheet, on its day", async () => {
+  vi.setSystemTime(new Date("2026-10-27T19:00:00-07:00"));
   const { client, calls } = fakeClient();
   const user = userEvent.setup();
   render(() => <App client={client} />);
@@ -2525,6 +2559,7 @@ test("offline, a cooked dinner's Staples stay shown, but marking one low or out 
 });
 
 test("marking a dinner cooked asks at once whether any Staple its Recipe uses has run out", async () => {
+  vi.setSystemTime(new Date("2026-10-27T19:00:00-07:00"));
   const cooked = emptyWeek("2026-10-26");
   Object.assign(cooked.slots[5] as Slot, {
     kind: "recipe",
