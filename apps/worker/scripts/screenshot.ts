@@ -656,19 +656,24 @@ function screens(ids: Map<string, number>): Screen[] {
     },
     {
       name: "week-next-offline-none",
-      // Offline before next Week was ever kept on this device: nothing to show. The Weeks' keeper
-      // saves both on loading, so next Week is taken out of what this device keeps first.
-      before: holdAnswers,
+      // Offline before next Week was ever kept on this device: This Week, with Next Week's tab
+      // disabled. The Weeks' keeper saves both on loading, so next Week is taken out of what this
+      // device keeps, once no answer can save it again and before the connection drops.
+      before: (page) => {
+        held.on = false;
+        return holdAnswers(page);
+      },
       open: async (page) => {
         // Cut off once This Week has shown, or the page has no Week to switch from.
         await page.locator(".week-screen section.day").first().waitFor();
-        await cutOff(page);
+        held.on = true;
         await page.evaluate(() => {
           const kept = JSON.parse(localStorage.getItem("mise.weeks") ?? "[]") as { startDate: string }[];
+          kept.sort((a, b) => a.startDate.localeCompare(b.startDate));
           localStorage.setItem("mise.weeks", JSON.stringify(kept.slice(0, 1)));
         });
-        await page.waitForTimeout(500);
-        await nextTab(page);
+        await cutOff(page);
+        await page.locator(".week-screen .segmented button:disabled").waitFor();
       },
       overlay: true,
     },

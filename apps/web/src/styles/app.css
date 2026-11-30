@@ -1274,6 +1274,11 @@ fieldset > .toggle-chip {
   gap: 0;
 }
 
+/* The switch keeps the page's width with its reason under it. */
+.week-switch {
+  align-items: stretch;
+}
+
 .week-screen .segmented button {
   border-radius: var(--radius-md);
 }

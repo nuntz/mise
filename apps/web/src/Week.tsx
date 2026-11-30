@@ -53,6 +53,7 @@ import { Icon, PlateGlyph } from "./icons";
 import { createItems } from "./items";
 import { type ConstraintDraft, ConstraintFields, constraintDraftsOf, constraintsOf } from "./MemberFields";
 import { nameText, t } from "./messages";
+import { NeedsConnection } from "./NeedsConnection";
 import { savedWeeks, saveWeek } from "./offline";
 import { RunOut } from "./Pantry";
 import {
@@ -118,6 +119,10 @@ export function WeekPage(props: {
   };
   // Next Week as kept on this device shows only while the household can't be reached.
   const keptNext = () => savedWeeks().find((saved) => saved.startDate === nextStart());
+  // Offline with no Next Week kept, there is none to show: its tab says so rather than open an empty
+  // page. Once Next Week is on screen it stays, as kept or not.
+  const nextUnkept = () => readOnly() && !next() && !!week() && !keptNext();
+  const nextReasonId = createUniqueId();
   createEffect(() => props.onWeekShown?.(week()?.startDate));
   // Whether a link has opened next Week already: it does so only once.
   let openedNext = false;
@@ -226,13 +231,22 @@ export function WeekPage(props: {
         <h1 id="week-title" class="week-title">
           {week() ? weekRange(week() as Week, props.household.locale) : t("week.title")}
         </h1>
-        <div class="segmented">
-          <button type="button" aria-pressed={!next()} onClick={() => show(false)}>
-            {t("week.this")}
-          </button>
-          <button type="button" aria-pressed={next()} disabled={!nextStart()} onClick={() => show(true)}>
-            {t("week.next")}
-          </button>
+        <div class="control week-switch">
+          <div class="segmented">
+            <button type="button" aria-pressed={!next()} onClick={() => show(false)}>
+              {t("week.this")}
+            </button>
+            <button
+              type="button"
+              aria-pressed={next()}
+              disabled={!nextStart() || nextUnkept()}
+              aria-describedby={nextUnkept() ? nextReasonId : undefined}
+              onClick={() => show(true)}
+            >
+              {t("week.next")}
+            </button>
+          </div>
+          <NeedsConnection id={nextReasonId} online={!nextUnkept()} />
         </div>
         {props.banner}
         <Show when={week()}>
