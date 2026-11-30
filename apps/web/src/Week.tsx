@@ -53,6 +53,7 @@ import { Icon, PlateGlyph } from "./icons";
 import { createItems } from "./items";
 import { type ConstraintDraft, ConstraintFields, constraintDraftsOf, constraintsOf } from "./MemberFields";
 import { nameText, t } from "./messages";
+import { NeedsConnection } from "./NeedsConnection";
 import { savedWeeks, saveWeek } from "./offline";
 import { RunOut } from "./Pantry";
 import {
@@ -119,6 +120,10 @@ export function WeekPage(props: {
   };
   // Next Week as kept on this device shows only while the household can't be reached.
   const keptNext = () => savedWeeks().find((saved) => saved.startDate === nextStart());
+  // Offline with no Next Week kept, there is none to show: its tab says so rather than open an empty
+  // page. Once Next Week is on screen it stays, as kept or not.
+  const nextUnkept = () => readOnly() && !next() && !!week() && !keptNext();
+  const nextReasonId = createUniqueId();
   createEffect(() => props.onWeekShown?.(week()?.startDate));
   // Whether a link has opened next Week already: it does so only once.
   let openedNext = false;
@@ -227,13 +232,22 @@ export function WeekPage(props: {
         <h1 id="week-title" class="week-title">
           {week() ? weekRange(week() as Week, props.household.locale) : t("week.title")}
         </h1>
-        <div class="segmented">
-          <button type="button" aria-pressed={!next()} onClick={() => show(false)}>
-            {t("week.this")}
-          </button>
-          <button type="button" aria-pressed={next()} disabled={!nextStart()} onClick={() => show(true)}>
-            {t("week.next")}
-          </button>
+        <div class="control week-switch">
+          <div class="segmented">
+            <button type="button" aria-pressed={!next()} onClick={() => show(false)}>
+              {t("week.this")}
+            </button>
+            <button
+              type="button"
+              aria-pressed={next()}
+              disabled={!nextStart() || nextUnkept()}
+              aria-describedby={nextUnkept() ? nextReasonId : undefined}
+              onClick={() => show(true)}
+            >
+              {t("week.next")}
+            </button>
+          </div>
+          <NeedsConnection id={nextReasonId} online={!nextUnkept()} />
         </div>
         {props.banner}
         <Show
@@ -316,6 +330,7 @@ export function WeekPage(props: {
                     ? (recipe, servings) => props.onCook(recipe, servings, { date: slot().date, meal: slot().meal })
                     : undefined
                 }
+                cookStepsDown={ratingLeads(slot())}
                 onClose={() => setOpened(undefined)}
                 foot={
                   <SlotFoot
@@ -911,8 +926,17 @@ function SlotFoot(props: {
 }
 
 /**
+ * Whether rating a Slot is what its Recipe sheet leads with: once cooked and until anyone rates it, Rate is
+ * the sheet's primary and Cook steps down. Rated, Cook leads again.
+ */
+function ratingLeads(slot: Slot): boolean {
+  return slot.recipe !== null && slot.cookedAt !== null && slot.ratings.length === 0;
+}
+
+/**
  * Rates a cooked Slot's Recipe, at the foot of its sheet: the choices in one row, and the note and Rate
- * only once one is picked, so the foot leaves the Recipe room until then.
+ * only once one is picked, so the foot leaves the Recipe room until then. Rate is the sheet's primary
+ * while rating it leads (`ratingLeads`); there is no primary before a choice is picked.
  */
 function RateForm(props: {
   client: MiseClient;
@@ -968,7 +992,11 @@ function RateForm(props: {
           {t("cooking.note")}
           <input maxLength={500} value={note()} onInput={(e) => setNote(e.currentTarget.value)} />
         </label>
-        <button type="submit" class="button-secondary" disabled={busy() || props.readOnly}>
+        <button
+          type="submit"
+          class={ratingLeads(props.slot) ? "button-primary" : "button-secondary"}
+          disabled={busy() || props.readOnly}
+        >
           {t("cooking.rate")}
         </button>
       </Show>

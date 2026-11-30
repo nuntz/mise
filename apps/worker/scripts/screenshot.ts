@@ -259,7 +259,8 @@ async function seedTheRest(agent: AgentClient, ids: Map<string, number>) {
 
 /**
  * This Week proposed with every dinner the Household's own, so Re-roll is disabled and says why; and
- * next Week's pencilled dinners after its Monday and Tuesday, using up broccoli and apples.
+ * next Week's pencilled dinners after its Monday and Tuesday, using up broccoli and apples. This Week's
+ * Sunday then has a longer Effort Budget of its own, for Effort Budgets' key to explain.
  */
 async function proposeWeeks(agent: AgentClient) {
   const thisWeek = (await call(agent, "get_week", {})) as Week;
@@ -268,6 +269,8 @@ async function proposeWeeks(agent: AgentClient) {
   await call(agent, "propose_week", { date: thisWeek.startDate });
   await call(agent, "set_use_up", { date: next, items: ["broccoli", "apple"] });
   await call(agent, "propose_week", { date: next });
+  // Longer than every Week's, so no dinner already planned is over it.
+  await call(agent, "set_week_effort_budgets", { date: thisWeek.startDate, budgets: { sunday: 150 } });
 }
 
 /**
@@ -656,19 +659,24 @@ function screens(ids: Map<string, number>): Screen[] {
     },
     {
       name: "week-next-offline-none",
-      // Offline before next Week was ever kept on this device: nothing to show. The Weeks' keeper
-      // saves both on loading, so next Week is taken out of what this device keeps first.
-      before: holdAnswers,
+      // Offline before next Week was ever kept on this device: This Week, with Next Week's tab
+      // disabled. The Weeks' keeper saves both on loading, so next Week is taken out of what this
+      // device keeps, once no answer can save it again and before the connection drops.
+      before: (page) => {
+        held.on = false;
+        return holdAnswers(page);
+      },
       open: async (page) => {
         // Cut off once This Week has shown, or the page has no Week to switch from.
         await page.locator(".week-screen section.day").first().waitFor();
-        await cutOff(page);
+        held.on = true;
         await page.evaluate(() => {
           const kept = JSON.parse(localStorage.getItem("mise.weeks") ?? "[]") as { startDate: string }[];
+          kept.sort((a, b) => a.startDate.localeCompare(b.startDate));
           localStorage.setItem("mise.weeks", JSON.stringify(kept.slice(0, 1)));
         });
-        await page.waitForTimeout(500);
-        await nextTab(page);
+        await cutOff(page);
+        await page.locator(".week-screen .segmented button:disabled").waitFor();
       },
       overlay: true,
     },
