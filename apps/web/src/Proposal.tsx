@@ -244,12 +244,12 @@ export function nothingPlanned(week: Week): boolean {
   return week.proposalSeed === null && week.slots.every((slot) => slot.meal !== "dinner" || slot.kind === "unplanned");
 }
 
-/** What marks a pencilled dinner on the Week: Mise chose it, and a Re-roll may change it (ADR 0032). */
 /**
  * A proposed Week's controls in still blocks while the Week loads, so the days don't jump down when they
  * land: Re-roll's pill, Use it up's taking the rest of the line, and Re-roll's hint under them. Each holds
- * its control's own words, unseen, so it is as wide, and wraps as, the control will in kitchen mode or
- * another language. An unproposed or empty Week still moves the days when it lands.
+ * its control's own icon and words, unseen, so it is as wide and as tall, and wraps as, the control will in
+ * kitchen mode or another language; Use it up's as it reads with nothing chosen. An unproposed or empty
+ * Week still moves the days when it lands.
  */
 export function ProposalLoading() {
   return (
@@ -259,7 +259,10 @@ export function ProposalLoading() {
           <Icon name="refresh" />
           {t("week.reroll")}
         </span>
-        <span class="skeleton sk-control proposal-use-up" />
+        <span class="skeleton sk-control proposal-use-up">
+          <Icon name="sprout" />
+          <span>{t("useUp.none")}</span>
+        </span>
       </div>
       <div class="proposal-notes">
         <p class="control-reason proposal-hint">
@@ -273,6 +276,7 @@ export function ProposalLoading() {
   );
 }
 
+/** What marks a pencilled dinner on the Week: Mise chose it, and a Re-roll may change it (ADR 0032). */
 export function PencilledChip() {
   return (
     <span class="chip chip-plum">

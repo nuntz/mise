@@ -461,7 +461,7 @@ function screens(ids: Map<string, number>): Screen[] {
   // Saved, and refused for the Conflicts it would bring: the refusal's sheet over the form.
   const refused = (title: string, guestAllergy?: string) => async (page: Page) => {
     await picked(title, guestAllergy)(page);
-    await page.locator('.slot-form .actions button[type="submit"]').click();
+    await page.locator('.sheet form .sheet-foot button[type="submit"]').click();
     await page.locator(".sheet-header-warn").waitFor();
   };
   // A dinner with a Conflict nobody has overridden, by its chip beside the day; and one overridden, by
@@ -611,7 +611,7 @@ function screens(ids: Map<string, number>): Screen[] {
         // Change dinner, after Keep when the Leftovers are pencilled.
         await nextMonday(page).locator("button.button-row").last().click();
         // Its meals from the Week before arrive a moment after the form opens.
-        const list = page.locator(".slot-form select").filter({ has: page.locator('option[value*="/"]') });
+        const list = page.locator(".sheet form select").filter({ has: page.locator('option[value*="/"]') });
         await list.waitFor();
         // A select's list is drawn by the system, which a screenshot leaves out: shown in the page instead.
         await list.evaluate((select: HTMLSelectElement) => {

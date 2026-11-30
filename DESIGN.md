@@ -305,7 +305,8 @@ banners:
 - **Bay Leaf** (`leaf`, `leaf-soft`, `on-leaf`): done, stocked, cooked.
 - **Burnt Honey** (`amber`, `amber-soft`): caution without danger, or unknown, such as a voice refusal.
 - **Chili** (`warn`, `warn-soft`): a safety Conflict, an Out Staple, and for now every error (issue
-  #116 tracks separating errors from safety).
+  #116 tracks separating errors from safety). A Conflict someone has overridden is settled, so its ink
+  alone says it, on no ground of its own: a note in meta type, quieter than a warning.
 
 ### Kitchen mode
 
@@ -476,15 +477,19 @@ Damson link with a chevron.
 
 The one floating surface: up to 92% of the screen's height and 600px wide, with 16px top corners, the
 sheet shadow and a dimmed backdrop. It rises 24px and fades in over 200ms (`duration-sheet`). Its header
-can take a Chili wash when it warns of a Conflict, and its main action stays in view in a sticky foot.
-Chat is a sheet that keeps its height while only the log scrolls.
+can take a Chili wash when it warns of a Conflict, and its main action stays in view in a sticky foot:
+smaller actions share a row above the foot's one primary, but a form's Save (the primary) and Cancel
+share the foot's line as a form's actions do. A field focused in the body scrolls clear of the foot,
+however tall the foot is. Chat is a sheet that keeps its height while only the log scrolls.
 
 ### Week Card (signature)
 
 A day is one dinner card and a strip under it. The card is the 48px photo square (Crust while there is
 no photo; a dashed square for Nothing planned), then the day overline with its chips, the dish name in
-title-card serif, and a meta line, with Keep and the plum Cook circle at its end. Tapping anywhere on
-the card opens the Recipe. Today's day sits on a Damson Cream ground inside a 2px Damson ring that
+title-card serif, and a meta line only for what changes the cooking (its Leftovers, else its Guests;
+how the Recipe is scaled is said in its sheet), with Keep and the plum Cook circle at its end. Under it,
+a warning for each Conflict nobody has overridden, then its Overrides as one Chili note, a sentence a
+line, never a chip. Tapping anywhere on the card opens the Recipe. Today's day sits on a Damson Cream ground inside a 2px Damson ring that
 reaches into the gutter by as much as it is inset, so its contents stay aligned with the other days.
 
 ### Kitchen Mode Screen (signature)
@@ -496,7 +501,9 @@ a mic beside the close button starts a Voice Session.
 ### Loading and Empty States
 
 Skeletons are still blocks of Menu Card Shade in the final layout's shape, so nothing jumps when content
-lands; no shimmer. An empty state is a sentence and the action that fills it. Done is not empty: a Bay
+lands; no shimmer. A block standing for a control or a line of text holds its words unseen, so it is
+as wide and wraps as the words will, in Kitchen mode and any language: a loading Week's Re-roll, Use it
+up and Re-roll's hint, in their place under the switch. An empty state is a sentence and the action that fills it. Done is not empty: a Bay
 Leaf check and one sentence.
 
 ## Do's and Don'ts

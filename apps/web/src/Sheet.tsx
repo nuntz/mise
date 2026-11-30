@@ -1,4 +1,4 @@
-import type { JSX } from "solid-js";
+import { type JSX, onCleanup, onMount } from "solid-js";
 
 /**
  * A sheet over the page that holds the focus until it closes: a modal dialog, labelled by the
@@ -40,6 +40,36 @@ export function Sheet(props: {
       >
         {props.children}
       </div>
+    </div>
+  );
+}
+
+/**
+ * A sheet's main actions, held in view at its bottom edge while a long sheet scrolls under it. The sheet
+ * keeps its height as `--sheet-foot-height`, so that a field focused in the body, such as a refusal's
+ * reason, scrolls into view clear of it, whether it is one row high or a row and its primary.
+ */
+export function SheetFoot(props: { children: JSX.Element }) {
+  return (
+    <div
+      class="sheet-foot"
+      ref={(foot) =>
+        onMount(() => {
+          const sheet = foot.closest<HTMLElement>(".sheet");
+          if (!sheet || typeof ResizeObserver === "undefined") return;
+          const observer = new ResizeObserver(([entry]) => {
+            const height = entry?.borderBoxSize?.[0]?.blockSize ?? foot.offsetHeight;
+            sheet.style.setProperty("--sheet-foot-height", `${height}px`);
+          });
+          observer.observe(foot);
+          onCleanup(() => {
+            observer.disconnect();
+            sheet.style.removeProperty("--sheet-foot-height");
+          });
+        })
+      }
+    >
+      {props.children}
     </div>
   );
 }

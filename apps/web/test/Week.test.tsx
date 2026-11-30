@@ -273,12 +273,15 @@ test("a dinner's card says only what changes the cooking: how its Recipe is scal
 
   const tuesday = await screen.findByRole("region", { name: "Tuesday, October 27" });
   const dinner = within(tuesday).getByRole("region", { name: "Dinner" });
-  expect(dinner.querySelector(".meta")).toBeNull();
+  const scaled = /For \d|Recipe makes/;
+  expect(within(dinner).queryByText(scaled)).toBeNull();
   const wednesday = within(screen.getByRole("region", { name: "Wednesday, October 28" }));
-  const guestsDinner = wednesday.getByRole("region", { name: "Dinner" });
-  expect([...guestsDinner.querySelectorAll(".meta")].map((line) => line.textContent)).toEqual(["With 2 Guests"]);
+  const guestsDinner = within(wednesday.getByRole("region", { name: "Dinner" }));
+  // The Guests alone, not joined to how the Recipe is scaled.
+  expect(guestsDinner.getByText("With 2 Guests")).toBeTruthy();
+  expect(guestsDinner.queryByText(scaled)).toBeNull();
   await user.click(within(tuesday).getByRole("button", { name: "Breakfast: Pasta" }));
-  expect(within(tuesday).getByRole("region", { name: "Breakfast" }).querySelector(".meta")).toBeNull();
+  expect(within(within(tuesday).getByRole("region", { name: "Breakfast" })).queryByText(scaled)).toBeNull();
 
   await user.click(within(dinner).getByRole("button", { name: "Pasta" }));
   const sheet = await screen.findByRole("dialog", { name: "Pasta" });
@@ -483,20 +486,20 @@ test("while a Week loads, still blocks hold its Re-roll and Use it up's place, w
 
   const week = screen.getByRole("region", { name: "The Week" });
   expect(within(week).getByText("Loading the Week…")).toBeTruthy();
-  const header = week.querySelector(".page-header") as HTMLElement;
-  // The controls' place is held, out of what is read aloud, as the still cards are.
-  const held = header.querySelector(".proposal-loading") as HTMLElement;
-  expect(held.getAttribute("aria-hidden")).toBe("true");
-  expect(held.querySelector("button, a, input, [tabindex]")).toBeNull();
-  expect(
-    within(header)
-      .getAllByRole("button")
-      .map((button) => button.textContent),
-  ).toEqual(["This Week", "Next Week"]);
+  // The controls' place is held in their own words, out of what is read aloud, as the still cards are.
+  for (const words of ["Re-roll", "Use it up", "Re-roll changes only these dinners. Yours stay."]) {
+    expect(within(week).getByText(words).closest("[aria-hidden='true']")).toBeTruthy();
+  }
+  // Nothing there to tap, even unseen.
+  const controls = within(week)
+    .queryAllByRole("button", { hidden: true })
+    .map((button) => button.textContent);
+  expect(controls).not.toContain("Re-roll");
+  expect(controls).not.toContain("Use it up");
 
   answer({ ok: true, value: emptyWeek("2026-11-02") });
   await screen.findByRole("region", { name: "Monday, November 2" });
-  expect(week.querySelector(".proposal-loading")).toBeNull();
+  expect(within(week).queryByText("Re-roll")).toBeNull();
 });
 
 test("a link to next Week, as the weekly proposal's notification gives, opens it once", async () => {
@@ -898,20 +901,19 @@ test("who's eating can be set for a whole day", async () => {
   await user.click(within(wednesday).getByRole("button", { name: "3 eating" }));
   // A sheet that names the day as its card does, and says it covers every meal of it.
   const sheet = screen.getByRole("dialog", { name: "Who's eating" });
-  expect(sheet.querySelector(".overline")?.textContent).toBe("Wed 28");
+  expect(within(sheet).getByText("Wed 28")).toBeTruthy();
+  expect(within(sheet).getByRole("heading", { name: "Who's eating" })).toBeTruthy();
   expect(within(sheet).getByText("For breakfast, lunch and dinner that day.")).toBeTruthy();
-  // Its title says "Who's eating" once; the chips' legend is there only for a screen reader.
-  expect(within(sheet).getByRole("group", { name: "Who's eating" }).querySelector("legend")?.className).toBe(
-    "visually-hidden",
-  );
-  // The Week's own primary is under the sheet; the sheet has one, Save, held at its foot with Cancel.
+  // The chips keep their name for a screen reader under the title that says it.
+  const chips = within(sheet).getByRole("group", { name: "Who's eating" });
+  // The Week's own primary is under the sheet; the sheet has one, Save, at its foot after the chips, with Cancel.
   expect(primaries(sheet)).toEqual(["Save"]);
-  const foot = sheet.querySelector(".sheet-foot") as HTMLElement;
-  expect(foot.parentElement).toBe(sheet);
-  expect(within(foot).getAllByRole("button").map(buttonName)).toEqual(["Save", "Cancel"]);
+  expect(within(sheet).getAllByRole("button").map(buttonName)).toEqual(["Close", "Save", "Cancel"]);
+  const save = within(sheet).getByRole("button", { name: "Save" });
+  expect(chips.compareDocumentPosition(save) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   await user.click(within(sheet).getByRole("checkbox", { name: "Everyone" }));
   await user.click(within(sheet).getByRole("checkbox", { name: "Robin" }));
-  await user.click(within(foot).getByRole("button", { name: "Save" }));
+  await user.click(save);
 
   await vi.waitFor(() =>
     expect(writes(calls)).toEqual([{ name: "set_diners", input: { date: "2026-10-28", diners: [2, 3] } }]),
@@ -928,7 +930,7 @@ test("the Day's Diners sheet names Tonight as its card does", async () => {
 
   await user.click(within(monday).getByRole("button", { name: "3 eating" }));
   const sheet = screen.getByRole("dialog", { name: "Who's eating" });
-  expect(sheet.querySelector(".overline")?.textContent).toBe("Tonight · Mon 26");
+  expect(within(sheet).getByText("Tonight · Mon 26")).toBeTruthy();
 });
 
 test.each([
@@ -1277,21 +1279,19 @@ test("a refusal's Save anyway, Cancel and Change it sit at its sheet's foot, aft
   const sheet = await within(form).findByRole("dialog", { name: "Not safe for everyone eating" });
   const lastReason = within(sheet).getByRole("textbox", { name: "Why it's safe for the Guests (Milk)" });
   expect(within(sheet).getAllByRole("textbox").at(-1)).toBe(lastReason);
-  const foot = sheet.querySelector(".sheet-foot") as HTMLElement;
-  expect(foot.parentElement).toBe(sheet);
-  expect(lastReason.compareDocumentPosition(foot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  // Change it, the primary, last, nearest the thumb.
-  expect(
-    within(foot)
-      .getAllByRole("button")
-      .map((button) => button.textContent),
-  ).toEqual(["Save anyway", "Cancel", "Change it"]);
+  // Every button after every reason; Change it, the primary, last, nearest the thumb.
+  const buttons = within(sheet).getAllByRole("button");
+  expect(buttons.map(buttonName)).toEqual(["Save anyway", "Cancel", "Change it"]);
+  expect(primaries(sheet)).toEqual(["Change it"]);
+  for (const button of buttons) {
+    expect(lastReason.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  }
 
   await user.type(within(sheet).getByRole("textbox", { name: "Why it's safe for Robin (Peanut)" }), "Hers on the side");
-  await user.click(within(foot).getByRole("button", { name: "Save anyway" }));
+  await user.click(within(sheet).getByRole("button", { name: "Save anyway" }));
   expect(writes(calls)).toHaveLength(1);
   await user.type(within(sheet).getByRole("textbox", { name: "Why it's safe for the Guests (Milk)" }), "Oat milk");
-  await user.click(within(foot).getByRole("button", { name: "Save anyway" }));
+  await user.click(within(sheet).getByRole("button", { name: "Save anyway" }));
 
   await vi.waitFor(() => expect(within(monday).queryByRole("form")).toBeNull());
   expect(writes(calls).at(-1)).toEqual({
@@ -1372,13 +1372,16 @@ test("who's eating for a day is refused and overridden the same way", async () =
   expect(within(sheet).getByRole("alert").textContent).toContain(
     "Dinner: Not safe for Robin (Peanut, Allergy): Pasta contains it.",
   );
-  const foot = sheet.querySelector(".sheet-foot") as HTMLElement;
-  expect(foot.parentElement).toBe(sheet);
-  expect(within(foot).getAllByRole("button").map(buttonName)).toEqual(["Save anyway", "Cancel", "Change it"]);
+  const reason = within(sheet).getByRole("textbox", { name: "Why it's safe for Robin (Peanut)" });
+  const buttons = within(sheet).getAllByRole("button");
+  expect(buttons.map(buttonName)).toEqual(["Save anyway", "Cancel", "Change it"]);
+  for (const button of buttons) {
+    expect(reason.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  }
   // The Day's Diners' own Save and Cancel make way while it's up.
   expect(within(form).queryByRole("button", { name: "Save" })).toBeNull();
-  await user.type(within(sheet).getByRole("textbox", { name: "Why it's safe for Robin (Peanut)" }), "No sauce");
-  await user.click(within(foot).getByRole("button", { name: "Save anyway" }));
+  await user.type(reason, "No sauce");
+  await user.click(within(sheet).getByRole("button", { name: "Save anyway" }));
 
   await vi.waitFor(() =>
     expect(writes(calls).at(-1)).toEqual({

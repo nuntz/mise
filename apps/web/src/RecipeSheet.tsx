@@ -7,7 +7,7 @@ import { scaledForText } from "./Kitchen";
 import { t } from "./messages";
 import { savedRecipe, saveRecipe } from "./offline";
 import { RecipeChips, recipeChips } from "./Recipes";
-import { Sheet } from "./Sheet";
+import { Sheet, SheetFoot } from "./Sheet";
 
 /**
  * A Slot's Recipe, looked at over the Week: its photo, its Ingredients scaled to `servings`, what the Slot is
@@ -121,7 +121,7 @@ export function RecipeSheet(props: {
         </Show>
       </div>
       <Show when={recipe() && (props.onCook || footShows())}>
-        <div class="sheet-foot">
+        <SheetFoot>
           {foot()}
           <Show when={recipe()}>
             {(open) => (
@@ -139,7 +139,7 @@ export function RecipeSheet(props: {
               </Show>
             )}
           </Show>
-        </div>
+        </SheetFoot>
       </Show>
     </Sheet>
   );
