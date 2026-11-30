@@ -645,6 +645,16 @@ article:not([class]) {
   flex: 1 1 12em;
 }
 
+/* A Slot's Overrides: settled, so quieter than a Conflict nobody has overridden. A sentence a line in the
+ * warn ink at the meta size, on no fill of its own, so it reads on a card's ground and on today's. */
+.override-note {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font: var(--type-meta);
+  color: var(--warn);
+}
+
 .banner .icon {
   flex: none;
 }
@@ -1450,9 +1460,9 @@ fieldset > .toggle-chip {
   height: var(--thumb-slot);
 }
 
-/* Under a card, its banners and overridden Conflicts start where its name does, a banner tighter than a
+/* Under a card, its banners and its Overrides' note start where its name does, a banner tighter than a
  * screen's. */
-.slot-card > :is(.banner, .chips) {
+.slot-card > :is(.banner, .override-note) {
   margin-inline-start: calc(var(--thumb-slot) + var(--space-3));
 }
 

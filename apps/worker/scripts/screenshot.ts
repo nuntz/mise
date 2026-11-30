@@ -273,7 +273,7 @@ async function proposeWeeks(agent: AgentClient) {
 /**
  * This Week as the Household lives in it: its first dinner cooked, so it can be rated; Tuesday's lunch
  * Minestrone; Robin newly allergic to fish, so Salmon Teriyaki Bowls, planned before, carries a Conflict
- * nobody has overridden (ADR 0012); and Friday's dinner Shiso Rice Bowls, whose Unresolved Ingredients
+ * nobody has overridden (ADR 0012) beside its Guest's Override; and Friday's dinner Shiso Rice Bowls, whose Unresolved Ingredients
  * may hold what anyone eating can't, planned anyway with a reason for each of them.
  */
 async function liveIn(agent: AgentClient, ids: Map<string, number>) {
@@ -289,6 +289,15 @@ async function liveIn(agent: AgentClient, ids: Map<string, number>) {
   const { members } = (await call(agent, "get_household", {})) as {
     members: { id: number; name: string; constraints: unknown[] }[];
   };
+  // A Guest allergic to soy at Sunday's Salmon Teriyaki Bowls, planned anyway, before Robin's fish
+  // allergy: its card then carries a Conflict nobody has overridden beside an Override.
+  await call(agent, "set_guests", {
+    date: addDays(thisWeek.startDate, 6),
+    meal: "dinner",
+    guests: 1,
+    guestConstraints: [{ kind: "allergy", allergen: "soy" }],
+    overrides: [{ who: "guests", allergen: "soy", reason: "Theirs without the soy sauce" }],
+  });
   const robin = members.find((member) => member.name === "Robin");
   if (!robin) throw new Error("No sample Member Robin");
   await call(agent, "update_member_constraints", {
@@ -453,9 +462,9 @@ function screens(ids: Map<string, number>): Screen[] {
     await page.locator(".sheet-header-warn").waitFor();
   };
   // A dinner with a Conflict nobody has overridden, by its chip beside the day; and one overridden, by
-  // the chips under its card.
+  // the note under its card.
   const flagged = (page: Page) => page.locator("section.slot:has(.slot-day .chip-warn)").first();
-  const overridden = (page: Page) => page.locator("section.slot-card:has(> .chips .chip-warn)").first();
+  const overridden = (page: Page) => page.locator("section.slot-card:has(> .override-note)").first();
   // This Week's first dinner, cooked once the Week is lived in: Rate it, its card's one action.
   const rateIt = (page: Page) => page.locator("section.day").first().locator(".compact .row-end button").click();
   // Once set, nothing the household says reaches the page: its connection is routed through

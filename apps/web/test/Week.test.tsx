@@ -969,6 +969,72 @@ test("each Slot shows its Conflicts: blocking ones as warnings, overridden ones 
   );
 });
 
+test("a dinner's Overrides are one note under its card, each sentence in its own words, and no chip", async () => {
+  const { client } = fakeClient({
+    get_week: (input) => {
+      if (input.date) return undefined;
+      const week = emptyWeek("2026-10-26");
+      Object.assign(week.slots[2] as Slot, {
+        kind: "recipe",
+        recipe: { id: 1, title: "Satay", baseServings: 4, photoKey: null },
+        guests: 1,
+        conflicts: [
+          { ...robinsPeanut, override: "Hers without the peanut butter" },
+          { who: 2, allergen: "milk", constraint: "intolerance", cause: "contains", override: "We checked the labels" },
+          {
+            who: "guests",
+            allergen: "sesame",
+            constraint: "allergy",
+            cause: "unknown",
+            override: "No seeds on theirs",
+          },
+        ],
+      });
+      return { ok: true, value: week };
+    },
+  });
+  render(() => <App client={client} />);
+
+  const monday = await screen.findByRole("region", { name: "Monday, October 26" });
+  const note = within(monday).getByRole("note");
+  expect(
+    within(note).getByText("Planned anyway for Robin (Peanut, Allergy): Hers without the peanut butter"),
+  ).toBeTruthy();
+  expect(within(note).getByText("Planned anyway for Alex (Milk, Intolerance): We checked the labels")).toBeTruthy();
+  expect(within(note).getByText("Planned anyway for the Guests (Sesame, Allergy): No seeds on theirs")).toBeTruthy();
+  expect(within(monday).queryByRole("alert")).toBeNull();
+  for (const chip of ["Robin · Peanut", "Alex · Milk", "The Guests · Sesame"]) {
+    expect(within(monday).queryByText(chip)).toBeNull();
+  }
+});
+
+test("a Slot's Conflict nobody has overridden is warned of before its Overrides' note", async () => {
+  const { client } = fakeClient({
+    get_week: (input) => {
+      if (input.date) return undefined;
+      const week = emptyWeek("2026-10-26");
+      Object.assign(week.slots[2] as Slot, {
+        kind: "recipe",
+        recipe: { id: 1, title: "Satay", baseServings: 4, photoKey: null },
+        conflicts: [
+          { ...robinsPeanut, override: "Hers without the peanut butter" },
+          { who: 2, allergen: "milk", constraint: "intolerance", cause: "contains", override: null },
+        ],
+      });
+      return { ok: true, value: week };
+    },
+  });
+  render(() => <App client={client} />);
+
+  const monday = await screen.findByRole("region", { name: "Monday, October 26" });
+  const warning = within(monday).getByRole("alert");
+  const override = within(within(monday).getByRole("note")).getByText(
+    "Planned anyway for Robin (Peanut, Allergy): Hers without the peanut butter",
+  );
+  expect(warning.textContent).toBe("Not safe for Alex (Milk, Intolerance): Satay contains it.");
+  expect(warning.compareDocumentPosition(override) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
 test("a dinner with a Conflict nobody has overridden is flagged with who and the Allergen, the Guests with a capital", async () => {
   const { client } = fakeClient({
     get_week: (input) => {
@@ -1020,12 +1086,14 @@ test("a Recipe opened over the Week shows its Slot's Conflicts first, overridden
   await user.click(within(tuesday).getByRole("button", { name: "Pasta" }));
 
   const sheet = await screen.findByRole("dialog", { name: "Pasta" });
-  expect(within(sheet).getByRole("alert").textContent).toBe(
+  const warning = within(sheet).getByRole("alert");
+  expect(warning.textContent).toBe(
     "Maybe not safe for the Guests (Milk, Intolerance): Pasta has Unresolved Ingredients, so its Allergens are unknown. Resolve them under Resolve Ingredients.",
   );
-  expect(
-    within(sheet).getByText("Planned anyway for Robin (Peanut, Allergy): Hers without the peanut butter"),
-  ).toBeTruthy();
+  const override = within(within(sheet).getByRole("note")).getByText(
+    "Planned anyway for Robin (Peanut, Allergy): Hers without the peanut butter",
+  );
+  expect(warning.compareDocumentPosition(override) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
 test("a change refused for a Conflict names the person and the Allergen, and saves anyway with a reason", async () => {
