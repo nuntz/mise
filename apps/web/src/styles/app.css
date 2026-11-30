@@ -980,6 +980,48 @@ fieldset > .toggle-chip {
   margin-inline-start: calc(var(--thumb-slot) + var(--space-3));
 }
 
+/* A loading Week's Re-roll and Use it up: a pill a row button's size, in its type and around its words,
+ * unseen, so it grows with kitchen mode as the button does. */
+.sk-control {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--touch-min);
+  padding: var(--space-2) var(--space-3);
+  border: var(--hairline) solid transparent;
+  border-radius: var(--radius-full);
+  font: var(--type-strip);
+  color: transparent;
+  user-select: none;
+}
+
+.sk-control .icon {
+  width: var(--icon-button);
+  height: var(--icon-button);
+  flex: none;
+}
+
+/* A loading Week's hint: a block over each line its unseen words will take. */
+.sk-words {
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  color: transparent;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  user-select: none;
+}
+
+.sk-words > .chip {
+  visibility: hidden;
+}
+
+/* Under the switch as the controls it stands for are, at the header's gap. */
+.proposal-loading {
+  display: flex;
+  flex-direction: column;
+  gap: inherit;
+}
+
 .sk-tick {
   width: var(--space-8);
   height: var(--space-8);
