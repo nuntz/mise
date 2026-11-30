@@ -1085,6 +1085,20 @@ fieldset > .toggle-chip {
   background: var(--surface);
 }
 
+/* A field focused in the body, such as a refusal's reason, scrolls into view clear of the foot over
+   it: a foot of a row and its primary is two controls high, and a space keeps the field off its edge. */
+.sheet:has(> .sheet-foot) {
+  scroll-padding-bottom: calc(
+    2 *
+    var(--control) +
+    var(--space-2) +
+    var(--space-3) +
+    2 *
+    var(--space-4) +
+    env(safe-area-inset-bottom, 0px)
+  );
+}
+
 /* Smaller actions side by side above the foot's primary, each taking its share of the line. */
 .sheet-foot-row {
   display: flex;
@@ -1272,6 +1286,11 @@ fieldset > .toggle-chip {
 .week-screen .segmented {
   padding: 0;
   gap: 0;
+}
+
+/* The switch keeps the page's width with its reason under it. */
+.week-switch {
+  align-items: stretch;
 }
 
 .week-screen .segmented button {
@@ -1917,14 +1936,17 @@ fieldset > .toggle-chip {
   background: var(--plum-soft);
 }
 
+/* A sample of such a cell, drawn as the cell is (its border, ground and radius) and wider than tall, so
+ * it reads as a piece of the grid rather than a box to tick; tall enough that the radius leaves it a
+ * rounded cell, not a switch's capsule. */
 .budget-key {
   display: inline-block;
-  width: var(--space-4);
-  height: var(--space-4);
+  width: calc(var(--space-8) * 1.5);
+  height: var(--space-8);
   margin-inline-end: var(--space-2);
   border: 2px solid var(--plum);
-  border-radius: var(--radius-sm);
-  vertical-align: -1px;
+  border-radius: var(--radius-md);
+  vertical-align: middle;
 }
 
 .budget-foot {
@@ -1932,6 +1954,11 @@ fieldset > .toggle-chip {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
+}
+
+/* Save keeps the foot's end when the key isn't shown. */
+.budget-foot > button {
+  margin-inline-start: auto;
 }
 
 .week-screen > .button-danger {

@@ -908,7 +908,8 @@ test("clearing the Week asks first, in Mise's own sheet", async () => {
 });
 
 test("on Next Week, clearing the Week and its own Effort Budgets name Next Week", async () => {
-  const nextWeek = emptyWeek("2026-11-02");
+  // Next Week's Monday is its own, for the key to explain.
+  const nextWeek = { ...emptyWeek("2026-11-02"), effortBudgets: { ...DEFAULT_EFFORT_BUDGETS, monday: 30 } };
   Object.assign(nextWeek.slots[2] as Slot, { note: "Pizza night" });
   const { client, calls } = fakeClient({
     get_week: (input) => (input.date === "2026-11-02" ? { ok: true, value: nextWeek } : undefined),
@@ -920,7 +921,6 @@ test("on Next Week, clearing the Week and its own Effort Budgets name Next Week"
   expect(
     within(screen.getByRole("form", { name: "Effort Budgets" })).getByRole("group", { name: "This Week" }),
   ).toBeTruthy();
-  expect(screen.getByText("Only this Week")).toBeTruthy();
 
   await user.click(screen.getByRole("button", { name: "Next Week" }));
   await screen.findByRole("region", { name: "Monday, November 2" });
@@ -1093,6 +1093,70 @@ test("a change refused for a Conflict names the person and the Allergen, and sav
       recipeId: 2,
       note: null,
       overrides: [{ who: 1, allergen: "peanut", reason: "Hers on the side" }],
+    },
+  });
+});
+
+test("a refusal's Save anyway, Cancel and Change it sit at its sheet's foot, after every reason, where a thumb reaches them", async () => {
+  const guestsMilk = { who: "guests", allergen: "milk", constraint: "allergy", cause: "contains" } as const;
+  const { client, calls } = fakeClient({
+    set_slot: (input) =>
+      input.overrides
+        ? undefined
+        : {
+            ok: false,
+            error: {
+              code: "constraint_conflict",
+              message: "Refused",
+              conflicts: [
+                { date: "2026-10-26", meal: "dinner", ...robinsPeanut },
+                { date: "2026-10-26", meal: "dinner", ...guestsMilk },
+              ],
+            },
+          },
+  });
+  const user = userEvent.setup();
+  render(() => <App client={client} />);
+  const monday = await screen.findByRole("region", { name: "Monday, October 26" });
+
+  await user.click(within(monday).getByRole("button", { name: "Choose a dinner" }));
+  const form = within(monday).getByRole("form", { name: "Dinner" });
+  await user.selectOptions(within(form).getByRole("combobox", { name: "What" }), "A Recipe");
+  await chooseRecipe(user, form, "Curry");
+  await user.click(within(form).getByRole("button", { name: "Save" }));
+
+  const sheet = await within(form).findByRole("dialog", { name: "Not safe for everyone eating" });
+  const lastReason = within(sheet).getByRole("textbox", { name: "Why it's safe for the Guests (Milk)" });
+  expect(within(sheet).getAllByRole("textbox").at(-1)).toBe(lastReason);
+  const foot = sheet.querySelector(".sheet-foot") as HTMLElement;
+  expect(foot.parentElement).toBe(sheet);
+  expect(lastReason.compareDocumentPosition(foot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  // Change it, the primary, last, nearest the thumb.
+  expect(
+    within(foot)
+      .getAllByRole("button")
+      .map((button) => button.textContent),
+  ).toEqual(["Save anyway", "Cancel", "Change it"]);
+
+  await user.type(within(sheet).getByRole("textbox", { name: "Why it's safe for Robin (Peanut)" }), "Hers on the side");
+  await user.click(within(foot).getByRole("button", { name: "Save anyway" }));
+  expect(writes(calls)).toHaveLength(1);
+  await user.type(within(sheet).getByRole("textbox", { name: "Why it's safe for the Guests (Milk)" }), "Oat milk");
+  await user.click(within(foot).getByRole("button", { name: "Save anyway" }));
+
+  await vi.waitFor(() => expect(within(monday).queryByRole("form")).toBeNull());
+  expect(writes(calls).at(-1)).toEqual({
+    name: "set_slot",
+    input: {
+      date: "2026-10-26",
+      meal: "dinner",
+      kind: "recipe",
+      recipeId: 2,
+      note: null,
+      overrides: [
+        { who: 1, allergen: "peanut", reason: "Hers on the side" },
+        { who: "guests", allergen: "milk", reason: "Oat milk" },
+      ],
     },
   });
 });
@@ -2164,6 +2228,26 @@ test("a budget set to the same for this Week and every Week is no override for t
   );
 });
 
+test("Effort Budgets' key is hidden while the Week's budgets are every Week's, with nothing for it to explain", async () => {
+  const { client } = fakeClient();
+  const user = userEvent.setup();
+  render(() => <App client={client} />);
+  await screen.findByRole("region", { name: "Monday, October 26" });
+
+  await user.click(screen.getByRole("heading", { level: 2, name: "Effort Budgets" }));
+  expect(within(screen.getByRole("form", { name: "Effort Budgets" })).queryByText("Only this Week")).toBeNull();
+});
+
+test("Effort Budgets' key names this Week while its Monday is its own", async () => {
+  const { client } = fakeClient({ get_week: () => ({ ok: true, value: proposedWeek() }) });
+  const user = userEvent.setup();
+  render(() => <App client={client} />);
+  await screen.findByRole("region", { name: "Monday, October 26" });
+
+  await user.click(screen.getByRole("heading", { level: 2, name: "Effort Budgets" }));
+  expect(within(screen.getByRole("form", { name: "Effort Budgets" })).getByText("Only this Week")).toBeTruthy();
+});
+
 test("Effort Budgets run in the Week's own order of days, as its cards do", async () => {
   const { client } = fakeClient({ get_week: () => ({ ok: true, value: emptyWeek("2026-10-25") }) });
   const user = userEvent.setup();
@@ -2469,6 +2553,51 @@ test("a cooked dinner's rating sits at its Recipe sheet's foot, with its note an
       .getAllByRole("button")
       .map((button) => button.textContent),
   ).toEqual(["Rate", "Not cooked after all", "Edit dinner", "Cook"]);
+});
+
+test("a cooked dinner nobody has rated leads with rating it: Rate is its sheet's one primary once picked, and Cook steps down", async () => {
+  const cooked = emptyWeek("2026-10-26");
+  Object.assign(cooked.slots[5] as Slot, {
+    kind: "recipe",
+    recipe: { id: 1, title: "Pasta", baseServings: 4, photoKey: null },
+    cookedAt: "2026-10-27T02:00:00.000Z",
+  });
+  const { client } = fakeClient({ get_week: () => ({ ok: true, value: cooked }) });
+  const user = userEvent.setup();
+  render(() => <App client={client} />);
+  const tuesday = await screen.findByRole("region", { name: "Tuesday, October 27" });
+  await user.click(within(tuesday).getByRole("button", { name: "Rate it" }));
+  const sheet = await screen.findByRole("dialog", { name: "Pasta" });
+  await within(sheet).findByRole("button", { name: "Cook" });
+
+  // Before a choice is picked, the choices are what to do.
+  expect(primaries(sheet)).toEqual([]);
+  await user.click(within(sheet).getByRole("radio", { name: "Again" }));
+  expect(primaries(sheet)).toEqual(["Rate"]);
+
+  await user.click(within(sheet).getByRole("button", { name: "Cook" }));
+  expect(await screen.findByRole("region", { name: "Kitchen mode" })).toBeTruthy();
+});
+
+test("a cooked dinner someone has rated leads with Cook again", async () => {
+  const cooked = emptyWeek("2026-10-26");
+  Object.assign(cooked.slots[5] as Slot, {
+    kind: "recipe",
+    recipe: { id: 1, title: "Pasta", baseServings: 4, photoKey: null },
+    cookedAt: "2026-10-27T02:00:00.000Z",
+    ratings: [{ memberId: 1, rating: "again", note: null, at: "2026-10-27T02:10:00.000Z" }],
+  });
+  const { client } = fakeClient({ get_week: () => ({ ok: true, value: cooked }) });
+  const user = userEvent.setup();
+  render(() => <App client={client} />);
+  const tuesday = await screen.findByRole("region", { name: "Tuesday, October 27" });
+  await user.click(within(tuesday).getByRole("button", { name: "Pasta" }));
+  const sheet = await screen.findByRole("dialog", { name: "Pasta" });
+  await within(sheet).findByRole("button", { name: "Cook" });
+
+  expect(primaries(sheet)).toEqual(["Cook"]);
+  await user.click(within(sheet).getByRole("radio", { name: "Meh" }));
+  expect(primaries(sheet)).toEqual(["Cook"]);
 });
 
 test("a rating being written at the Recipe sheet's foot survives the Week being fetched again", async () => {
@@ -2818,8 +2947,8 @@ test("offline, next Week opens read-only as last loaded, and its Recipes open fr
   expect(within(kitchen).getByText("Simmer the curry.")).toBeTruthy();
 });
 
-test("offline, with no next Week kept, next Week says it needs a connection", async () => {
-  const user = userEvent.setup();
+/** This Week kept on this device, and next Week never kept: its load failed. */
+async function keepOnlyThisWeek() {
   const online = fakeClient({
     get_week: (input) =>
       input.date === "2026-11-02" ? { ok: false, error: { code: "not_found", message: "No" } } : undefined,
@@ -2827,21 +2956,48 @@ test("offline, with no next Week kept, next Week says it needs a connection", as
   render(() => <App client={online.client} />);
   await screen.findByRole("region", { name: "Tuesday, October 27" });
   cleanup();
+}
+
+test("offline, with no next Week kept, Next Week is disabled and says it needs a connection, and This Week stays shown", async () => {
+  const user = userEvent.setup();
+  await keepOnlyThisWeek();
 
   const offline = fakeClient();
   offline.goOffline();
   render(() => <App client={offline.client} />);
   await screen.findByRole("region", { name: "Tuesday, October 27" });
-  await user.click(screen.getByRole("button", { name: "Next Week" }));
 
-  const next = await screen.findByRole("region", { name: "The Week" });
-  expect(within(next).getByText("Needs a connection.")).toBeTruthy();
-  expect(within(next).queryByText("Loading the Week…")).toBeNull();
+  const next = screen.getByRole("button", { name: "Next Week" }) as HTMLButtonElement;
+  expect(next.disabled).toBe(true);
+  expect(description(next)).toBe("Needs a connection.");
+  await user.click(next);
+  expect(screen.getByRole("button", { name: "This Week" }).getAttribute("aria-pressed")).toBe("true");
+  expect(
+    within(screen.getByRole("region", { name: "Tuesday, October 27" })).getByRole("heading", { name: "Pasta" }),
+  ).toBeTruthy();
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
-test("offline into a new Week, the Week kept as next shows as this one, and the one ended isn't shown", async () => {
+test("back online, a Next Week disabled for want of one kept can be tapped and loads", async () => {
   const user = userEvent.setup();
+  await keepOnlyThisWeek();
+
+  const fake = fakeClient();
+  fake.goOffline();
+  render(() => <App client={fake.client} />);
+  await screen.findByRole("region", { name: "Tuesday, October 27" });
+  expect((screen.getByRole("button", { name: "Next Week" }) as HTMLButtonElement).disabled).toBe(true);
+
+  fake.goOnline();
+  const next = screen.getByRole("button", { name: "Next Week" }) as HTMLButtonElement;
+  await vi.waitFor(() => expect(next.disabled).toBe(false));
+  expect(next.getAttribute("aria-describedby")).toBeNull();
+  expect(screen.queryByText("Needs a connection.")).toBeNull();
+  await user.click(next);
+  expect(await screen.findByRole("region", { name: "Tuesday, November 3" })).toBeTruthy();
+});
+
+test("offline into a new Week, the Week kept as next shows as this one, and the one ended isn't shown", async () => {
   await loadOnce(withCurryNextWeek);
   vi.setSystemTime(new Date("2026-11-03T12:00:00-08:00"));
 
@@ -2854,8 +3010,9 @@ test("offline into a new Week, the Week kept as next shows as this one, and the 
   expect(screen.getByRole("button", { name: "This Week" }).getAttribute("aria-pressed")).toBe("true");
   expect(screen.queryByRole("region", { name: "Tuesday, October 27" })).toBeNull();
 
-  await user.click(screen.getByRole("button", { name: "Next Week" }));
-  expect(within(await screen.findByRole("region", { name: "The Week" })).getByText("Needs a connection.")).toBeTruthy();
+  const next = screen.getByRole("button", { name: "Next Week" }) as HTMLButtonElement;
+  expect(next.disabled).toBe(true);
+  expect(description(next)).toBe("Needs a connection.");
 });
 
 test("online, next Week waits for this Week to answer, even with one kept", async () => {
