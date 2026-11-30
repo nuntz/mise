@@ -1912,12 +1912,6 @@ fieldset > .toggle-chip {
   justify-content: center;
 }
 
-/* The Day's Diners form, open in its day: Save and Cancel side by side in kitchen mode too, whose larger
- * type would otherwise widen the shared columns past the boxed form. */
-.day > .slot-form > .actions {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8em), 1fr));
-}
-
 /* Re-roll and Use it up side by side under the Week's switch; Use it up takes the rest of the line. */
 .proposal-tools {
   display: flex;
