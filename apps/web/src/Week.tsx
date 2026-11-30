@@ -797,29 +797,33 @@ function OpenTitle(props: { slot: Slot; onOpen: (slot: Slot) => void }) {
   );
 }
 
-/** A Slot's Conflicts: blocking ones as warnings, overridden ones with their reason. */
+/**
+ * A Slot's Conflicts: each one nobody has overridden as a warning, then its Overrides as one quiet note, a
+ * sentence a line, in their exact words.
+ */
 function SlotConflicts(props: { household: Household; slot: Slot }) {
+  const blocking = () => props.slot.conflicts.filter((conflict) => !conflict.override);
+  const overridden = () =>
+    props.slot.conflicts.flatMap((conflict) =>
+      conflict.override
+        ? [t("conflict.overridden", { ...conflictParams(conflict, props.household), reason: conflict.override })]
+        : [],
+    );
   return (
-    <For each={props.slot.conflicts}>
-      {(conflict) => (
-        <Show
-          when={conflict.override}
-          fallback={
-            <p class="banner banner-warn" role="alert">
-              {conflictText(conflict, props.household, slotTitle(props.slot))}
-            </p>
-          }
-        >
-          {(reason) => (
-            <p class="chips">
-              <span class="chip chip-warn">
-                {t("conflict.overridden", { ...conflictParams(conflict, props.household), reason: reason() })}
-              </span>
-            </p>
-          )}
-        </Show>
-      )}
-    </For>
+    <>
+      <For each={blocking()}>
+        {(conflict) => (
+          <p class="banner banner-warn" role="alert">
+            {conflictText(conflict, props.household, slotTitle(props.slot))}
+          </p>
+        )}
+      </For>
+      <Show when={overridden().length > 0}>
+        <div class="override-note" role="note">
+          <For each={overridden()}>{(sentence) => <p>{sentence}</p>}</For>
+        </div>
+      </Show>
+    </>
   );
 }
 
