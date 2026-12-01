@@ -1,5 +1,5 @@
 import { DEFAULT_EFFORT_BUDGETS, type Household, type Member, STORE_SECTIONS } from "@mise/domain";
-import { render, screen, waitFor, within } from "@solidjs/testing-library";
+import { cleanup, render, screen, waitFor, within } from "@solidjs/testing-library";
 import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
 import { App } from "../src/App";
@@ -148,6 +148,8 @@ test("a household change notice keeps unsaved Member input and shows the new dat
 const REFRESH_FAILED = "Couldn't refresh from Mise. Showing what was last loaded.";
 /** What the page says when the first load fails, with nothing kept on this device. */
 const LOAD_FAILED = "Couldn't reach Mise.";
+/** What the page says while the first load runs, with nothing kept on this device. */
+const LOADING = "Loading…";
 
 /** The alert that says `said`. */
 const alertSaying = async (said: string) => {
@@ -246,6 +248,26 @@ test("offline, a failed first load's Try again needs the connection, and reconne
   goOnline();
 
   await screen.findByRole("button", { name: "Household" });
+  expect(screen.queryByText(LOAD_FAILED)).toBeNull();
+});
+
+test("a first visit says Loading… until the Household arrives; after it, the Household kept on this device shows at once, even when its load fails", async () => {
+  const first = fakeClient(household());
+  first.hold(["get_household"]);
+  render(() => <App client={first.client} />);
+
+  expect(screen.getByText(LOADING)).toBeTruthy();
+  first.release();
+  await screen.findByRole("button", { name: "Household" });
+  expect(screen.queryByText(LOADING)).toBeNull();
+  cleanup();
+
+  // The app opens again on the same device, and its load fails.
+  render(() => <App client={fakeClient(new Error("refused")).client} />);
+
+  expect(screen.queryByText(LOADING)).toBeNull();
+  expect(screen.getByRole("button", { name: "Household" })).toBeTruthy();
+  await alertSaying(REFRESH_FAILED);
   expect(screen.queryByText(LOAD_FAILED)).toBeNull();
 });
 
