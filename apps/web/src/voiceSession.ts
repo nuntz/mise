@@ -63,8 +63,10 @@ export function createVoiceSession(props: {
   const [availability, setAvailability] = createSignal<VoiceAvailability>();
   let minutesBack: ReturnType<typeof setTimeout> | undefined;
   onCleanup(() => clearTimeout(minutesBack));
+  /** Asks the household again whether voice could start; none without a mic. */
+  let reload: (() => Promise<void>) | undefined;
   if (props.voice) {
-    const reload = keepFresh(
+    reload = keepFresh(
       props.client,
       ["voice", "household"],
       () => props.client.voiceAvailability(),
@@ -76,7 +78,7 @@ export function createVoiceSession(props: {
         clearTimeout(minutesBack);
         if (now.status === "spent") {
           minutesBack = setTimeout(
-            () => void reload(),
+            () => void reload?.(),
             Math.max(MINUTES_BACK_RETRY_MS, Date.parse(now.until) - Date.now()),
           );
         }
@@ -168,6 +170,9 @@ export function createVoiceSession(props: {
       if (current()) {
         setState("off");
         props.onRefused?.(refusal);
+        // Refused for someone else talking, the minutes or voice off: the household may have said so
+        // before any notice reached this device, so the mic asks again and says why before the next tap.
+        if (refusal !== "voice") void reload?.();
       }
       return;
     }

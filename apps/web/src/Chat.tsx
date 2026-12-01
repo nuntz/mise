@@ -177,6 +177,11 @@ function ChatSheet(props: {
   });
   const talking = voice.talking;
   const micId = createUniqueId();
+  const alertId = createUniqueId();
+  /** A refused start's alert, which says why the mic can't start in place of the reason under the composer. */
+  const refusedStart = () => VOICE_REFUSALS.has(error() ?? "load");
+  /** What says why the mic can't start, if it can't: its reason, or the alert that already says it. */
+  const micDescribedBy = () => (voice.micReason() ? (refusedStart() ? alertId : micId) : undefined);
 
   // The newest turn, the note that Mise is thinking, or what went wrong stays in view as the conversation
   // grows, and as the composer under it grows: a Voice Session's line, or the mic's reason.
@@ -294,7 +299,7 @@ function ChatSheet(props: {
         </Show>
         <Show when={error()}>
           {(failed) => (
-            <p class={voiceBanner(failed())} role="alert">
+            <p id={alertId} class={voiceBanner(failed())} role="alert">
               {failed() === "voiceInUse" && voice.speaker()
                 ? t("chat.voice.talking", { name: voice.speaker() ?? "" })
                 : t(ERRORS[failed()], { time: voice.minutesBackAt() })}
@@ -343,7 +348,7 @@ function ChatSheet(props: {
               class="icon-button mic"
               aria-label={t("chat.voice.start")}
               disabled={voice.micReason() !== undefined}
-              aria-describedby={voice.micReason() ? micId : undefined}
+              aria-describedby={micDescribedBy()}
               onClick={() => void voice.start()}
             >
               <Icon name="mic" />
@@ -364,7 +369,7 @@ function ChatSheet(props: {
         </form>
         {/* Under the composer, not beside the mic, where it would squeeze the message box; not while
             a refused start's alert says the same. */}
-        <Show when={!talking() && voice.micShown() && !VOICE_REFUSALS.has(error() ?? "load") && voice.micReason()}>
+        <Show when={!talking() && voice.micShown() && !refusedStart() && voice.micReason()}>
           {(reason) => (
             <p id={micId} class="control-reason">
               {reason()}
