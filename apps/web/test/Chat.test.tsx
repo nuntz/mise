@@ -312,7 +312,7 @@ test("a turn Mise couldn't answer shows as not answered among the others", async
   ]);
 });
 
-test("offline, the chat can't be opened: the agent needs the connection", async () => {
+test("offline, the chat can't be opened, and the offline banner above Ask Mise is its reason", async () => {
   const { client, goOffline } = fakeClient([], async () => ({ ok: true, value: { role: "agent", text: "" } }));
   render(() => <App client={client} />);
   const button = (await screen.findByRole("button", { name: "Ask Mise" })) as HTMLButtonElement;
@@ -320,9 +320,12 @@ test("offline, the chat can't be opened: the agent needs the connection", async 
   goOffline();
 
   expect(button.disabled).toBe(true);
+  // The banner already says why, so the header doesn't say it again under each action.
   const reason = document.getElementById(String(button.getAttribute("aria-describedby")));
-  expect(reason?.textContent).toBe("Needs a connection.");
-  expect(button.nextElementSibling).toBe(reason);
+  expect(reason?.textContent).toBe(
+    "Offline: showing what was last loaded. Ticks and lines you add are kept and sync when the connection comes back.",
+  );
+  expect(within(button.closest("header") as HTMLElement).queryByText("Needs a connection.")).toBeNull();
 });
 
 /** A screen touched by a finger, where focusing a field brings up the keyboard; jsdom has no `matchMedia`. */
@@ -632,7 +635,7 @@ test("a Voice Session follows the screen and Week the person moves to, until it 
   const fake = talkingClient();
   const voice = fakeVoice();
   const [where, setWhere] = createSignal<ChatWhere>({ screen: "week" });
-  render(() => <Chat client={fake.client} online={true} where={where} voice={voice.open} />);
+  render(() => <Chat client={fake.client} online={true} offlineReasonId="offline" where={where} voice={voice.open} />);
   const chat = await openChat();
   await userEvent.click(await within(chat).findByRole("button", { name: "Talk to Mise" }));
   await within(chat).findByText("Listening. Talk to Mise.");

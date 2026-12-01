@@ -177,6 +177,8 @@ export function App(props: { client: MiseClient; voice?: OpenVoice; updates?: Up
   createComputed(() => loaded.household && setLocale(loaded.household.locale));
   const [online, setOnline] = createSignal(true);
   onCleanup(props.client.onConnection(setOnline));
+  // The offline banner's sentence: offline, the header's actions name it as why they can't be used.
+  const offlineId = createUniqueId();
 
   const refetch = keepFresh(
     props.client,
@@ -266,16 +268,23 @@ export function App(props: { client: MiseClient; voice?: OpenVoice; updates?: Up
               <Show when={!online()}>
                 <div class="banner banner-amber banner-top" role="status">
                   <Icon name="wifiOff" />
-                  <p>{t("offline.notice")}</p>
+                  <p id={offlineId}>{t("offline.notice")}</p>
                 </div>
               </Show>
               <header class="app-header">
-                {/* On the Week they are icons at the end of its title's line; elsewhere they say what they are. */}
-                <RanOut client={props.client} online={online()} iconOnly={page() === "week"} />
+                {/* On the Week they are icons at the end of its title's line; elsewhere they say what they are.
+                    Offline, the banner above them is their reason, so they don't each say it again. */}
+                <RanOut
+                  client={props.client}
+                  online={online()}
+                  offlineReasonId={offlineId}
+                  iconOnly={page() === "week"}
+                />
                 <Chat
                   iconOnly={page() === "week"}
                   client={props.client}
                   online={online()}
+                  offlineReasonId={offlineId}
                   where={where}
                   voice={props.voice}
                   household={loaded.household}

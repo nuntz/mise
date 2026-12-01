@@ -5,7 +5,6 @@ import { keepFresh } from "./fresh";
 import { Icon } from "./icons";
 import { nameMatches } from "./items";
 import { nameText, t } from "./messages";
-import { NeedsConnection } from "./NeedsConnection";
 import { StapleStatusChip } from "./Pantry";
 import { Sheet } from "./Sheet";
 
@@ -14,17 +13,19 @@ const NOTE_MS = 6000;
 
 /**
  * "Ran out", in the app header: records any Staple low or out the moment it runs out, from whatever
- * screen is open. It needs the connection: offline, only Grocery Lists can be changed.
+ * screen is open. It needs the connection: offline, only Grocery Lists can be changed, and the offline
+ * banner above the header says so, which it names as its description (`offlineReasonId`, that
+ * sentence's id).
  */
 export function RanOut(props: {
   client: MiseClient;
   online: boolean;
+  offlineReasonId: string;
   /** Just its icon, named for screen readers: the Week puts it at the end of its title's line. */
   iconOnly?: boolean;
 }) {
   const [open, setOpen] = createSignal(false);
   const [note, setNote] = createSignal<string>();
-  const reasonId = createUniqueId();
   let timer: ReturnType<typeof setTimeout> | undefined;
   onCleanup(() => clearTimeout(timer));
 
@@ -42,24 +43,21 @@ export function RanOut(props: {
           {note()}
         </p>
       </Show>
-      <div class="control">
-        <button
-          type="button"
-          class={props.iconOnly ? "icon-button" : "button-row"}
-          aria-label={props.iconOnly ? t("ranOut.action") : undefined}
-          title={props.iconOnly ? t("ranOut.action") : undefined}
-          disabled={!props.online}
-          aria-describedby={props.online ? undefined : reasonId}
-          onClick={() => {
-            setNote(undefined);
-            setOpen(true);
-          }}
-        >
-          <Icon name="low" />
-          <Show when={!props.iconOnly}>{t("ranOut.action")}</Show>
-        </button>
-        <NeedsConnection id={reasonId} online={props.online} />
-      </div>
+      <button
+        type="button"
+        class={props.iconOnly ? "icon-button" : "button-row"}
+        aria-label={props.iconOnly ? t("ranOut.action") : undefined}
+        title={props.iconOnly ? t("ranOut.action") : undefined}
+        disabled={!props.online}
+        aria-describedby={props.online ? undefined : props.offlineReasonId}
+        onClick={() => {
+          setNote(undefined);
+          setOpen(true);
+        }}
+      >
+        <Icon name="low" />
+        <Show when={!props.iconOnly}>{t("ranOut.action")}</Show>
+      </button>
       <Show when={open()}>
         <Picker client={props.client} online={props.online} onRecorded={recorded} onClose={() => setOpen(false)} />
       </Show>

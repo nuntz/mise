@@ -444,7 +444,8 @@ Sure-footed and plain: an obvious pill with a clear verb, and only one of them i
 - **Icon button:** a 44px circle on Menu Card Shade with a Control Edge hairline; Char-filled while it
   holds something open. The Week card's Cook is the plum-filled variant.
 - **Disabled:** a dashed Control Edge outline in Smoked Ink, never a fill or faded opacity. Its reason
-  is written under it.
+  is written under it; offline, the app header's Ran out and Ask Mise take theirs from the offline
+  banner above them, which they name as their description.
 - **States:** background and colour change over 120ms (`duration-control`); focus shows the focus ring.
 
 ### Chips
@@ -527,7 +528,8 @@ Leaf check and one sentence.
 - **Do** separate with hairlines (`line`) and raise with a tint (`surface-raised`).
 - **Do** check every screen in Daylight, Kitchen mode and the `?pseudo` locale
   (`bun run screenshot --screens --variants daylight,kitchen,pseudo`).
-- **Do** write a disabled control's reason under it.
+- **Do** write a disabled control's reason under it (the app header's actions, offline, excepted: the
+  offline banner is their reason).
 
 ### Don't:
 

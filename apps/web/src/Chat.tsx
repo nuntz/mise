@@ -5,7 +5,6 @@ import { confirmationTaps, TAP_REFUSALS, type TapRefusal } from "./confirmations
 import { keepFresh } from "./fresh";
 import { Icon } from "./icons";
 import { t } from "./messages";
-import { NeedsConnection } from "./NeedsConnection";
 import { Sheet, touch } from "./Sheet";
 import type { OpenVoice } from "./voice";
 import { createVoiceSession } from "./voiceSession";
@@ -13,12 +12,14 @@ import { createVoiceSession } from "./voiceSession";
 /**
  * "Ask Mise", in the app header: a chat with the agent from whatever screen is open, which each
  * message names, with the Week it shows (`where`). Kitchen mode covers the header, so it has none.
- * The agent needs the connection. With `voice`, the chat has a mic for a Voice Session, whose times
- * are on the `household`'s clock.
+ * The agent needs the connection: offline, the offline banner above the header says so, which it names
+ * as its description (`offlineReasonId`, that sentence's id). With `voice`, the chat has a mic for a
+ * Voice Session, whose times are on the `household`'s clock.
  */
 export function Chat(props: {
   client: MiseClient;
   online: boolean;
+  offlineReasonId: string;
   where: () => ChatWhere;
   voice?: OpenVoice;
   household?: Household | null;
@@ -26,25 +27,21 @@ export function Chat(props: {
   iconOnly?: boolean;
 }) {
   const [open, setOpen] = createSignal(false);
-  const reasonId = createUniqueId();
 
   return (
     <>
-      <div class="control">
-        <button
-          type="button"
-          class={props.iconOnly ? "icon-button" : "button-row"}
-          aria-label={props.iconOnly ? t("chat.action") : undefined}
-          title={props.iconOnly ? t("chat.action") : undefined}
-          disabled={!props.online}
-          aria-describedby={props.online ? undefined : reasonId}
-          onClick={() => setOpen(true)}
-        >
-          <Icon name="chat" />
-          <Show when={!props.iconOnly}>{t("chat.action")}</Show>
-        </button>
-        <NeedsConnection id={reasonId} online={props.online} />
-      </div>
+      <button
+        type="button"
+        class={props.iconOnly ? "icon-button" : "button-row"}
+        aria-label={props.iconOnly ? t("chat.action") : undefined}
+        title={props.iconOnly ? t("chat.action") : undefined}
+        disabled={!props.online}
+        aria-describedby={props.online ? undefined : props.offlineReasonId}
+        onClick={() => setOpen(true)}
+      >
+        <Icon name="chat" />
+        <Show when={!props.iconOnly}>{t("chat.action")}</Show>
+      </button>
       <Show when={open()}>
         <ChatSheet
           client={props.client}

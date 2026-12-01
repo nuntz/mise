@@ -27,6 +27,10 @@ const household: Household = {
   storeSections: [...STORE_SECTIONS],
 };
 
+/** The offline banner's sentence, at the top of the app while offline. */
+const OFFLINE =
+  "Offline: showing what was last loaded. Ticks and lines you add are kept and sync when the connection comes back.";
+
 const rice: Staple = {
   item: "rice",
   name: "rice",
@@ -176,17 +180,17 @@ test("the Pantry page and its check-in show a Staple recorded from Ran out strai
   expect(within(staples).getByText("Out").className).toBe("chip chip-warn");
 });
 
-test("offline, Ran out says it needs a connection and can't be opened", async () => {
+test("offline, Ran out can't be opened, and the offline banner above it is its reason", async () => {
   const { client, goOffline } = fakeClient();
   render(() => <App client={client} />);
   const action = await screen.findByRole("button", { name: "Ran out" });
   goOffline();
 
   expect((action as HTMLButtonElement).disabled).toBe(true);
-  // The reason is under the control it explains, not a note floating in the header.
-  const hint = document.getElementById(String(action.getAttribute("aria-describedby")));
-  expect(hint?.textContent).toBe("Needs a connection.");
-  expect(action.nextElementSibling).toBe(hint);
+  // The banner already says why, so the header doesn't say it again under each action.
+  const reason = document.getElementById(String(action.getAttribute("aria-describedby")));
+  expect(reason?.textContent).toBe(OFFLINE);
+  expect(within(action.closest("header") as HTMLElement).queryByText("Needs a connection.")).toBeNull();
   expect(screen.queryByText("Recording a Staple needs a connection.")).toBeNull();
 });
 
