@@ -23,7 +23,19 @@ import { readdirSync, readFileSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { addDays, HOUSEHOLD_AGENT, recipePhotoPath, type Week } from "@mise/domain";
+import {
+  addDays,
+  type ChatMessage,
+  type ChatReply,
+  describeDeletion,
+  describeMemberChange,
+  HOUSEHOLD_AGENT,
+  recipePhotoPath,
+  type ToolResult,
+  type VoiceAvailability,
+  type VoiceStartReply,
+  type Week,
+} from "@mise/domain";
 import { AgentClient } from "agents/client";
 import { type Browser, chromium, devices, type Locator, type Page, type WebSocketRoute } from "playwright";
 import sampleHousehold from "../../../fixtures/sample-household.json";
@@ -415,6 +427,85 @@ type Screen = {
   focus?: (page: Page) => Locator;
 };
 
+/**
+ * The household's answer to one call the page makes: `HOLD` gives none, as a call still running, and
+ * `PASS` lets the call reach the local household after all.
+ */
+const HOLD = Symbol("hold");
+const PASS = Symbol("pass");
+type Answer = (args: unknown[], page: Page) => unknown;
+/** By the client's method, or `callTool:<tool>` for one tool. */
+type Answers = Record<string, Answer>;
+
+/** A call the page sends the household over its socket, as the agents client words it. */
+function rpcRequest(message: string | Buffer): { id: string; method: string; args: unknown[] } | undefined {
+  try {
+    const parsed = JSON.parse(String(message)) as { type?: unknown; id?: unknown; method?: unknown; args?: unknown };
+    if (parsed.type !== "rpc" || typeof parsed.id !== "string" || typeof parsed.method !== "string") return undefined;
+    return { id: parsed.id, method: parsed.method, args: Array.isArray(parsed.args) ? parsed.args : [] };
+  } catch {
+    return undefined;
+  }
+}
+
+/** An SDP answer to the page's own offer, from a second peer in the page: enough for the call to connect. */
+function answerOffer(page: Page, offer: string): Promise<string> {
+  return page.evaluate(async (sdp) => {
+    const peer = new RTCPeerConnection();
+    await peer.setRemoteDescription({ type: "offer", sdp });
+    const answer = await peer.createAnswer();
+    await peer.setLocalDescription(answer);
+    // Kept, so the call it answers isn't left with a peer collected away.
+    (window as unknown as { answering: RTCPeerConnection }).answering = peer;
+    return answer.sdp ?? "";
+  }, offer);
+}
+
+/**
+ * A conversation of the sample Household's, fictional: two Members' turns, one Mise couldn't answer
+ * and the same sent again, a change that expired and one tapped through, and a long answer last. The
+ * confirmations are worded as the household words them.
+ */
+const CONVERSATION: ChatMessage[] = [
+  { role: "member", speaker: "Alex", text: "What's for dinner Thursday?" },
+  { role: "agent", text: "Leftovers of Wednesday's Beef and Broccoli Stir-Fry." },
+  { role: "member", speaker: "Robin", text: "We're out of cumin", unanswered: true },
+  { role: "member", speaker: "Robin", text: "We're out of cumin" },
+  { role: "agent", text: "Cumin is out. It goes on the next Grocery List." },
+  { role: "member", speaker: "Alex", text: "Delete the Tomato Soup, nobody eats it" },
+  { role: "confirmation", id: 1, summary: describeDeletion("Tomato Soup"), status: "expired" },
+  { role: "member", speaker: "Alex", text: "I'm fine with milk now, take my intolerance off" },
+  {
+    role: "confirmation",
+    id: 2,
+    summary: describeMemberChange(
+      { name: "Alex", email: "alex@example.com" },
+      { loosened: [{ kind: "intolerance", allergen: "milk", term: "lactose" }], after: [] },
+    ),
+    status: "done",
+  },
+  { role: "member", speaker: "Robin", text: "What could we cook next week with the broccoli and apples? Keep Monday." },
+  {
+    role: "agent",
+    text: [
+      "Next Week already uses up both:",
+      "",
+      "- Tuesday: Pork Chops with Apples, 35 minutes.",
+      "- Wednesday: Beef and Broccoli Stir-Fry, 25 minutes, and enough left for Thursday.",
+      "",
+      "Monday stays Leftovers. Friday is still pencilled, so a Re-roll may change it. Shall I plan Sheet-Pan Lemon Chicken on Friday instead?",
+    ].join("\n"),
+  },
+];
+
+/** The conversation, then a change Mise holds for a tap: the newest turn. */
+const HELD: ChatMessage[] = [
+  ...CONVERSATION,
+  { role: "member", speaker: "Robin", text: "Yes, and delete the Tomato Soup" },
+  { role: "agent", text: "Friday is Sheet-Pan Lemon Chicken. Deleting a Recipe needs your tap." },
+  { role: "confirmation", id: 3, summary: describeDeletion("Tomato Soup"), status: "pending" },
+];
+
 function screens(ids: Map<string, number>): Screen[] {
   const recipe = ids.get(sampleWeek.dinners[0]?.recipe ?? "");
   const nav = (index: number) => (page: Page) => page.locator("nav.nav button").nth(index).click();
@@ -495,6 +586,98 @@ function screens(ids: Map<string, number>): Screen[] {
     for (const socket of sockets) await socket.close();
     await page.context().setOffline(true);
   };
+  // The local household has no model, so it can hold no conversation or Voice Session: the calls named
+  // are answered here instead, with fictional turns, and every other call reaches it. Nothing is stored.
+  const answering = (answers: Answers) => (page: Page) => {
+    sockets.length = 0;
+    return page.routeWebSocket(/./, (ws) => {
+      sockets.push(ws);
+      const server = ws.connectToServer();
+      ws.onMessage(async (message) => {
+        const request = rpcRequest(message);
+        const key = request?.method === "callTool" ? `callTool:${String(request.args[0])}` : request?.method;
+        const answer = key === undefined ? undefined : answers[key];
+        const result = request && answer ? await answer(request.args, page) : PASS;
+        if (result === PASS) return server.send(message);
+        if (result !== HOLD)
+          ws.send(JSON.stringify({ type: "rpc", id: request?.id, success: true, done: true, result }));
+      });
+    });
+  };
+  // The page's first screenful, where the shell's banners and header are.
+  const pageTop = (page: Page) => page.locator("body");
+  // The chat, opened over the Week from its header.
+  const openChat = header(1);
+  // A message typed into the chat's box and sent.
+  const sendInChat = async (page: Page) => {
+    await openChat(page);
+    await page.locator(".sheet textarea").fill("Swap Friday for something quicker");
+    await page.locator(".sheet form button[type='submit']").click();
+  };
+  // A conversation, and the mic as the household says voice stands: `available` unless given.
+  const chatting = (
+    conversation: ChatMessage[],
+    availability: VoiceAvailability = { status: "available" },
+    more: Answers = {},
+  ): Answers => ({
+    conversation: () => conversation,
+    voiceAvailability: () => availability,
+    ...more,
+  });
+  // A Voice Session the household starts: once it has, it says this device's session runs.
+  const voiceStarts = (conversation: ChatMessage[]) => {
+    let started = false;
+    return chatting(
+      conversation,
+      { status: "available" },
+      {
+        voiceAvailability: (): VoiceAvailability =>
+          started ? { status: "in_use", by: "Robin", yours: true } : { status: "available" },
+        startVoice: async ([offer], page): Promise<VoiceStartReply> => {
+          started = true;
+          return { ok: true, value: { sdp: await answerOffer(page, String(offer)) } };
+        },
+        moveVoice: () => ({ ok: true }),
+        endVoice: () => ({ ok: true }),
+      },
+    );
+  };
+  const refuseStart =
+    (error: Extract<VoiceStartReply, { ok: false }>["error"]): Answer =>
+    (): VoiceStartReply => ({ ok: false, error });
+  // A start refused because `by` is talking: after it, the household says so when asked.
+  const refusedFor = (by: string) => {
+    let refused = false;
+    return chatting(CONVERSATION, undefined, {
+      voiceAvailability: (): VoiceAvailability =>
+        refused ? { status: "in_use", by, yours: false } : { status: "available" },
+      startVoice: (): VoiceStartReply => {
+        refused = true;
+        return { ok: false, error: { code: "in_use", by, message: "In use" } };
+      },
+    });
+  };
+  // The chat's mic, tapped.
+  const talk = async (page: Page) => {
+    await openChat(page);
+    await page.locator(".sheet button.mic").click();
+  };
+  // When the day's minutes come back: the household's next local midnight, near enough for a screen.
+  const tomorrow = () => new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+  // Whether the household's answer to a refresh is refused, once the page has loaded.
+  const refreshFails = { on: false };
+  // A tool the household refuses, as it refuses a tick on a line it no longer has.
+  const refuse = (): ToolResult<never> => ({
+    ok: false,
+    error: { code: "not_found", message: "Refused for a screen" },
+  });
+  // The Grocery List's first line, ticked as had.
+  const tickFirst = (page: Page) => page.locator(".tick-row input[type='checkbox']").first().click();
+  // A newer build taking over the open page: the first claim is the first install, the second a newer build.
+  const newerBuild = (page: Page) =>
+    page.evaluate(() => {
+      for (let claim = 0; claim < 2; claim++) navigator.serviceWorker.dispatchEvent(new Event("controllerchange"));
+    });
   // A Recipe's Plan it, the article's one secondary, and its day list once the Week has loaded.
   const planIt = async (page: Page) => {
     await page.locator("article button.button-secondary").first().click();
@@ -524,6 +707,219 @@ function screens(ids: Map<string, number>): Screen[] {
     },
     { name: "ran-out", open: header(0), overlay: true },
     { name: "chat", open: header(1), overlay: true },
+    {
+      name: "ran-out-search",
+      open: async (page) => {
+        await header(0)(page);
+        await page.locator(".sheet input[type='search']").fill("mil");
+      },
+      overlay: true,
+    },
+    {
+      name: "ran-out-no-match",
+      open: async (page) => {
+        await header(0)(page);
+        await page.locator(".sheet input[type='search']").fill("saffron");
+      },
+      overlay: true,
+    },
+    // The chat's states past an empty conversation, from fictional turns (see `answering`).
+    { name: "chat-conversation", before: answering(chatting(CONVERSATION)), open: openChat, overlay: true },
+    {
+      name: "chat-conversation-start",
+      // Scrolled back to its first turns: one Mise couldn't answer, and the changes that expired and went through.
+      before: answering(chatting(CONVERSATION)),
+      open: async (page) => {
+        await openChat(page);
+        await page.locator(".sheet .chat-log").evaluate((log) => {
+          log.scrollTop = 0;
+        });
+      },
+      overlay: true,
+    },
+    { name: "chat-held", before: answering(chatting(HELD)), open: openChat, overlay: true },
+    {
+      name: "chat-draft",
+      before: answering(chatting(CONVERSATION)),
+      open: async (page) => {
+        await openChat(page);
+        await page
+          .locator(".sheet textarea")
+          .fill("Can Friday be something quicker? Sam has practice until six\nand nothing with olives please");
+      },
+      overlay: true,
+    },
+    {
+      name: "chat-thinking",
+      before: answering(chatting(CONVERSATION, undefined, { chat: () => HOLD })),
+      open: sendInChat,
+      overlay: true,
+    },
+    {
+      name: "chat-unanswered",
+      // The message sent, and the household couldn't answer it: it goes back in the box.
+      before: answering(
+        chatting(CONVERSATION, undefined, {
+          chat: (): ChatReply => ({ ok: false, error: { code: "unanswered", message: "No answer for a screen" } }),
+        }),
+      ),
+      open: sendInChat,
+      overlay: true,
+    },
+    {
+      name: "chat-tap-refused",
+      // The held change tapped after it had changed: the household refuses it as expired.
+      before: answering(
+        chatting(HELD, undefined, {
+          confirm: (): ToolResult<never> => ({ ok: false, error: { code: "expired", message: "Changed" } }),
+        }),
+      ),
+      open: async (page) => {
+        await openChat(page);
+        await page.locator(".sheet .chat-confirmation-actions button").first().click();
+      },
+      overlay: true,
+    },
+    {
+      name: "chat-voice-starting",
+      before: answering(chatting(HELD, undefined, { startVoice: () => HOLD })),
+      open: talk,
+      overlay: true,
+    },
+    {
+      name: "chat-voice",
+      // A Voice Session running, with a change held for a tap: the large button tapped from across the kitchen.
+      before: answering(voiceStarts(HELD)),
+      open: async (page) => {
+        await talk(page);
+        await page.locator(".sheet .chat-voice").waitFor();
+      },
+      overlay: true,
+    },
+    {
+      name: "chat-voice-refused",
+      // Alex started a moment before, and no notice had reached this device: once it refuses, the
+      // household says Alex is talking when the mic asks again.
+      before: answering(refusedFor("Alex")),
+      open: talk,
+      overlay: true,
+    },
+    {
+      name: "chat-voice-failed",
+      before: answering(
+        chatting(CONVERSATION, undefined, { startVoice: refuseStart({ code: "unavailable", message: "Failed" }) }),
+      ),
+      open: talk,
+      overlay: true,
+    },
+    {
+      name: "chat-mic-in-use",
+      before: answering(chatting(CONVERSATION, { status: "in_use", by: "Alex", yours: false })),
+      open: openChat,
+      overlay: true,
+    },
+    {
+      name: "chat-mic-spent",
+      before: answering(chatting(CONVERSATION, { status: "spent", until: tomorrow() })),
+      open: openChat,
+      overlay: true,
+    },
+    {
+      name: "chat-mic-off",
+      before: answering(chatting(CONVERSATION, { status: "off" })),
+      open: openChat,
+      overlay: true,
+    },
+    {
+      name: "chat-mic-offline",
+      // The connection lost with the chat open: it can't be opened offline.
+      before: answering(chatting(CONVERSATION)),
+      open: async (page) => {
+        await openChat(page);
+        await page.locator(".sheet button.mic").waitFor();
+        await cutOff(page);
+      },
+      overlay: true,
+    },
+    // The app's shell: its header and banners on a page other than the Week, its load states, and the confirm sheet.
+    {
+      name: "shell-offline",
+      focus: pageTop,
+      open: async (page) => {
+        await nav(2)(page);
+        await page.context().setOffline(true);
+      },
+    },
+    {
+      name: "shell-update",
+      focus: pageTop,
+      open: async (page) => {
+        await nav(2)(page);
+        await newerBuild(page);
+      },
+    },
+    {
+      name: "shell-pending",
+      focus: pageTop,
+      // A line ticked offline waits to sync.
+      before: answering({}),
+      open: async (page) => {
+        await nav(2)(page);
+        await cutOff(page);
+        await tickFirst(page);
+      },
+    },
+    {
+      name: "shell-refused",
+      focus: pageTop,
+      // A tick the household refuses, as it refuses one made offline whose line went with a rebuilt list.
+      before: answering({ "callTool:set_have_tick": refuse }),
+      open: async (page) => {
+        await nav(2)(page);
+        await tickFirst(page);
+      },
+    },
+    {
+      name: "shell-banners",
+      focus: pageTop,
+      // Every banner the shell can show at once: a newer build, offline, and a change waiting to sync.
+      before: answering({}),
+      open: async (page) => {
+        await nav(2)(page);
+        await newerBuild(page);
+        await cutOff(page);
+        await tickFirst(page);
+      },
+    },
+    {
+      name: "shell-loading",
+      // A first visit, with nothing kept on this device, while nothing the household says reaches the page.
+      before: (page) => page.routeWebSocket(/./, (ws) => ws.connectToServer().onMessage(() => {})),
+    },
+    { name: "shell-load-failed", before: answering({ "callTool:get_household": refuse }) },
+    {
+      name: "shell-refresh-failed",
+      focus: pageTop,
+      // The Household kept on this device from a first visit, then a refresh the household refuses.
+      before: answering({ "callTool:get_household": () => (refreshFails.on ? refuse() : PASS) }),
+      open: async (page) => {
+        refreshFails.on = false;
+        await page.locator(".week-screen section.day").first().waitFor();
+        refreshFails.on = true;
+        await page.reload();
+        await page.locator("main .banner-warn").waitFor();
+      },
+    },
+    {
+      name: "shell-confirm",
+      // Removing the Kitchen Display seeded asks in the confirm sheet.
+      open: async (page) => {
+        await nav(4)(page);
+        await page.locator("button.row-open").nth(SETTINGS.indexOf("displays")).click();
+        await page.locator("main .rows .button-row").first().click();
+      },
+      overlay: true,
+    },
     { name: "recipes", open: nav(1) },
     { name: "recipe", path: `/?recipe=${recipe}` },
     { name: "recipe-resolving", path: `/?recipe=${ids.get("Shiso Rice Bowls")}` },
@@ -795,7 +1191,12 @@ const variants = VARIANTS.filter((variant) => variantNames.length === 0 || varia
 
 /** A phone in daylight, kept in kitchen mode for that variant as the Household page's switch keeps it. */
 async function phone(browser: Browser, variant: (typeof VARIANTS)[number]) {
-  const context = await browser.newContext({ ...devices["iPhone 15"], colorScheme: "light" });
+  // The mic granted, for the chat's Voice Session screens: the browser's fake device stands in for it.
+  const context = await browser.newContext({
+    ...devices["iPhone 15"],
+    colorScheme: "light",
+    permissions: ["microphone"],
+  });
   if (variant.kitchen) await context.addInitScript(() => localStorage.setItem("mise.kitchenMode", "on"));
   return context;
 }
@@ -975,7 +1376,10 @@ void passOnErrors(worker.stderr);
 let failures: string[] = [];
 try {
   await waitForWorker();
-  const browser = await chromium.launch();
+  // A fake mic and camera, so a Voice Session can start with no device and no prompt.
+  const browser = await chromium.launch({
+    args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"],
+  });
   try {
     if (everyScreen) failures = await screenshotEveryScreen(browser);
     else {

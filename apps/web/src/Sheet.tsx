@@ -5,7 +5,7 @@ import { type JSX, onCleanup, onMount } from "solid-js";
  * element with id `labelledBy`, that focuses on opening the control marked `autofocus`, if it was
  * opened for one; else its first field, or itself when `focusField` is false or the screen is touched
  * by a finger, where a focused field brings up a keyboard over what the sheet opened to show. Escape calls `onEscape`; Tab and Shift+Tab go round its controls,
- * not out to the page under it.
+ * not out to the page under it. Closed, it gives the focus back to the control that opened it.
  */
 export function Sheet(props: {
   labelledBy: string;
@@ -14,6 +14,17 @@ export function Sheet(props: {
   focusField?: boolean;
   children: JSX.Element;
 }) {
+  // The control that opened it, which takes the focus back once it closes, if it's still there and the
+  // focus was the sheet's; never a field on a touch screen, where it would bring up the keyboard.
+  const opener = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
+  let shown: HTMLElement | undefined;
+  onCleanup(() => {
+    const now = document.activeElement;
+    const focusWasSheets = now === null || now === document.body || (shown?.contains(now) ?? false);
+    const wouldRaiseKeyboard = touch() && opener?.matches("input, select, textarea");
+    if (focusWasSheets && !wouldRaiseKeyboard && opener?.isConnected) opener.focus();
+  });
+
   const focusFirst = (sheet: HTMLElement) =>
     queueMicrotask(() =>
       (
@@ -30,7 +41,10 @@ export function Sheet(props: {
         aria-modal="true"
         aria-labelledby={props.labelledBy}
         tabIndex={-1}
-        ref={focusFirst}
+        ref={(sheet) => {
+          shown = sheet;
+          focusFirst(sheet);
+        }}
         onKeyDown={(event) => {
           // A sheet over a sheet, such as a refusal over the Slot form, answers its own keys.
           if (event.key === "Escape" || event.key === "Tab") event.stopPropagation();

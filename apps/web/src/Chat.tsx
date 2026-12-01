@@ -1,5 +1,5 @@
 import type { ChatMessage, ChatWhere, Household } from "@mise/domain";
-import { createEffect, createSignal, createUniqueId, For, Show } from "solid-js";
+import { createEffect, createSignal, createUniqueId, For, on, Show } from "solid-js";
 import type { MiseClient } from "./client";
 import { confirmationTaps, TAP_REFUSALS, type TapRefusal } from "./confirmations";
 import { keepFresh } from "./fresh";
@@ -70,8 +70,8 @@ const ERRORS = {
   voiceEnded: "chat.voice.ended",
 } as const;
 
-/** The refusals of a start that the mic's reason would repeat. */
-const VOICE_REFUSALS: ReadonlySet<keyof typeof ERRORS> = new Set(["voiceInUse", "voiceSpent", "voiceOff"]);
+/** How near its end the log counts as at its end, for a rounded scroll position. */
+const AT_END_PX = 8;
 
 /**
  * The Household's shared conversation with the agent, and a message to add to it; a sheet over the
@@ -99,18 +99,6 @@ function ChatSheet(props: {
   let log!: HTMLDivElement;
   let box!: HTMLTextAreaElement;
   let sendButton: HTMLButtonElement | undefined;
-
-  // The newest turn, the note that Mise is thinking, or what went wrong stays in view as the conversation grows.
-  createEffect(() => {
-    turns();
-    waiting();
-    error();
-    const end =
-      log.querySelector('[role="alert"]') ??
-      log.querySelector('[role="status"]') ??
-      log.querySelector(".chat-turns > li:last-child");
-    end?.scrollIntoView?.({ block: "end" });
-  });
 
   // While a message waits for its answer, the turns shown keep it; the conversation is read again after.
   const refetch = keepFresh(
@@ -189,6 +177,47 @@ function ChatSheet(props: {
   });
   const talking = voice.talking;
   const micId = createUniqueId();
+  const alertId = createUniqueId();
+  /** What the log's alert says, if one shows. */
+  const alertText = () => {
+    const failed = error();
+    if (!failed) return undefined;
+    return failed === "voiceInUse" && voice.speaker()
+      ? t("chat.voice.talking", { name: voice.speaker() ?? "" })
+      : t(ERRORS[failed], { time: voice.minutesBackAt() });
+  };
+  /** Whether a refused start's alert already says why the mic can't start, word for word. */
+  const reasonInAlert = () => voice.micReason() !== undefined && voice.micReason() === alertText();
+  /** What says why the mic can't start, if it can't: its reason under the composer, or the alert saying it. */
+  const micDescribedBy = () => (voice.micReason() ? (reasonInAlert() ? alertId : micId) : undefined);
+
+  // The newest turn, the note that Mise is thinking, or what went wrong.
+  const showEnd = () =>
+    (
+      log.querySelector('[role="alert"]') ??
+      log.querySelector('[role="status"]') ??
+      log.querySelector(".chat-turns > li:last-child")
+    )?.scrollIntoView?.({ block: "end" });
+  // Whether the person is at the log's end, rather than scrolled back through earlier turns.
+  let atEnd = true;
+  // The end stays in view as the conversation grows.
+  createEffect(() => {
+    turns();
+    waiting();
+    error();
+    showEnd();
+  });
+  // And as the composer under it grows, a Voice Session's line or the mic's reason, which others' sessions
+  // and the connection change: only for someone at the end, never pulling back someone reading earlier turns.
+  createEffect(
+    on(
+      [talking, voice.micReason],
+      () => {
+        if (atEnd) showEnd();
+      },
+      { defer: true },
+    ),
+  );
 
   return (
     <Sheet labelledBy={titleId} class="sheet-chat" onEscape={() => props.onClose()}>
@@ -204,7 +233,13 @@ function ChatSheet(props: {
         </button>
       </div>
       {/* Only the conversation scrolls: the close button and the message box stay in reach. */}
-      <div class="sheet-body chat-log" ref={log}>
+      <div
+        class="sheet-body chat-log"
+        ref={log}
+        onScroll={() => {
+          atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - AT_END_PX;
+        }}
+      >
         <Show when={turns()} fallback={<p>{t("app.loading")}</p>}>
           {(shown) => (
             <Show
@@ -291,10 +326,8 @@ function ChatSheet(props: {
         </Show>
         <Show when={error()}>
           {(failed) => (
-            <p class={voiceBanner(failed())} role="alert">
-              {failed() === "voiceInUse" && voice.speaker()
-                ? t("chat.voice.talking", { name: voice.speaker() ?? "" })
-                : t(ERRORS[failed()], { time: voice.minutesBackAt() })}
+            <p id={alertId} class={voiceBanner(failed())} role="alert">
+              {alertText()}
             </p>
           )}
         </Show>
@@ -340,7 +373,7 @@ function ChatSheet(props: {
               class="icon-button mic"
               aria-label={t("chat.voice.start")}
               disabled={voice.micReason() !== undefined}
-              aria-describedby={voice.micReason() ? micId : undefined}
+              aria-describedby={micDescribedBy()}
               onClick={() => void voice.start()}
             >
               <Icon name="mic" />
@@ -361,7 +394,7 @@ function ChatSheet(props: {
         </form>
         {/* Under the composer, not beside the mic, where it would squeeze the message box; not while
             a refused start's alert says the same. */}
-        <Show when={!talking() && voice.micShown() && !VOICE_REFUSALS.has(error() ?? "load") && voice.micReason()}>
+        <Show when={!talking() && voice.micShown() && !reasonInAlert() && voice.micReason()}>
           {(reason) => (
             <p id={micId} class="control-reason">
               {reason()}

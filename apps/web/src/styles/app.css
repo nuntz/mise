@@ -1167,11 +1167,13 @@ fieldset > .toggle-chip {
   overflow: hidden;
 }
 
+/* The newest line scrolls into view with the log's bottom padding under it, clear of the composer's rule. */
 .chat-log {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+  scroll-padding-bottom: var(--space-6);
 }
 
 .chat-composer {
@@ -1218,9 +1220,10 @@ fieldset > .toggle-chip {
   border: var(--hairline) solid var(--line);
 }
 
+/* What it will do, and Cancel beside it on one line in every theme: a long summary wraps inside its button. */
 .chat-confirmation-actions {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: var(--space-2);
 }
 
@@ -1228,6 +1231,7 @@ fieldset > .toggle-chip {
  * kitchen, by the only way it runs. */
 .chat-confirmation-voice {
   align-self: stretch;
+  max-width: none;
 }
 
 .chat-confirmation-voice .chat-confirmation-actions {
@@ -1694,8 +1698,9 @@ fieldset > .toggle-chip {
   color: var(--ink-muted);
 }
 
-/* Choose a Recipe: as tall as a sheet gets, whatever it finds, so it never jumps while typing. */
-.recipe-picker {
+/* Choose a Recipe and Ran out: as tall as a sheet gets, whatever the search finds, so neither jumps while typing. */
+.recipe-picker,
+.ran-out-picker {
   height: 92dvh;
 }
 

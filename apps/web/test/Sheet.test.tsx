@@ -1,4 +1,6 @@
-import { render, screen, waitFor } from "@solidjs/testing-library";
+import { render, screen, waitFor, within } from "@solidjs/testing-library";
+import userEvent from "@testing-library/user-event";
+import { createSignal, Show } from "solid-js";
 import { afterEach, expect, onTestFinished, test } from "vitest";
 import { Sheet, SheetFoot } from "../src/Sheet";
 
@@ -51,6 +53,64 @@ test("a sheet opened for one control opens on it, even where it would open on it
     </Sheet>
   ));
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("radio", { name: "Again" })));
+});
+
+test("a sheet that closes puts the focus back on the control that opened it, not the page", async () => {
+  const [open, setOpen] = createSignal(false);
+  render(() => (
+    <>
+      <button type="button" onClick={() => setOpen(true)}>
+        Find
+      </button>
+      <Show when={open()}>
+        <Sheet labelledBy="title" onEscape={() => setOpen(false)}>
+          <h2 id="title">Find</h2>
+          <button type="button" onClick={() => setOpen(false)}>
+            Close
+          </button>
+        </Sheet>
+      </Show>
+    </>
+  ));
+
+  await userEvent.click(screen.getByRole("button", { name: "Find" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Close" }));
+
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Find" })));
+});
+
+test("a sheet whose opener has gone leaves the focus where it is", async () => {
+  const [open, setOpen] = createSignal(false);
+  const [opener, setOpener] = createSignal(true);
+  render(() => (
+    <>
+      <Show when={opener()}>
+        <button type="button" onClick={() => setOpen(true)}>
+          Revoke
+        </button>
+      </Show>
+      <Show when={open()}>
+        <Sheet labelledBy="title" onEscape={() => setOpen(false)}>
+          <h2 id="title">Revoke it?</h2>
+          <button
+            type="button"
+            onClick={() => {
+              setOpener(false);
+              setOpen(false);
+            }}
+          >
+            Revoke
+          </button>
+        </Sheet>
+      </Show>
+    </>
+  ));
+
+  await userEvent.click(screen.getByRole("button", { name: "Revoke" }));
+  await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Revoke" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(document.activeElement).toBe(document.body);
 });
 
 test("a field scrolled into view clears the sheet's foot, however tall the foot is", () => {
