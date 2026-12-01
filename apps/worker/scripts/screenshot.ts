@@ -14,7 +14,8 @@
  * anything; every run ends naming the screens that failed before and weren't retaken.
  * A screen that fails is skipped in the variants after it, and the run ends listing every failure and
  * exiting 1.
- * Usage: bun run screenshot [--screens [--only <words>] [--variants <names>] | --check].
+ * Usage: [SCREENSHOT_PORT=<port>] bun run screenshot [--screens [--only <words>] [--variants <names>] | --check].
+ * A worktree taking screens beside another sets its own SCREENSHOT_PORT, or each would shoot the other's app.
  * Needs Playwright's Chromium once: bunx playwright install chromium.
  */
 import { createHash } from "node:crypto";
@@ -38,7 +39,10 @@ const screensOut = join(repo, "dist/screens");
 
 // Anything else, `--help` included, prints the usage and takes nothing: a mistyped flag would otherwise
 // retake the README's screenshot over the committed one.
-const USAGE = "Usage: bun run screenshot [--screens [--only <words>] [--variants <names>] | --check]";
+const USAGE = [
+  "Usage: [SCREENSHOT_PORT=<port>] bun run screenshot [--screens [--only <words>] [--variants <names>] | --check]",
+  `SCREENSHOT_PORT (default 8797): set your own beside another worktree taking screens, or each shoots the other's app.`,
+].join("\n");
 const VALUED = ["--only", "--variants"];
 const args = process.argv.slice(2);
 const unknownArg = args.find(
