@@ -767,6 +767,32 @@ test("the mic's reason showing under the composer keeps the newest turn in view"
   expect(scrolling.last()).toBe("Mise: Dal.");
 });
 
+test("someone scrolled back through the conversation stays there when the mic's reason changes", async () => {
+  const scrolling = watchScrolling();
+  const fake = talkingClient();
+  fake.conversation.push(
+    { role: "member", speaker: "Robin", text: "What's for dinner Monday?" },
+    { role: "agent", text: "Dal." },
+  );
+  render(() => <App client={fake.client} voice={fakeVoice().open} />);
+  const chat = await openChat();
+  await within(chat).findByText("Dal.");
+  // Scrolled back to the first turns: the log as the browser would lay it out, since the test's page doesn't.
+  const log = (await within(chat).findByRole("list")).parentElement as HTMLElement;
+  Object.defineProperties(log, {
+    scrollHeight: { value: 1000, configurable: true },
+    clientHeight: { value: 400, configurable: true },
+  });
+  log.scrollTop = 0;
+  log.dispatchEvent(new Event("scroll"));
+  const before = scrolling.count();
+
+  await fake.voiceNow({ status: "in_use", by: "Alex", yours: false });
+
+  expect(within(chat).getByText("Alex is talking to Mise.")).toBeTruthy();
+  expect(scrolling.count()).toBe(before);
+});
+
 test("a start refused because someone else is talking disables the mic, described by the alert that says who", async () => {
   // Alex started a moment ago, before any notice reached this device: the household now says so.
   const fake = talkingClient(async () => {
@@ -783,6 +809,25 @@ test("a start refused because someone else is talking disables the mic, describe
   const described = document.getElementById(String(button.getAttribute("aria-describedby")));
   expect(described?.textContent).toBe("Alex is talking to Mise.");
   expect(within(chat).getAllByText("Alex is talking to Mise.")).toHaveLength(1);
+});
+
+test("after a refused start, a reason that changes describes the mic, not the alert's earlier one", async () => {
+  const fake = talkingClient(async () => {
+    fake.voiceIs.availability = { status: "in_use", by: "Alex", yours: false };
+    return { ok: false, error: { code: "in_use", message: "", by: "Alex" } };
+  });
+  render(() => <App client={fake.client} voice={fakeVoice().open} />);
+  const chat = await openChat();
+  await userEvent.click(await within(chat).findByRole("button", { name: "Talk to Mise" }));
+  await waitFor(async () => expect((await mic(chat)).disabled).toBe(true));
+
+  fake.goOffline();
+
+  const button = await mic(chat);
+  await waitFor(() => {
+    const described = document.getElementById(String(button.getAttribute("aria-describedby")));
+    expect(described?.textContent).toBe("Voice needs a connection.");
+  });
 });
 
 test("a start refused because the Household turned voice off says so", async () => {

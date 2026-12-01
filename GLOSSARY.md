@@ -18,7 +18,6 @@ _Avoid_: User, current user
 
 **Turn**:
 One message of the Household's conversation with the agent: a Member's, typed or spoken in a Voice Session, or Mise's answer. A Member's turn the agent failed to answer stays shown, marked Not answered.
-_Avoid_: Message, chat, Unanswered, Failed
 
 **Pending Confirmation**:
 A call the agent made that only a person's tap runs (a delete, a cleared Week, an Override, a Member's new name or sign-in email, or loosening a Member's or the Guests' Hard Constraint), shown in the chat as a button saying what will happen; it can be cancelled, and expires once what it describes changes.

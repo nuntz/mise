@@ -20,9 +20,9 @@ export function Sheet(props: {
   let shown: HTMLElement | undefined;
   onCleanup(() => {
     const now = document.activeElement;
-    const sheets = now === null || now === document.body || (shown?.contains(now) ?? false);
-    const keyboard = touch() && opener?.matches("input, select, textarea");
-    if (sheets && !keyboard && opener?.isConnected) opener.focus();
+    const focusWasSheets = now === null || now === document.body || (shown?.contains(now) ?? false);
+    const wouldRaiseKeyboard = touch() && opener?.matches("input, select, textarea");
+    if (focusWasSheets && !wouldRaiseKeyboard && opener?.isConnected) opener.focus();
   });
 
   const focusFirst = (sheet: HTMLElement) =>
