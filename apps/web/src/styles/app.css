@@ -684,8 +684,9 @@ article:not([class]) {
   padding-inline: var(--space-4);
 }
 
-/* Amber is a caution without danger, such as a voice refusal; warn is a safety conflict or Out, and for
- * now still every error (issue #116 leaves that wider drift for its own issue). */
+/* Amber is a caution without danger, such as a voice refusal or a failed refresh that keeps what was last
+ * loaded; warn is a safety conflict or Out, and for now still every other error (issue #116 leaves that
+ * wider drift for its own issue). */
 .banner-amber {
   background: var(--amber-soft);
   color: var(--amber);

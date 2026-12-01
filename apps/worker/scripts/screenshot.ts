@@ -907,7 +907,7 @@ function screens(ids: Map<string, number>): Screen[] {
         await page.locator(".week-screen section.day").first().waitFor();
         refreshFails.on = true;
         await page.reload();
-        await page.locator("main .banner-warn").waitFor();
+        await page.locator("main .banner-amber").waitFor();
       },
     },
     {

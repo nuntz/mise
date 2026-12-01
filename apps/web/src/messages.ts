@@ -3,6 +3,9 @@ const en = {
   "app.name": "Mise",
   "app.loading": "Loading…",
   "app.error": "Something went wrong talking to Mise. It will retry when the connection comes back.",
+  "app.refreshFailed": "Couldn't refresh from Mise. Showing what was last loaded.",
+  "app.loadFailed": "Couldn't reach Mise.",
+  "app.tryAgain": "Try again",
   "app.needsConnection": "Needs a connection.",
 
   "setup.overline": "Mise · Setup",

@@ -303,8 +303,9 @@ Each status family is a soft ground with a strong ink of the same hue, used toge
 banners:
 
 - **Bay Leaf** (`leaf`, `leaf-soft`, `on-leaf`): done, stocked, cooked.
-- **Burnt Honey** (`amber`, `amber-soft`): caution without danger, or unknown, such as a voice refusal.
-- **Chili** (`warn`, `warn-soft`): a safety Conflict, an Out Staple, and for now every error (issue
+- **Burnt Honey** (`amber`, `amber-soft`): caution without danger, or unknown, such as a voice refusal
+  or a failed refresh that keeps what was last loaded.
+- **Chili** (`warn`, `warn-soft`): a safety Conflict, an Out Staple, and for now every other error (issue
   #116 tracks separating errors from safety). A Conflict someone has overridden is settled, so its ink
   alone says it, on no ground of its own: a note in meta type, quieter than a warning.
 
