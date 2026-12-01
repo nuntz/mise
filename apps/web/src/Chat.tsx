@@ -133,8 +133,8 @@ function ChatSheet(props: {
     setError(undefined);
     setWaiting(true);
     if (!example) setDraft("");
-    // Shown as theirs until the conversation, which names them, is read again.
-    const sent: ChatMessage[] = [...before, { role: "member", speaker: t("chat.speaker.you"), text }];
+    // Their own, as the conversation read again will say. An own turn is named "You", so it needs no speaker.
+    const sent: ChatMessage[] = [...before, { role: "member", speaker: null, own: true, text }];
     setTurns(sent);
     let answer: ChatMessage | undefined;
     try {
@@ -349,11 +349,16 @@ function ChatSheet(props: {
                         </Show>
                       </li>
                     ) : (
-                      <li class={`chat-turn chat-turn-${turn.role}`}>
+                      <li
+                        class={`chat-turn chat-turn-${turn.role}`}
+                        classList={{ "chat-turn-own": turn.role === "member" && turn.own }}
+                      >
                         <span class="chat-speaker">
                           {turn.role === "agent"
                             ? t("chat.speaker.agent")
-                            : (turn.speaker ?? t("chat.speaker.someone"))}
+                            : turn.own
+                              ? t("chat.speaker.you")
+                              : (turn.speaker ?? t("chat.speaker.someone"))}
                           <span class="visually-hidden">: </span>
                         </span>
                         {turn.text}

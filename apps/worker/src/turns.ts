@@ -41,6 +41,14 @@ export function callerOfTurn(sql: SqlStorage, turn: number): Caller | null {
   return email ? { email } : null;
 }
 
+/**
+ * Whether `caller` sent a turn: by the email recorded with it, never by a name, which two people can
+ * share. A turn with no Caller is no one's.
+ */
+export function sentBy(sql: SqlStorage, turn: number, caller: Caller | null): boolean {
+  return caller !== null && callerOfTurn(sql, turn)?.email === caller.email;
+}
+
 /** A speaker record as stored. */
 const ChatTurnRecord = z.object({
   id: z.number().int().positive(),

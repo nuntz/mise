@@ -38,9 +38,10 @@ const household: Household = {
 };
 
 /**
- * A client for a Household whose conversation with the agent starts as `earlier`; each message gets
- * `reply`, and joins the conversation with the agent's answer, or unanswered, as the household keeps
- * it. A tap on a confirmation gets `confirm`. A Voice Session is started and ended with `voice`.
+ * A client for Robin's device, in a Household whose conversation with the agent starts as `earlier`;
+ * each message gets `reply`, and joins the conversation as Robin's own with the agent's answer, or
+ * unanswered, as the household keeps it. A tap on a confirmation gets `confirm`. A Voice Session is
+ * started and ended with `voice`.
  */
 function fakeClient(
   earlier: ChatMessage[],
@@ -89,10 +90,10 @@ function fakeClient(
         sent.push(text);
         sentFrom.push(where);
         const answer = await reply(text);
-        if (answer.ok) conversation.push({ role: "member", speaker: "Robin", text }, answer.value);
+        if (answer.ok) conversation.push({ role: "member", speaker: "Robin", text, own: true }, answer.value);
         else if (answer.error.code === "unanswered") {
           // The household keeps a turn it couldn't answer, and announces the conversation.
-          conversation.push({ role: "member", speaker: "Robin", text, unanswered: true });
+          conversation.push({ role: "member", speaker: "Robin", text, own: true, unanswered: true });
           queueMicrotask(() => fake.notify("chat"));
         }
         return answer;
@@ -135,6 +136,58 @@ test("the chat opens from the header with the conversation so far, each turn say
     "Mise: Dal.",
     "Someone: And Tuesday?",
   ]);
+});
+
+/** Each turn the chat shows, by its text, and on which side: the Caller's own on the right. */
+function sides(chat: HTMLElement) {
+  return within(chat)
+    .getAllByRole("listitem")
+    .map((turn) => `${turn.classList.contains("chat-turn-own") ? "right" : "left"} ${turn.textContent}`);
+}
+
+test("the Caller's own turns are on the right as You, others' on the left by name, before and after the conversation is read again", async () => {
+  let answer!: (reply: ChatReply) => void;
+  const { client } = fakeClient(
+    [
+      { role: "member", speaker: "Alex", text: "What's for dinner Thursday?" },
+      { role: "agent", text: "Dal." },
+      { role: "member", speaker: "Robin", text: "We're out of cumin", own: true },
+      { role: "agent", text: "Cumin goes on the list." },
+      { role: "member", speaker: null, text: "Plan Friday" },
+    ],
+    () => new Promise((resolve) => (answer = resolve)),
+  );
+  let reads = 0;
+  const read = client.conversation;
+  client.conversation = () => {
+    reads++;
+    return read();
+  };
+  render(() => <App client={client} />);
+  const chat = await openChat();
+  await within(chat).findByText("Plan Friday");
+  const before = [
+    "left Alex: What's for dinner Thursday?",
+    "left Mise: Dal.",
+    "right You: We're out of cumin",
+    "left Mise: Cumin goes on the list.",
+    "left Someone: Plan Friday",
+  ];
+  expect(sides(chat)).toEqual(before);
+
+  await userEvent.type(messageBox(chat), "And Saturday?");
+  await userEvent.click(within(chat).getByRole("button", { name: "Send" }));
+  await within(chat).findByText("Mise is thinking…");
+  expect(sides(chat)).toEqual([...before, "right You: And Saturday?"]);
+
+  const readsBefore = reads;
+  answer({ ok: true, value: { role: "agent", text: "Saturday is Dal again." } });
+
+  // The conversation, read again once answered, names the turn the same.
+  await waitFor(() => expect(reads).toBe(readsBefore + 1));
+  await waitFor(() =>
+    expect(sides(chat)).toEqual([...before, "right You: And Saturday?", "left Mise: Saturday is Dal again."]),
+  );
 });
 
 /** What the chat last scrolled into view, by its text; jsdom has no scrolling of its own. */
@@ -352,7 +405,7 @@ test("a message the agent could not answer says so as a caution, and stays to se
       within(chat)
         .getAllByRole("listitem")
         .map((turn) => turn.textContent),
-    ).toEqual(["Robin: What's for dinner? (Not answered)"]),
+    ).toEqual(["You: What's for dinner? (Not answered)"]),
   );
 });
 
@@ -719,14 +772,15 @@ test("the chat's mic starts a Voice Session, shows its turns as they're answered
   // The Week screen shows no Week here, as none loads.
   expect(fake.started).toEqual([{ offer: "offer 1", where: { screen: "week" } }]);
   expect(voice.calls[0]?.connected).toBe("answer to offer 1");
-  // The household records each spoken turn and its answer, then announces the conversation.
+  // The household records each spoken turn, the starting Caller's own, and its answer, then announces
+  // the conversation.
   fake.conversation.push(
-    { role: "member", speaker: "Robin", text: "What's for dinner Thursday?" },
+    { role: "member", speaker: "Robin", text: "What's for dinner Thursday?", own: true },
     { role: "agent", text: "Dal." },
   );
   fake.notify("chat");
   const turns = await within(chat).findAllByRole("listitem");
-  expect(turns.map((turn) => turn.textContent)).toEqual(["Robin: What's for dinner Thursday?", "Mise: Dal."]);
+  expect(turns.map((turn) => turn.textContent)).toEqual(["You: What's for dinner Thursday?", "Mise: Dal."]);
 
   await userEvent.click(within(chat).getByRole("button", { name: "End voice" }));
 
@@ -778,7 +832,7 @@ test("while a Voice Session runs, a change waiting for a tap shows as a large bu
   await within(chat).findByText("Listening. Talk to Mise.");
 
   fake.conversation.push(
-    { role: "member", speaker: "Robin", text: "Delete the Satay." },
+    { role: "member", speaker: "Robin", text: "Delete the Satay.", own: true },
     { role: "confirmation", id: 7, summary: "Delete “Satay”", status: "pending" },
     { role: "agent", text: "It's waiting for you." },
   );

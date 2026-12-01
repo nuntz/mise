@@ -1208,10 +1208,16 @@ fieldset > .toggle-chip {
   white-space: pre-wrap;
 }
 
+/* A Member's turn: another's on the left beside Mise's, the Caller's own (named "You") on the right,
+ * where a messaging app puts what's mine. */
 .chat-turn-member {
-  align-self: flex-end;
+  align-self: flex-start;
   background: var(--plum-soft);
   color: var(--plum-ink);
+}
+
+.chat-turn-own {
+  align-self: flex-end;
 }
 
 .chat-turn-agent {

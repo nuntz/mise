@@ -104,6 +104,13 @@ test("a bare button takes the row look, so it never reads as disabled", () => {
   expect(declarations('button:disabled, button[aria-disabled="true"]')).toMatch(/background:\s*transparent/);
 });
 
+test("the Caller's own turn sits on the right and another Member's on the left, the own rule after so it wins", () => {
+  const start = (selector: string) => rules.findIndex((rule) => rule.selector === selector);
+  expect(declarations(".chat-turn-member")).toMatch(/align-self:\s*flex-start/);
+  expect(declarations(".chat-turn-own")).toMatch(/align-self:\s*flex-end/);
+  expect(start(".chat-turn-own")).toBeGreaterThan(start(".chat-turn-member"));
+});
+
 test("during a Voice Session a held change spans the log, not the 85% a turn takes", () => {
   expect(declarations(".chat-confirmation-voice")).toMatch(/max-width:\s*none/);
 });

@@ -392,7 +392,7 @@ test("a change held during kitchen mode's Voice Session shows over the step, and
   await within(kitchen).findByText("Listening. Talk to Mise.");
 
   fake.conversation.push(
-    { role: "member", speaker: "Robin", text: "Swap Thursday for the Dal." },
+    { role: "member", speaker: "Robin", text: "Swap Thursday for the Dal.", own: true },
     { role: "confirmation", id: 7, summary: "Plan “Dal” for Thursday dinner", status: "pending" },
     { role: "agent", text: "Tap Plan Dal on the screen." },
   );

@@ -124,7 +124,7 @@ import { removePushSubscription, subscriptionsFor } from "./pushDevices";
 import { photoInUse, photoKeyOf, readRecipe, setPhotoKey } from "./recipes";
 import { newTextsIn, remainingToSuggest, storeSuggestions, textsToSuggest } from "./suggestions";
 import { type HouseholdToolName, handlers } from "./tools";
-import { callerOfTurn, recordTurn, speakerName, speakerOfTurn } from "./turns";
+import { callerOfTurn, recordTurn, sentBy, speakerName, speakerOfTurn } from "./turns";
 import { VoiceSession } from "./voice";
 import { endCutShortVoiceSessions, recordVoiceUsage, voiceSecondsOn } from "./voiceUsage";
 import { readSlots } from "./weeks";
@@ -611,14 +611,19 @@ class HouseholdAgent extends Agent<Env> {
     return turn ? callerOfTurn(this.ctx.storage.sql, turn) : null;
   }
 
-  /** The latest turns of the Household's conversation with the agent, oldest first. */
+  /**
+   * The latest turns of the Household's conversation with the agent, oldest first, those the calling
+   * connection's Caller sent marked as their own.
+   */
   @callable()
   async conversation(): Promise<ChatMessage[]> {
+    const caller = this.callerOf(getCurrentAgent().connection);
     // `onStart` made the root through the harness (`followAgentModel`), so `root` finds it rather than making one.
     const pi = await this.harness.pi();
     const { sql } = this.ctx.storage;
     return recentChat(pi, await pi.root(BACKGROUND_CONTEXT), RECENT_CHAT_TURNS, {
       speakerOf: (turn) => speakerOfTurn(sql, turn),
+      isOwn: (turn) => sentBy(sql, turn, caller),
       confirmation: (id) => confirmationShown(sql, id),
     });
   }

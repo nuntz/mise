@@ -2,7 +2,14 @@ import { abortAllDurableObjects, runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { type FauxResponseFactory, fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
 import type { JsonObject } from "@earendil-works/pi-durable";
-import { type AgentLog, type ChatWhere, KEPT_EXCHANGES, type LocalDate, type VoiceStartReply } from "@mise/domain";
+import {
+  type AgentLog,
+  type ChatMessage,
+  type ChatWhere,
+  KEPT_EXCHANGES,
+  type LocalDate,
+  type VoiceStartReply,
+} from "@mise/domain";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { useAgentModels } from "../src/agent";
 import { recordExchange } from "../src/agentLog";
@@ -125,6 +132,19 @@ describe("a Voice Session", () => {
       { role: "member", speaker: "Robin", text: "What's for dinner Thursday?" },
       { role: "agent", text: "Thursday's dinner is Rice bowl 2." },
     ]);
+  });
+
+  test("a spoken turn is the starting Caller's own on their screen, and no one else's", async () => {
+    const { household, robin, session } = await robinTalking();
+    const alex = await connectAs(household, "alex@example.com");
+
+    session.serverSends({ type: "session.input_transcript.delta", delta: "What's for dinner Thursday?" });
+    session.serverSends({ type: "session.delegation.created", delegation: { id: "item_1", type: "delegation" } });
+    await vi.waitFor(() => expect(session.sent).toHaveLength(1));
+
+    const heard = { role: "member", speaker: "Robin", text: "What's for dinner Thursday?" };
+    expect((await robin.rpc("conversation", [])) as ChatMessage[]).toContainEqual({ ...heard, own: true });
+    expect((await alex.rpc("conversation", [])) as ChatMessage[]).toContainEqual(heard);
   });
 
   test("presents each turn as spoken, from where the person was when it was cut", async () => {

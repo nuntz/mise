@@ -820,6 +820,34 @@ describe("who is speaking", () => {
     });
   });
 
+  test("the conversation marks as their own the turns the reading Caller sent, and no others", async () => {
+    scriptModel(() => fauxAssistantMessage("Noted."));
+    const household = await familyHousehold();
+    const robin = await connectAs(household, "robin@example.com");
+    const alex = await connectAs(household, "alex@example.com");
+
+    await robin.rpc("chat", ["Robin here", ON_THE_WEEK]);
+    await alex.rpc("chat", ["Alex here", ON_THE_WEEK]);
+    await household.chat("No one signed in", ON_THE_WEEK);
+
+    expect(await robin.rpc("conversation", [])).toEqual([
+      { role: "member", speaker: "Robin", text: "Robin here", own: true },
+      { role: "agent", text: "Noted." },
+      { role: "member", speaker: "Alex", text: "Alex here" },
+      { role: "agent", text: "Noted." },
+      { role: "member", speaker: null, text: "No one signed in" },
+      { role: "agent", text: "Noted." },
+    ]);
+    expect(await alex.rpc("conversation", [])).toEqual([
+      { role: "member", speaker: "Robin", text: "Robin here" },
+      { role: "agent", text: "Noted." },
+      { role: "member", speaker: "Alex", text: "Alex here", own: true },
+      { role: "agent", text: "Noted." },
+      { role: "member", speaker: null, text: "No one signed in" },
+      { role: "agent", text: "Noted." },
+    ]);
+  });
+
   test("two people's messages are answered one after the other, each as its own speaker", async () => {
     let releaseRobin!: () => void;
     const robinHeld = new Promise<void>((resolve) => (releaseRobin = resolve));

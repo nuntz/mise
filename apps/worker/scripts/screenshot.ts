@@ -462,15 +462,16 @@ function answerOffer(page: Page, offer: string): Promise<string> {
 }
 
 /**
- * A conversation of the sample Household's, fictional: two Members' turns, one Mise couldn't answer
- * and the same sent again, a change that expired and one tapped through, and a long answer last. The
- * confirmations are worded as the household words them.
+ * A conversation of the sample Household's, fictional: two Members' turns, Robin's their own as the
+ * household marks them for the local Caller, one Mise couldn't answer and the same sent again, a change
+ * that expired and one tapped through, and a long answer last. The confirmations are worded as the
+ * household words them.
  */
 const CONVERSATION: ChatMessage[] = [
   { role: "member", speaker: "Alex", text: "What's for dinner Thursday?" },
   { role: "agent", text: "Leftovers of Wednesday's Beef and Broccoli Stir-Fry." },
-  { role: "member", speaker: "Robin", text: "We're out of cumin", unanswered: true },
-  { role: "member", speaker: "Robin", text: "We're out of cumin" },
+  { role: "member", speaker: "Robin", text: "We're out of cumin", own: true, unanswered: true },
+  { role: "member", speaker: "Robin", text: "We're out of cumin", own: true },
   { role: "agent", text: "Cumin is out. It goes on the next Grocery List." },
   { role: "member", speaker: "Alex", text: "Delete the Tomato Soup, nobody eats it" },
   { role: "confirmation", id: 1, summary: describeDeletion("Tomato Soup"), status: "expired" },
@@ -484,7 +485,12 @@ const CONVERSATION: ChatMessage[] = [
     ),
     status: "done",
   },
-  { role: "member", speaker: "Robin", text: "What could we cook next week with the broccoli and apples? Keep Monday." },
+  {
+    role: "member",
+    speaker: "Robin",
+    text: "What could we cook next week with the broccoli and apples? Keep Monday.",
+    own: true,
+  },
   {
     role: "agent",
     text: [
@@ -501,7 +507,7 @@ const CONVERSATION: ChatMessage[] = [
 /** The conversation, then a change Mise holds for a tap: the newest turn. */
 const HELD: ChatMessage[] = [
   ...CONVERSATION,
-  { role: "member", speaker: "Robin", text: "Yes, and delete the Tomato Soup" },
+  { role: "member", speaker: "Robin", text: "Yes, and delete the Tomato Soup", own: true },
   { role: "agent", text: "Friday is Sheet-Pan Lemon Chicken. Deleting a Recipe needs your tap." },
   { role: "confirmation", id: 3, summary: describeDeletion("Tomato Soup"), status: "pending" },
 ];

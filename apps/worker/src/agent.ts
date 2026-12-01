@@ -649,9 +649,13 @@ async function* newestFirst(conversation: Conversation): AsyncGenerator<EntryRec
   } while (cursor);
 }
 
-/** What the chat shows a transcript entry with: who said each turn, and what became of each confirmation. */
+/**
+ * What the chat shows a transcript entry with: who said each turn, whether the Caller reading it did,
+ * and what became of each confirmation.
+ */
 export type ChatLookups = {
   speakerOf(turn: number): string | null;
+  isOwn(turn: number): boolean;
   confirmation(id: number): { summary: string; status: ConfirmationStatus } | null;
 };
 
@@ -696,6 +700,7 @@ function chatMessages(entries: readonly EntryRecord[], lookups: ChatLookups, fai
     if (entry.kind === TURN_ENTRY) {
       const { turn, text } = entry.data as TurnData;
       latestTurn = { role: "member", speaker: lookups.speakerOf(turn), text };
+      if (lookups.isOwn(turn)) latestTurn.own = true;
       if (entry.id === failed) latestTurn.unanswered = true;
       turns.set(entry.id, latestTurn);
       messages.push(latestTurn);
