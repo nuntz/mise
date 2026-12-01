@@ -149,6 +149,30 @@ test("a refresh that fails keeps the settings and their unsaved input, and says 
   expect(screen.getByDisplayValue("Robin")).toBeTruthy();
 });
 
+test("a change made offline that the household refuses says so above the page until dismissed", async () => {
+  // A tick made offline, kept on this device, for a line the household no longer has.
+  localStorage.setItem(
+    "mise.changes",
+    JSON.stringify([{ kind: "tick", line: 7, have: true, at: "2026-11-30T17:00:00.000Z" }]),
+  );
+  const fake = createFakeClient(async (name) => {
+    if (name === "get_household") return { ok: true, value: household() };
+    if (name === "set_have_tick") return { ok: false, error: { code: "not_found", message: "" } };
+    if (name === "get_caller") return { ok: true, value: null };
+    if (name === "get_week") return { ok: false, error: { code: "not_found", message: "" } };
+    if (name === "list_due_staples") return { ok: true, value: { due: 0, staples: [] } };
+    throw new Error(`Unexpected tool ${name}`);
+  });
+  render(() => <App client={fake.client} />);
+
+  const said = "A change made offline couldn't be saved. Its line may have gone when the list was rebuilt.";
+  const refused = (await screen.findByText(said)).closest<HTMLElement>('[role="alert"]');
+  expect(refused).not.toBeNull();
+  await userEvent.click(within(refused as HTMLElement).getByRole("button", { name: "Dismiss" }));
+
+  expect(screen.queryByText(said)).toBeNull();
+});
+
 test("kitchen mode is a switch, described by its hint, that applies at once", async () => {
   const user = userEvent.setup();
   const { client } = fakeClient(household());

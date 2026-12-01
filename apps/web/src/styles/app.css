@@ -1694,8 +1694,9 @@ fieldset > .toggle-chip {
   color: var(--ink-muted);
 }
 
-/* Choose a Recipe: as tall as a sheet gets, whatever it finds, so it never jumps while typing. */
-.recipe-picker {
+/* Choose a Recipe and Ran out: as tall as a sheet gets, whatever the search finds, so neither jumps while typing. */
+.recipe-picker,
+.ran-out-picker {
   height: 92dvh;
 }
 

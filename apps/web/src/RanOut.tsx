@@ -113,7 +113,7 @@ function Picker(props: {
   };
 
   return (
-    <Sheet labelledBy={titleId} onEscape={() => props.onClose()}>
+    <Sheet labelledBy={titleId} class="ran-out-picker" onEscape={() => props.onClose()}>
       <div class="sheet-header">
         <div class="page-heading">
           <p class="overline">{t("ranOut.overline")}</p>

@@ -142,7 +142,7 @@ function watchScrolling() {
   Element.prototype.scrollIntoView = function (this: Element) {
     scrolled.push(this.textContent ?? "");
   };
-  return { last: () => scrolled.at(-1) };
+  return { last: () => scrolled.at(-1), count: () => scrolled.length };
 }
 
 afterEach(() => {
@@ -356,6 +356,16 @@ test("the chat closes with its close button", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Close the chat" }));
 
   expect(screen.queryByRole("dialog", { name: "Ask Mise" })).toBeNull();
+});
+
+test("closing the chat puts the focus back on Ask Mise", async () => {
+  const { client } = fakeClient([], async () => ({ ok: true, value: { role: "agent", text: "" } }));
+  render(() => <App client={client} />);
+  const chat = await openChat();
+
+  await userEvent.click(within(chat).getByRole("button", { name: "Close the chat" }));
+
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Ask Mise" })));
 });
 
 test("a message says which screen, and which Week, the chat was opened from", async () => {
@@ -716,6 +726,45 @@ test("a refused start's alert is scrolled into view below a long conversation", 
 
   await within(chat).findByRole("alert");
   expect(scrolling.last()).toBe("Someone else is talking to Mise.");
+});
+
+test("a Voice Session starting keeps the change waiting for a tap in view over the composer's new line", async () => {
+  const scrolling = watchScrolling();
+  const fake = talkingClient();
+  fake.conversation.push(
+    { role: "member", speaker: "Robin", text: "Delete the Satay." },
+    { role: "confirmation", id: 7, summary: "Delete “Satay”", status: "pending" },
+  );
+  render(() => <App client={fake.client} voice={fakeVoice().open} />);
+  const chat = await openChat();
+  await within(chat).findByRole("button", { name: "Delete “Satay”" });
+  const before = scrolling.count();
+
+  await userEvent.click(await within(chat).findByRole("button", { name: "Talk to Mise" }));
+  await within(chat).findByText("Listening. Talk to Mise.");
+
+  // Its button is drawn full width now, and the composer has grown by the session's line.
+  await waitFor(() => expect(scrolling.count()).toBeGreaterThan(before));
+  expect(scrolling.last()).toBe("Tap to confirm: Delete “Satay”Cancel");
+});
+
+test("the mic's reason showing under the composer keeps the newest turn in view", async () => {
+  const scrolling = watchScrolling();
+  const fake = talkingClient();
+  fake.conversation.push(
+    { role: "member", speaker: "Robin", text: "What's for dinner Monday?" },
+    { role: "agent", text: "Dal." },
+  );
+  render(() => <App client={fake.client} voice={fakeVoice().open} />);
+  const chat = await openChat();
+  await within(chat).findByText("Dal.");
+  const before = scrolling.count();
+
+  await fake.voiceNow({ status: "in_use", by: "Alex", yours: false });
+
+  expect(within(chat).getByText("Alex is talking to Mise.")).toBeTruthy();
+  expect(scrolling.count()).toBeGreaterThan(before);
+  expect(scrolling.last()).toBe("Mise: Dal.");
 });
 
 test("a start refused because the Household turned voice off says so", async () => {

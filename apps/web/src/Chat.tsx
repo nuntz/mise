@@ -100,18 +100,6 @@ function ChatSheet(props: {
   let box!: HTMLTextAreaElement;
   let sendButton: HTMLButtonElement | undefined;
 
-  // The newest turn, the note that Mise is thinking, or what went wrong stays in view as the conversation grows.
-  createEffect(() => {
-    turns();
-    waiting();
-    error();
-    const end =
-      log.querySelector('[role="alert"]') ??
-      log.querySelector('[role="status"]') ??
-      log.querySelector(".chat-turns > li:last-child");
-    end?.scrollIntoView?.({ block: "end" });
-  });
-
   // While a message waits for its answer, the turns shown keep it; the conversation is read again after.
   const refetch = keepFresh(
     props.client,
@@ -189,6 +177,21 @@ function ChatSheet(props: {
   });
   const talking = voice.talking;
   const micId = createUniqueId();
+
+  // The newest turn, the note that Mise is thinking, or what went wrong stays in view as the conversation
+  // grows, and as the composer under it grows: a Voice Session's line, or the mic's reason.
+  createEffect(() => {
+    turns();
+    waiting();
+    error();
+    voice.talking();
+    voice.micReason();
+    const end =
+      log.querySelector('[role="alert"]') ??
+      log.querySelector('[role="status"]') ??
+      log.querySelector(".chat-turns > li:last-child");
+    end?.scrollIntoView?.({ block: "end" });
+  });
 
   return (
     <Sheet labelledBy={titleId} class="sheet-chat" onEscape={() => props.onClose()}>

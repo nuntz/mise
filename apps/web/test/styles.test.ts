@@ -99,6 +99,10 @@ test("a bare button takes the row look, so it never reads as disabled", () => {
   expect(declarations('button:disabled, button[aria-disabled="true"]')).toMatch(/background:\s*transparent/);
 });
 
+test("Ran out's picker, like Choose a Recipe, is as tall as a sheet gets, so it never jumps while a search narrows it", () => {
+  expect(declarations(".recipe-picker, .ran-out-picker")).toMatch(/height:\s*92dvh/);
+});
+
 test("a danger button is a hairline and text in warn", () => {
   expect(declarations(".button-danger")).toMatch(/border-color:\s*var\(--warn\)/);
   expect(declarations(".button-danger")).toMatch(/color:\s*var\(--warn\)/);
