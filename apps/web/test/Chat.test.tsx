@@ -13,7 +13,7 @@ import {
 import { render, screen, waitFor, within } from "@solidjs/testing-library";
 import userEvent from "@testing-library/user-event";
 import { createSignal } from "solid-js";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, onTestFinished, test } from "vitest";
 import { App } from "../src/App";
 import { Chat } from "../src/Chat";
 import type { MiseClient } from "../src/client";
@@ -201,11 +201,12 @@ function watchScrolling() {
 
 /**
  * The message box as a browser would lay it out, since the test's page doesn't: 30 characters to a line
- * of 20px, taller than its rows once its text is, and a pixel over even when its text fits, as a
- * fractional line height can round.
+ * of 20px, or `perLine`, taller than its rows once its text is, and a pixel over even when its text
+ * fits, as a fractional line height can round.
  */
-function layOutBox(box: HTMLTextAreaElement) {
-  const lines = () => box.value.split("\n").reduce((sum, text) => sum + Math.max(1, Math.ceil(text.length / 30)), 0);
+function layOutBox(box: HTMLTextAreaElement, perLine: () => number = () => 30) {
+  const lines = () =>
+    box.value.split("\n").reduce((sum, text) => sum + Math.max(1, Math.ceil(text.length / perLine())), 0);
   Object.defineProperties(box, {
     clientHeight: { get: () => box.rows * 20, configurable: true },
     scrollHeight: { get: () => Math.max(box.rows, lines()) * 20 + 1, configurable: true },
@@ -354,6 +355,43 @@ test("the message box grows a line at a time with its text, up to four lines, an
   await userEvent.click(within(chat).getByRole("button", { name: "Send" }));
   await within(chat).findByText("Dal.");
   expect(box.value).toBe("");
+  expect(box.rows).toBe(2);
+});
+
+test("the message box fits its text again once it turns narrower or wider, as when the mic comes back", async () => {
+  // The browser's word on each element's width, since the test's page lays nothing out.
+  const observed = new Map<Element, (width: number) => void>();
+  const original = Object.getOwnPropertyDescriptor(window, "ResizeObserver");
+  onTestFinished(() => {
+    if (original) Object.defineProperty(window, "ResizeObserver", original);
+    else Reflect.deleteProperty(window, "ResizeObserver");
+  });
+  window.ResizeObserver = class {
+    constructor(private readonly callback: ResizeObserverCallback) {}
+    observe(element: Element) {
+      const resize = (width: number) =>
+        this.callback([{ borderBoxSize: [{ inlineSize: width, blockSize: 40 }] } as never], this as never);
+      observed.set(element, resize);
+      resize(300);
+    }
+    unobserve() {}
+    disconnect() {}
+  } as never;
+  const { client } = fakeClient([], async () => ({ ok: true, value: { role: "agent", text: "Dal." } }));
+  render(() => <App client={client} />);
+  const chat = await openChat();
+  const box = messageBox(chat);
+  let perLine = 30;
+  layOutBox(box, () => perLine);
+  await userEvent.type(box, TWO_LINES + THIRD_LINE);
+  expect(box.rows).toBe(3);
+
+  perLine = 20;
+  observed.get(box)?.(200);
+  expect(box.rows).toBe(4);
+
+  perLine = 40;
+  observed.get(box)?.(400);
   expect(box.rows).toBe(2);
 });
 

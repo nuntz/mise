@@ -1,5 +1,5 @@
 import type { ChatMessage, ChatWhere, Household } from "@mise/domain";
-import { createEffect, createSignal, createUniqueId, For, on, Show } from "solid-js";
+import { createEffect, createSignal, createUniqueId, For, on, onCleanup, onMount, Show } from "solid-js";
 import type { MiseClient } from "./client";
 import { confirmationTaps, TAP_REFUSALS, type TapRefusal } from "./confirmations";
 import { keepFresh } from "./fresh";
@@ -228,19 +228,28 @@ function ChatSheet(props: {
   // Text taller than the box overflows by a whole line, past a rounded pixel. Measuring shortens the box
   // and lengthens the log for a moment, which a browser may scroll back to fit, so the log's place is put
   // back after. `boxLines` keeps the count for the log's end to follow.
-  createEffect(
-    on(
-      draft,
-      () => {
-        const place = log.scrollTop;
-        box.rows = BOX_LINES.least;
-        while (box.rows < BOX_LINES.most && box.scrollHeight - box.clientHeight > ROUNDED_PX) box.rows++;
-        log.scrollTop = place;
-        setBoxLines(box.rows);
-      },
-      { defer: true },
-    ),
-  );
+  const fitBox = () => {
+    const place = log.scrollTop;
+    box.rows = BOX_LINES.least;
+    while (box.rows < BOX_LINES.most && box.scrollHeight - box.clientHeight > ROUNDED_PX) box.rows++;
+    log.scrollTop = place;
+    setBoxLines(box.rows);
+  };
+  createEffect(on(draft, fitBox, { defer: true }));
+  // A box made wider or narrower wraps its text anew, so it fits it again: the mic hidden while this
+  // device's Voice Session runs and back after it, a phone turned. Its own height, which fitting changes,
+  // is no reason to.
+  onMount(() => {
+    if (typeof ResizeObserver === "undefined") return;
+    let width: number | undefined;
+    const observer = new ResizeObserver(([entry]) => {
+      const now = entry?.borderBoxSize?.[0]?.inlineSize ?? box.offsetWidth;
+      if (width !== undefined && now !== width) fitBox();
+      width = now;
+    });
+    observer.observe(box);
+    onCleanup(() => observer.disconnect());
+  });
 
   // The newest turn, the note that Mise is thinking, or what went wrong.
   const showEnd = () =>
