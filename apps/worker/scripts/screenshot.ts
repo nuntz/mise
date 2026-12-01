@@ -645,6 +645,18 @@ function screens(ids: Map<string, number>): Screen[] {
   const refuseStart =
     (error: Extract<VoiceStartReply, { ok: false }>["error"]): Answer =>
     (): VoiceStartReply => ({ ok: false, error });
+  // A start refused because `by` is talking: after it, the household says so when asked.
+  const refusedFor = (by: string) => {
+    let refused = false;
+    return chatting(CONVERSATION, undefined, {
+      voiceAvailability: (): VoiceAvailability =>
+        refused ? { status: "in_use", by, yours: false } : { status: "available" },
+      startVoice: (): VoiceStartReply => {
+        refused = true;
+        return { ok: false, error: { code: "in_use", by, message: "In use" } };
+      },
+    });
+  };
   // The chat's mic, tapped.
   const talk = async (page: Page) => {
     await openChat(page);
@@ -786,11 +798,9 @@ function screens(ids: Map<string, number>): Screen[] {
     },
     {
       name: "chat-voice-refused",
-      before: answering(
-        chatting(CONVERSATION, undefined, {
-          startVoice: refuseStart({ code: "in_use", by: "Alex", message: "In use" }),
-        }),
-      ),
+      // Alex started a moment before, and no notice had reached this device: once it refuses, the
+      // household says Alex is talking when the mic asks again.
+      before: answering(refusedFor("Alex")),
       open: talk,
       overlay: true,
     },
