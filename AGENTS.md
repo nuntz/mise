@@ -29,6 +29,10 @@ Wording a brief or ticket decides for a screen or the agent: see `docs/agents/ag
 
 Drawing a screen's or the app icon's directions on a Claude Design canvas, building the one chosen, or changing a screen a board drew: see `docs/agents/design-canvas.md`.
 
+### Design passes
+
+Reviewing one surface's UX/UI against the screen rules, fixing its defects and filing its decisions: see `docs/agents/design-pass.md`.
+
 ### Pi Durable
 
 Changing how the agent uses Pi's harness, its live state or reports, or upgrading Pi: see `docs/research/pi-durable-examples.md`.
