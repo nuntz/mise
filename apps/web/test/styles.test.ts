@@ -99,6 +99,18 @@ test("a bare button takes the row look, so it never reads as disabled", () => {
   expect(declarations('button:disabled, button[aria-disabled="true"]')).toMatch(/background:\s*transparent/);
 });
 
+test("during a Voice Session a held change spans the log, not the 85% a turn takes", () => {
+  expect(declarations(".chat-confirmation-voice")).toMatch(/max-width:\s*none/);
+});
+
+test("a held change keeps its Cancel beside it in kitchen mode's larger type, as in daylight", () => {
+  expect(declarations(".chat-confirmation-actions")).toMatch(/flex-wrap:\s*nowrap/);
+});
+
+test("the chat's newest line scrolls into view clear of the composer, by the log's own bottom padding", () => {
+  expect(declarations(".chat-log")).toMatch(/scroll-padding-bottom:\s*var\(--space-6\)/);
+});
+
 test("Ran out's picker, like Choose a Recipe, is as tall as a sheet gets, so it never jumps while a search narrows it", () => {
   expect(declarations(".recipe-picker, .ran-out-picker")).toMatch(/height:\s*92dvh/);
 });
