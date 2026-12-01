@@ -72,10 +72,11 @@ const PATHS = {
   check: () => <path d="M5 12.5l4.5 4.5L19 7" />,
   close: () => <path d="M6 6l12 12M18 6L6 18" />,
   plus: () => <path d="M12 5v14M5 12h14" />,
+  /** Ran out, and a Staple running low: the Pantry tab's jar, a down arrow in place of its level line. */
   low: () => (
     <>
-      <rect x="5" y="4" width="14" height="16" rx="2" />
-      <path d="M5 13h14" />
+      <rect x="6" y="7" width="12" height="14" rx="2" />
+      <path d="M8 7V4h8v3M12 11v6M9.5 14.5l2.5 2.5 2.5-2.5" />
     </>
   ),
   clock: () => (
