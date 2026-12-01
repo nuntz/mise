@@ -74,19 +74,19 @@ test("every class the styles name is one a component sets, so a component's remo
   expect(classes.filter((name) => !words.has(name) && !stems.some((stem) => name.startsWith(stem)))).toEqual([]);
 });
 
+/** Every rule in the component styles, in order: its selector list on one line, and its declarations. */
+const rules = [...appCss.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selectors = "", body = ""]) => ({
+  selector: selectors.replace(/\s+/g, " ").trim(),
+  body,
+}));
+
 /** The declarations of the rule whose selector list is exactly `selector`. */
 function declarations(selector: string): string {
-  const rule = [...appCss.matchAll(/([^{}]+)\{([^{}]*)\}/g)].find(
-    ([, selectors]) => selectors?.replace(/\s+/g, " ").trim() === selector,
-  );
-  return rule?.[2] ?? "";
+  return rules.find((rule) => rule.selector === selector)?.body ?? "";
 }
 
 test("the primary fill comes after the icon button's ground, so a card's icon Cook keeps it", () => {
-  const start = (selector: string) =>
-    [...appCss.matchAll(/([^{}]+)\{[^{}]*\}/g)].findIndex(
-      ([, selectors]) => selectors?.replace(/\s+/g, " ").trim() === selector,
-    );
+  const start = (selector: string) => rules.findIndex((rule) => rule.selector === selector);
   expect(declarations(".button-primary, .icon-button-primary")).toMatch(/background:\s*var\(--plum\)/);
   expect(start(".button-primary, .icon-button-primary")).toBeGreaterThan(start(".icon-button"));
 });
@@ -113,6 +113,29 @@ test("the chat's newest line scrolls into view clear of the composer, by the log
 
 test("Ran out's picker, like Choose a Recipe, is as tall as a sheet gets, so it never jumps while a search narrows it", () => {
   expect(declarations(".recipe-picker, .ran-out-picker")).toMatch(/height:\s*92dvh/);
+});
+
+test("a banner's button is an outline in the banner's ink, never the primary's fill, so a screen's one plum action stays its own", () => {
+  const banner = declarations(".banner button");
+  expect(banner).toMatch(/background:\s*transparent/);
+  expect(banner).toMatch(/border:\s*2px solid currentColor/);
+  expect(banner).toMatch(/color:\s*inherit/);
+  expect(banner).toMatch(/font:\s*var\(--type-button\)/);
+  // The 2px outline takes from the padding what it adds over a hairline, so the button is as wide as a
+  // hairline button and stays beside its sentence (On the plan's Show the Week has no room to spare).
+  expect(banner).toMatch(/padding-inline:\s*calc\(var\(--space-4\) \+ var\(--hairline\) - 2px\)/);
+  // No rule for a banner's button, of any kind, fills it or inks it as the primary does.
+  const bannerButtons = rules.filter((rule) => /\.banner[\w-]*\s[^,]*\bbutton\b/.test(rule.selector));
+  expect(bannerButtons.length).toBeGreaterThan(0);
+  expect(
+    bannerButtons.filter((rule) => /var\(--(?:plum|on-plum)\)/.test(rule.body)).map((rule) => rule.selector),
+  ).toEqual([]);
+  // Disabled is none of the roles, in a banner as anywhere: a dashed outline in muted text. Its hairline
+  // takes back the full padding, so going offline never narrows the Pantry check's Check now.
+  const disabled = declarations(".banner button:disabled");
+  expect(disabled).toMatch(/border:\s*var\(--hairline\) dashed var\(--line-control\)/);
+  expect(disabled).toMatch(/color:\s*var\(--ink-muted\)/);
+  expect(disabled).toMatch(/padding-inline:\s*var\(--space-4\)/);
 });
 
 test("a danger button is a hairline and text in warn", () => {

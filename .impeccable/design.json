@@ -376,9 +376,9 @@
       "name": "Banner",
       "kind": "custom",
       "refersTo": "banner-plum",
-      "description": "A sentence and its one action on a soft wash, such as the pantry check.",
+      "description": "A sentence and its one action on a soft wash, such as the pantry check. The action is an outline in the banner's ink, never the primary's fill.",
       "html": "<div class=\"ds-banner\"><p>Pantry check: 4 Staples</p><button>Check now</button></div>",
-      "css": ".ds-banner { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-2, 8px) var(--space-3, 12px); padding: var(--space-3, 12px) var(--space-4, 16px); border-radius: var(--radius-md, 12px); background: var(--plum-soft, #f7e4ea); color: var(--plum-ink, #6a1534); font: var(--type-meta, 400 14px/19px Inter, system-ui, sans-serif); font-weight: 600; } .ds-banner p { margin: 0; flex: 1 1 12em; } .ds-banner button { flex: none; min-height: var(--touch-min, 44px); padding: var(--space-2, 8px) var(--space-4, 16px); border: var(--hairline, 1px) solid var(--plum, #7a1f3d); border-radius: 9999px; background: var(--plum, #7a1f3d); color: var(--on-plum, #fff); font: var(--type-button, 700 15px/20px Inter, system-ui, sans-serif); cursor: pointer; } .ds-banner button:focus-visible { outline: none; box-shadow: var(--focus-ring, 0 0 0 2px #fffdf9, 0 0 0 4px #7a1f3d); }"
+      "css": ".ds-banner { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-2, 8px) var(--space-3, 12px); padding: var(--space-3, 12px) var(--space-4, 16px); border-radius: var(--radius-md, 12px); background: var(--plum-soft, #f7e4ea); color: var(--plum-ink, #6a1534); font: var(--type-meta, 400 14px/19px Inter, system-ui, sans-serif); font-weight: 600; } .ds-banner p { margin: 0; flex: 1 1 12em; } .ds-banner button { flex: none; min-height: var(--touch-min, 44px); padding: var(--space-2, 8px) calc(var(--space-4, 16px) + var(--hairline, 1px) - 2px); border: 2px solid currentColor; border-radius: 9999px; background: transparent; color: inherit; font: var(--type-button, 700 15px/20px Inter, system-ui, sans-serif); cursor: pointer; } .ds-banner button:focus-visible { outline: none; box-shadow: var(--focus-ring, 0 0 0 2px #fffdf9, 0 0 0 4px #7a1f3d); }"
     },
     {
       "name": "Week Card",

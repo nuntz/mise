@@ -318,7 +318,8 @@ scrim turns opaque and lighter (`#6b645c`), because a black scrim vanishes on a 
 ### Named Rules
 
 **The One Damson Rule.** A screen or sheet has exactly one plum-filled action. The one exception is the
-Week, where each dinner card's Cook is its card's primary, an icon in the same fill.
+Week, where each dinner card's Cook is its card's primary, an icon in the same fill. A banner's button,
+on whatever ground, is an outline in the banner's ink and never that action.
 
 **The One Meaning Rule.** A status colour means one thing everywhere: leaf is done or stocked, amber is
 caution or unknown, warn is a safety Conflict or Out, plum is Mise's own mark. A colour never decorates.
@@ -432,6 +433,9 @@ Sure-footed and plain: an obvious pill with a clear verb, and only one of them i
   the current page it fills Char.
 - **Quiet / Link:** no outline; quiet in Smoked Ink, link in Damson.
 - **Danger:** a Chili outline and text, never a Chili fill.
+- **In a banner:** a 2px outline in the banner's own ink (Damson Skin, Burnt Honey or Chili) on its
+  ground, in button type, 44px tall. Never the primary's fill, so a banner's action never counts as its
+  screen's one primary.
 - **Icon button:** a 44px circle on Menu Card Shade with a Control Edge hairline; Char-filled while it
   holds something open. The Week card's Cook is the plum-filled variant.
 - **Disabled:** a dashed Control Edge outline in Smoked Ink, never a fill or faded opacity. Its reason

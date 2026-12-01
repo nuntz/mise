@@ -289,7 +289,7 @@ export function App(props: { client: MiseClient; voice?: OpenVoice; updates?: Up
                 <Show when={refused() > 0}>
                   <div class="banner banner-warn" role="alert">
                     <p>{t("offline.refused")}</p>
-                    <button type="button" class="button-row" onClick={() => queue.dismissRefused()}>
+                    <button type="button" onClick={() => queue.dismissRefused()}>
                       {t("offline.dismiss")}
                     </button>
                   </div>

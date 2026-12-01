@@ -126,7 +126,8 @@ button .icon {
  * takes it; primary, secondary, quiet and the inline link take the larger button type. Disabled is
  * none of them: a dashed outline in muted text, never a fill. A screen or sheet has one primary, with
  * one exception: on the Week, beside its own, each dinner card's Cook is its card's primary, an icon in
- * the same fill (`.icon-button-primary`). */
+ * the same fill (`.icon-button-primary`). A banner's button is an outline in the banner's ink (see
+ * Banners) and never counts as the screen's primary. */
 
 button:disabled,
 button[aria-disabled="true"] {
@@ -700,22 +701,22 @@ article:not([class]) {
   color: var(--warn);
 }
 
+/* A banner's button is an outline in the banner's own ink, whatever its ground (plum, amber or warn), and
+ * never the screen's primary, so a screen's one plum fill stays its own action. Its padding gives back
+ * what the outline adds over a hairline, so it is as wide as a hairline button and stays beside its
+ * sentence. */
 .banner button {
   flex: none;
-  padding-inline: var(--space-4);
-  border-color: var(--plum);
-  background: var(--plum);
-  color: var(--on-plum);
+  padding-inline: calc(var(--space-4) + var(--hairline) - 2px);
+  border: 2px solid currentColor;
+  background: transparent;
+  color: inherit;
   font: var(--type-button);
 }
 
-.banner-amber button {
-  background: transparent;
-  color: var(--amber);
-  border: 2px solid currentColor;
-}
-
+/* Disabled, its hairline takes the full padding back, so it is as wide as when it works. */
 .banner button:disabled {
+  padding-inline: var(--space-4);
   border: var(--hairline) dashed var(--line-control);
   background: transparent;
   color: var(--ink-muted);
