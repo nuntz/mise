@@ -15,6 +15,11 @@ that is kinder than the real thing hides bugs in every screen that leans on it, 
 that fetched on subscribe hid #24. When a fake stands in for an adapter, one test drives both
 through the same contract (as `apps/web/test/client.test.ts` does for subscribing).
 
+The screenshot script's `answering` is such a fake, standing in for the Household's answers to the
+page: across calls it keeps what the Household would say. A voice start it refused because someone
+is talking is followed by availability saying so; answering "available" again hid the very fix the
+screen was taken to show.
+
 ## A rule the worker and the web share fails a test on each side
 
 A domain rule with more than one caller (the worker's tools and a screen's flags, as `heldRecipe`
