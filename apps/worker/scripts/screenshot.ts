@@ -791,7 +791,7 @@ function screens(ids: Map<string, number>): Screen[] {
       before: answering(voiceStarts(HELD)),
       open: async (page) => {
         await talk(page);
-        await page.locator(".sheet .chat-voice").waitFor();
+        await page.locator(".sheet .voice-listening").waitFor();
       },
       overlay: true,
     },

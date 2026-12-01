@@ -736,6 +736,24 @@ test("the chat's mic starts a Voice Session, shows its turns as they're answered
   expect(within(chat).getByRole("button", { name: "Talk to Mise" })).toBeTruthy();
 });
 
+test("the chat's Voice Session leads with the mic, starting and listening, as the screens' own does", async () => {
+  let answer = (_reply: VoiceStartReply) => {};
+  const fake = talkingClient(() => new Promise((resolve) => (answer = resolve)));
+  render(() => <App client={fake.client} voice={fakeVoice().open} />);
+  const chat = await openChat();
+  /** The status line's parts in order: the icon's tag, then its words. */
+  const parts = (status: HTMLElement) =>
+    [...status.childNodes].map((node) => (node instanceof SVGElement ? node.tagName : node.textContent));
+
+  await userEvent.click(await within(chat).findByRole("button", { name: "Talk to Mise" }));
+
+  const starting = await within(chat).findByText("Starting voice…");
+  expect(parts(starting)).toEqual(["svg", "Starting voice…"]);
+  expect(starting.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+  answer({ ok: true, value: { sdp: "answer" } });
+  expect(parts(await within(chat).findByText("Listening. Talk to Mise."))).toEqual(["svg", "Listening. Talk to Mise."]);
+});
+
 test("a Voice Session from the chat keeps the screen awake until it ends", async () => {
   const { request, release } = fakeWakeLock();
   render(() => <App client={talkingClient().client} voice={fakeVoice().open} />);

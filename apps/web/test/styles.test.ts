@@ -287,3 +287,7 @@ test("the listening indicator's mic is icon-sized, so it grows with kitchen mode
   expect(declarations(".voice-listening .icon")).toMatch(/width:\s*var\(--icon\)/);
   expect(declarations(".voice-listening .icon")).toMatch(/height:\s*var\(--icon\)/);
 });
+
+test("End voice keeps its width beside the listening indicator, so in a longer language its words wrap, not End voice", () => {
+  expect(declarations(".voice-listening button")).toMatch(/flex:\s*none/);
+});

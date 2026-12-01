@@ -15,7 +15,7 @@ import type { createVoiceSession, VoiceRefusal } from "./voiceSession";
 /**
  * A screen's own mic and what goes with it, for a screen that is looked at while talking, as the chat
  * sheet would cover it: Kitchen mode's step, the Pantry's check-in cards. Each takes the screen's
- * `voice`, its `createVoiceSession`.
+ * `voice`, its `createVoiceSession`. The chat passes its own to `VoiceListening`, so the indicator is one.
  */
 export type ScreenVoice = ReturnType<typeof createVoiceSession>;
 
@@ -48,7 +48,10 @@ export function MicButton(props: { voice: ScreenVoice; micId: string; onStart?: 
   );
 }
 
-/** While a session runs: a small indicator, and its end, out of the way of what the screen shows. */
+/**
+ * While a session runs: a small indicator, and its end, out of the way of what the screen shows. The
+ * chat's Voice Session shows it too, over its composer, so the two indicators of one state read alike.
+ */
 export function VoiceListening(props: { voice: ScreenVoice }) {
   return (
     <Show when={props.voice.talking()}>

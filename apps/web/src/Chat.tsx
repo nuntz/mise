@@ -7,6 +7,7 @@ import { Icon } from "./icons";
 import { t } from "./messages";
 import { NeedsConnection } from "./NeedsConnection";
 import { Sheet, touch } from "./Sheet";
+import { VoiceListening } from "./VoiceControls";
 import type { OpenVoice } from "./voice";
 import { createVoiceSession } from "./voiceSession";
 
@@ -384,16 +385,7 @@ function ChatSheet(props: {
         </Show>
       </div>
       <div class="chat-composer">
-        <Show when={talking()}>
-          <div class="chat-voice">
-            <p class="meta" role="status">
-              {t(voice.state() === "on" ? "chat.voice.listening" : "chat.voice.starting")}
-            </p>
-            <button type="button" class="button-quiet" onClick={voice.end}>
-              {t("chat.voice.end")}
-            </button>
-          </div>
-        </Show>
+        <VoiceListening voice={voice} />
         <form
           class="chat-form"
           onSubmit={(event) => {
