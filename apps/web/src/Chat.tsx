@@ -71,6 +71,12 @@ const ERRORS = {
 /** How near its end the log counts as at its end, for a rounded scroll position. */
 const AT_END_PX = 8;
 
+/** The message box's lines: two when empty, growing with its text up to four, past which it scrolls. */
+const BOX_LINES = { least: 2, most: 4 } as const;
+
+/** How far text that fits can read over its box, from a fractional line height's rounding. */
+const ROUNDED_PX = 1;
+
 /**
  * The Household's shared conversation with the agent, and a message to add to it; a sheet over the
  * page. Turns others send show as the conversation changes, and a turn Mise couldn't answer says so.
@@ -94,6 +100,7 @@ function ChatSheet(props: {
   const titleId = createUniqueId();
   const [turns, setTurns] = createSignal<ChatMessage[]>();
   const [draft, setDraft] = createSignal("");
+  const [boxLines, setBoxLines] = createSignal<number>(BOX_LINES.least);
   const [waiting, setWaiting] = createSignal(false);
   const [error, setError] = createSignal<keyof typeof ERRORS>();
   const [tapping, setTapping] = createSignal(false);
@@ -215,6 +222,25 @@ function ChatSheet(props: {
     return reasonInAlert() ? alertId : undefined;
   };
 
+  // The box fits its text, a line at a time up to its most, whenever its text changes: typed, cleared once
+  // sent, or put back unanswered. Its rows set its height, so kitchen mode's larger type sizes the lines.
+  // Text taller than the box overflows by a whole line, past a rounded pixel. Measuring shortens the box
+  // and lengthens the log for a moment, which a browser may scroll back to fit, so the log's place is put
+  // back after. `boxLines` keeps the count for the log's end to follow.
+  createEffect(
+    on(
+      draft,
+      () => {
+        const place = log.scrollTop;
+        box.rows = BOX_LINES.least;
+        while (box.rows < BOX_LINES.most && box.scrollHeight - box.clientHeight > ROUNDED_PX) box.rows++;
+        log.scrollTop = place;
+        setBoxLines(box.rows);
+      },
+      { defer: true },
+    ),
+  );
+
   // The newest turn, the note that Mise is thinking, or what went wrong.
   const showEnd = () =>
     (
@@ -231,11 +257,12 @@ function ChatSheet(props: {
     error();
     showEnd();
   });
-  // And as the composer under it grows, a Voice Session's line, the mic's reason, which others' sessions
-  // change, or the offline line: only for someone at the end, never pulling back someone reading earlier turns.
+  // And as the composer under it grows, by the message box's lines, a Voice Session's line, the mic's reason,
+  // which others' sessions change, or the offline line: only for someone at the end, never pulling back
+  // someone reading earlier turns.
   createEffect(
     on(
-      [talking, voice.micReason, () => !props.online && connectedControlsShown()],
+      [boxLines, talking, voice.micReason, () => !props.online && connectedControlsShown()],
       () => {
         if (atEnd) showEnd();
       },
@@ -379,7 +406,7 @@ function ChatSheet(props: {
         >
           <textarea
             ref={box}
-            rows={2}
+            rows={boxLines()}
             aria-label={t("chat.message")}
             value={draft()}
             onInput={(event) => setDraft(event.currentTarget.value)}

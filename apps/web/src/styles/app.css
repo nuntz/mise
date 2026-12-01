@@ -1259,7 +1259,9 @@ fieldset > .toggle-chip {
   display: block;
 }
 
-/* The message field with its send button beside it, at the field's foot as the field grows. */
+/* The message field with the mic and Send beside it, at the field's foot as the field grows: two lines
+ * tall, it grows a line at a time with its text up to four, then scrolls. `Chat.tsx` sets its rows from
+ * its text's height, so its lines are its type's, kitchen mode's too, and no min-height overrides them. */
 .chat-form {
   flex-direction: row;
   align-items: flex-end;

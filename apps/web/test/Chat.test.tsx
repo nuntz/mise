@@ -146,6 +146,23 @@ function watchScrolling() {
   return { last: () => scrolled.at(-1), count: () => scrolled.length };
 }
 
+/**
+ * The message box as a browser would lay it out, since the test's page doesn't: 30 characters to a line
+ * of 20px, taller than its rows once its text is, and a pixel over even when its text fits, as a
+ * fractional line height can round.
+ */
+function layOutBox(box: HTMLTextAreaElement) {
+  const lines = () => box.value.split("\n").reduce((sum, text) => sum + Math.max(1, Math.ceil(text.length / 30)), 0);
+  Object.defineProperties(box, {
+    clientHeight: { get: () => box.rows * 20, configurable: true },
+    scrollHeight: { get: () => Math.max(box.rows, lines()) * 20 + 1, configurable: true },
+  });
+}
+
+/** A message two lines long in the box `layOutBox` lays out, and what makes it three. */
+const TWO_LINES = "Can Friday be something quicker? Sam has practice";
+const THIRD_LINE = " until six, and no olives";
+
 afterEach(() => {
   delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
   delete (window as { matchMedia?: unknown }).matchMedia;
@@ -174,6 +191,31 @@ test("the chat opens at its newest turn and follows the conversation as it grows
   answer({ ok: true, value: { role: "agent", text: "Pasta." } });
   await within(chat).findByText("Pasta.");
   expect(scrolling.last()).toBe("Mise: Pasta.");
+});
+
+test("as the message box grows a line, the log above it keeps its newest turn in view", async () => {
+  const scrolling = watchScrolling();
+  const { client } = fakeClient(
+    [
+      { role: "member", speaker: "Robin", text: "What's for dinner Monday?" },
+      { role: "agent", text: "Dal." },
+    ],
+    async () => ({ ok: true, value: { role: "agent", text: "" } }),
+  );
+  render(() => <App client={client} />);
+  const chat = await openChat();
+  await within(chat).findByText("Dal.");
+  const box = messageBox(chat);
+  layOutBox(box);
+  // Two lines of text, which the box already has room for.
+  await userEvent.type(box, TWO_LINES);
+  const before = scrolling.count();
+
+  await userEvent.type(box, THIRD_LINE);
+
+  expect(box.rows).toBe(3);
+  expect(scrolling.count()).toBeGreaterThan(before);
+  expect(scrolling.last()).toBe("Mise: Dal.");
 });
 
 test("a message shows at once, then the agent's answer", async () => {
@@ -238,6 +280,43 @@ test("the send button shows once there's a message, and the AI disclosure stays"
   expect(
     within(chat).getByText("Mise's answers come from an AI model reading your plan. Check anything that matters."),
   ).toBeTruthy();
+});
+
+test("the message box grows a line at a time with its text, up to four lines, and is two again once sent", async () => {
+  const { client } = fakeClient([], async () => ({ ok: true, value: { role: "agent", text: "Dal." } }));
+  render(() => <App client={client} />);
+  const chat = await openChat();
+  const box = messageBox(chat);
+  layOutBox(box);
+  expect(box.rows).toBe(2);
+
+  await userEvent.type(box, TWO_LINES);
+  expect(box.rows).toBe(2);
+  await userEvent.type(box, THIRD_LINE);
+  expect(box.rows).toBe(3);
+  // Five lines.
+  await userEvent.type(box, " please, or capers or anchovies either. Thanks!");
+  expect(box.rows).toBe(4);
+
+  await userEvent.click(within(chat).getByRole("button", { name: "Send" }));
+  await within(chat).findByText("Dal.");
+  expect(box.value).toBe("");
+  expect(box.rows).toBe(2);
+});
+
+test("a message put back after going unanswered shows whole in the box again", async () => {
+  const { client } = fakeClient([], async () => ({ ok: false, error: { code: "unanswered", message: "model_error" } }));
+  render(() => <App client={client} />);
+  const chat = await openChat();
+  const box = messageBox(chat);
+  layOutBox(box);
+  await userEvent.type(box, TWO_LINES + THIRD_LINE);
+
+  await userEvent.click(within(chat).getByRole("button", { name: "Send" }));
+
+  await within(chat).findByRole("alert");
+  expect(box.value).toBe(TWO_LINES + THIRD_LINE);
+  expect(box.rows).toBe(3);
 });
 
 test("sent from the Send button by keyboard, the message leaves focus in the box for the next one", async () => {

@@ -743,9 +743,8 @@ function screens(ids: Map<string, number>): Screen[] {
       before: answering(chatting(CONVERSATION)),
       open: async (page) => {
         await openChat(page);
-        await page
-          .locator(".sheet textarea")
-          .fill("Can Friday be something quicker? Sam has practice until six\nand nothing with olives please");
+        // Three lines at a phone's width, in each theme's type: the box grows to show them whole.
+        await page.locator(".sheet textarea").fill("Can Friday be something quicker? Sam has practice until six.");
       },
       overlay: true,
     },
