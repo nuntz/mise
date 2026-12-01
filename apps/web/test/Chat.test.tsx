@@ -328,6 +328,70 @@ test("offline, the chat can't be opened, and the offline banner above Ask Mise i
   expect(within(button.closest("header") as HTMLElement).queryByText("Needs a connection.")).toBeNull();
 });
 
+test("with the chat open, losing the connection disables Send and the example, says why, and keeps the message", async () => {
+  const fake = fakeClient([], async () => ({ ok: true, value: { role: "agent", text: "Dal." } }));
+  const asked: string[] = [];
+  const chat = fake.client.chat;
+  fake.client.chat = (text, where) => {
+    asked.push(text);
+    return chat(text, where);
+  };
+  render(() => <App client={fake.client} />);
+  const sheet = await openChat();
+  const example = (await within(sheet).findByRole("button", {
+    name: "What's for dinner Thursday?",
+  })) as HTMLButtonElement;
+  await userEvent.type(messageBox(sheet), "What's on Friday?");
+  const send = within(sheet).getByRole("button", { name: "Send" }) as HTMLButtonElement;
+
+  fake.goOffline();
+
+  await waitFor(() => expect(send.disabled).toBe(true));
+  expect(example.disabled).toBe(true);
+  const reason = document.getElementById(String(send.getAttribute("aria-describedby")));
+  expect(reason?.textContent).toBe("Needs a connection.");
+  expect(example.getAttribute("aria-describedby")).toBe(reason?.id);
+  expect(within(sheet).getAllByText("Needs a connection.")).toHaveLength(1);
+  // Enter sends nothing, and what's typed stays to send once the connection is back.
+  await userEvent.type(messageBox(sheet), "{Enter}");
+  expect(asked).toEqual([]);
+  expect(messageBox(sheet).value).toBe("What's on Friday?");
+
+  fake.goOnline();
+
+  await waitFor(() => expect(send.disabled).toBe(false));
+  expect(send.getAttribute("aria-describedby")).toBeNull();
+  expect(within(sheet).queryByText("Needs a connection.")).toBeNull();
+  await userEvent.click(send);
+  expect(await within(sheet).findByText("Dal.")).toBeTruthy();
+  expect(asked).toEqual(["What's on Friday?"]);
+});
+
+test("offline, the chat says it needs a connection under a control that can't work, not under nothing", async () => {
+  const { client, goOffline } = fakeClient(
+    [
+      { role: "member", speaker: "Alex", text: "Plan Saturday" },
+      { role: "agent", text: "Saturday is Dal." },
+    ],
+    async () => ({ ok: true, value: { role: "agent", text: "" } }),
+  );
+  render(() => <App client={client} />);
+  const chat = await openChat();
+  await within(chat).findByText("Saturday is Dal.");
+
+  goOffline();
+
+  // No mic where voice isn't available, no example in a conversation under way, and nothing to send.
+  await screen.findByText(/^Offline: showing what was last loaded/);
+  expect(within(chat).queryByText("Needs a connection.")).toBeNull();
+  await userEvent.type(messageBox(chat), "What's on Friday?");
+  const send = within(chat).getByRole("button", { name: "Send" }) as HTMLButtonElement;
+  expect(send.disabled).toBe(true);
+  expect(document.getElementById(String(send.getAttribute("aria-describedby")))?.textContent).toBe(
+    "Needs a connection.",
+  );
+});
+
 /** A screen touched by a finger, where focusing a field brings up the keyboard; jsdom has no `matchMedia`. */
 function touchScreen() {
   window.matchMedia = (query: string) => ({ matches: query === "(pointer: coarse)" }) as MediaQueryList;
@@ -872,13 +936,14 @@ test("after a refused start, a reason that changes describes the mic, not the al
   await userEvent.click(await within(chat).findByRole("button", { name: "Talk to Mise" }));
   await waitFor(async () => expect((await mic(chat)).disabled).toBe(true));
 
-  fake.goOffline();
+  await fake.voiceNow({ status: "off" });
 
   const button = await mic(chat);
   await waitFor(() => {
     const described = document.getElementById(String(button.getAttribute("aria-describedby")));
-    expect(described?.textContent).toBe("Voice needs a connection.");
+    expect(described?.textContent).toBe("Voice is turned off. Give it minutes a day in the Household's settings.");
   });
+  expect(within(chat).getByRole("alert").textContent).toBe("Alex is talking to Mise.");
 });
 
 test("a start refused because the Household turned voice off says so", async () => {
@@ -943,17 +1008,22 @@ test("the mic is hidden on a deployment where voice isn't available", async () =
   expect(within(chat).queryByRole("button", { name: "Talk to Mise" })).toBeNull();
 });
 
-test("offline, the mic is disabled and says voice needs a connection", async () => {
+test("offline, the mic and Send are disabled, both described by the one line saying they need a connection", async () => {
   const fake = talkingClient();
   render(() => <App client={fake.client} voice={fakeVoice().open} />);
   const chat = await openChat();
   expect((await mic(chat)).disabled).toBe(false);
+  await userEvent.type(messageBox(chat), "What's on Friday?");
 
   fake.goOffline();
 
   await waitFor(async () => expect((await mic(chat)).disabled).toBe(true));
-  expect((await mic(chat)).getAttribute("aria-describedby")).toBeTruthy();
-  expect(within(chat).getByText("Voice needs a connection.")).toBeTruthy();
+  const send = within(chat).getByRole("button", { name: "Send" }) as HTMLButtonElement;
+  expect(send.disabled).toBe(true);
+  const reason = within(chat).getByText("Needs a connection.");
+  expect((await mic(chat)).getAttribute("aria-describedby")).toBe(reason.id);
+  expect(send.getAttribute("aria-describedby")).toBe(reason.id);
+  expect(within(chat).queryByText("Voice needs a connection.")).toBeNull();
 });
 
 test("while someone else talks to Mise, the mic is disabled and says who, until their session ends", async () => {

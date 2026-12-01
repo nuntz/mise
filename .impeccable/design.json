@@ -452,7 +452,7 @@
       "Do set dish names, screen titles and quantities in Fraunces, and everything operable in Inter.",
       "Do separate with hairlines (`line`) and raise with a tint (`surface-raised`).",
       "Do check every screen in Daylight, Kitchen mode and the `?pseudo` locale (`bun run screenshot --screens --variants daylight,kitchen,pseudo`).",
-      "Do write a disabled control's reason under it (the app header's actions, offline, excepted: the offline banner is their reason)."
+      "Do write a disabled control's reason under it (the app header's actions, offline, excepted: the offline banner is their reason; and the chat's example question, offline: the line under the composer is its reason)."
     ],
     "donts": [
       "Don't write a hex, rgb or px value in `app.css` that a token covers.",

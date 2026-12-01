@@ -5,6 +5,7 @@ import { confirmationTaps, TAP_REFUSALS, type TapRefusal } from "./confirmations
 import { keepFresh } from "./fresh";
 import { Icon } from "./icons";
 import { t } from "./messages";
+import { NeedsConnection } from "./NeedsConnection";
 import { Sheet, touch } from "./Sheet";
 import type { OpenVoice } from "./voice";
 import { createVoiceSession } from "./voiceSession";
@@ -77,7 +78,10 @@ const AT_END_PX = 8;
  * large while a Voice Session runs, since only a tap runs it (ADR 0024). A Voice Session's turns show
  * as they are answered; it ends with a tap, when the sheet closes, or when the page is hidden (a
  * locked phone turns the mic off). The mic shows only where voice is available, and says before a
- * tap why it can't start: offline, someone else talking, the day's minutes spent, or voice turned off.
+ * tap why it can't start: someone else talking, the day's minutes spent, or voice turned off.
+ * Offline, Send, the example and the mic are disabled, all described by one line under the composer
+ * saying they need a connection; what's typed stays, to send once it's back (a message isn't held to
+ * send later: ADR 0018 queues only Grocery changes).
  */
 function ChatSheet(props: {
   client: MiseClient;
@@ -112,11 +116,12 @@ function ChatSheet(props: {
     },
   );
 
-  // The example, sent with a tap, leaves what's being typed in the box.
+  // The example, sent with a tap, leaves what's being typed in the box. Offline nothing is sent, and
+  // what's typed stays for when the connection comes back.
   const send = async (example?: string) => {
     const text = (example ?? draft()).trim();
     const before = turns();
-    if (!text || waiting() || !before) return;
+    if (!text || waiting() || !before || !props.online) return;
     setError(undefined);
     setWaiting(true);
     if (!example) setDraft("");
@@ -174,7 +179,20 @@ function ChatSheet(props: {
   });
   const talking = voice.talking;
   const micId = createUniqueId();
+  const offlineId = createUniqueId();
   const alertId = createUniqueId();
+  /** Whether Send shows: once there's a message to send. */
+  const sendShown = () => draft().trim() !== "";
+  /** Whether the mic shows: where voice is available, and not while a Voice Session runs. */
+  const micOnScreen = () => !talking() && voice.micShown();
+  /** Whether the example shows: in an empty conversation. */
+  const exampleShown = () => turns()?.length === 0;
+  /**
+   * Whether Send, the mic or the example shows: offline, one line under the composer says why none of
+   * them can work, and each names it as its description.
+   */
+  const connectedControlsShown = () => sendShown() || micOnScreen() || exampleShown();
+  const offlineDescribedBy = () => (props.online ? undefined : offlineId);
   /** What the log's alert says, if one shows. */
   const alertText = () => {
     const failed = error();
@@ -185,8 +203,17 @@ function ChatSheet(props: {
   };
   /** Whether a refused start's alert already says why the mic can't start, word for word. */
   const reasonInAlert = () => voice.micReason() !== undefined && voice.micReason() === alertText();
-  /** What says why the mic can't start, if it can't: its reason under the composer, or the alert saying it. */
-  const micDescribedBy = () => (voice.micReason() ? (reasonInAlert() ? alertId : micId) : undefined);
+  /** Whether the mic's own reason shows under the composer: not offline, where the offline line says it. */
+  const micReasonShown = () => micOnScreen() && props.online && voice.micReason() !== undefined && !reasonInAlert();
+  /**
+   * What says why the mic can't start, if it can't: offline, the offline line; otherwise its reason
+   * under the composer, or the alert saying it.
+   */
+  const micDescribedBy = () => {
+    if (!props.online) return offlineId;
+    if (micReasonShown()) return micId;
+    return reasonInAlert() ? alertId : undefined;
+  };
 
   // The newest turn, the note that Mise is thinking, or what went wrong.
   const showEnd = () =>
@@ -204,11 +231,11 @@ function ChatSheet(props: {
     error();
     showEnd();
   });
-  // And as the composer under it grows, a Voice Session's line or the mic's reason, which others' sessions
-  // and the connection change: only for someone at the end, never pulling back someone reading earlier turns.
+  // And as the composer under it grows, a Voice Session's line, the mic's reason, which others' sessions
+  // change, or the offline line: only for someone at the end, never pulling back someone reading earlier turns.
   createEffect(
     on(
-      [talking, voice.micReason],
+      [talking, voice.micReason, () => !props.online && connectedControlsShown()],
       () => {
         if (atEnd) showEnd();
       },
@@ -249,7 +276,8 @@ function ChatSheet(props: {
                     <button
                       type="button"
                       class="chip-button"
-                      disabled={waiting()}
+                      disabled={waiting() || !props.online}
+                      aria-describedby={offlineDescribedBy()}
                       onClick={() => void send(t("chat.example"))}
                     >
                       <span class="chip">{t("chat.example")}</span>
@@ -363,7 +391,7 @@ function ChatSheet(props: {
               }
             }}
           />
-          <Show when={!talking() && voice.micShown()}>
+          <Show when={micOnScreen()}>
             <button
               type="button"
               class="icon-button mic"
@@ -375,27 +403,28 @@ function ChatSheet(props: {
               <Icon name="mic" />
             </button>
           </Show>
-          {/* Send shows once there's a message to send. */}
-          <Show when={draft().trim()}>
+          <Show when={sendShown()}>
             <button
               ref={sendButton}
               type="submit"
               class="icon-button chat-send"
               aria-label={t("chat.send")}
-              disabled={waiting() || turns() === undefined}
+              disabled={waiting() || turns() === undefined || !props.online}
+              aria-describedby={offlineDescribedBy()}
             >
               <Icon name="arrowUp" />
             </button>
           </Show>
         </form>
         {/* Under the composer, not beside the mic, where it would squeeze the message box; not while
-            a refused start's alert says the same. */}
-        <Show when={!talking() && voice.micShown() && !reasonInAlert() && voice.micReason()}>
-          {(reason) => (
-            <p id={micId} class="control-reason">
-              {reason()}
-            </p>
-          )}
+            a refused start's alert says the same. Offline, one line says it for the mic, Send and the example. */}
+        <Show when={micReasonShown()}>
+          <p id={micId} class="control-reason">
+            {voice.micReason()}
+          </p>
+        </Show>
+        <Show when={connectedControlsShown()}>
+          <NeedsConnection id={offlineId} online={props.online} />
         </Show>
         <small>{t("chat.disclaimer")}</small>
       </div>

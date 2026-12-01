@@ -469,7 +469,8 @@ details[open] > summary::after {
 
 /* A control and, while it can't work for a reason outside Mise, that reason under it. In the app header,
  * the offline banner is that reason: Ran out and Ask Mise name its sentence as their description, with
- * nothing under them. */
+ * nothing under them. In the chat, offline, one line under the composer is the reason for its Send and
+ * mic and for the example question in the conversation above. */
 .control {
   display: flex;
   flex-direction: column;

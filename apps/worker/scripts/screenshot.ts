@@ -832,12 +832,15 @@ function screens(ids: Map<string, number>): Screen[] {
     },
     {
       name: "chat-mic-offline",
-      // The connection lost with the chat open: it can't be opened offline.
+      // The connection lost with the chat open, as it can't be opened offline, and a message typed:
+      // the mic and Send disabled under one line saying why.
       before: answering(chatting(CONVERSATION)),
       open: async (page) => {
         await openChat(page);
         await page.locator(".sheet button.mic").waitFor();
+        await page.locator(".sheet textarea").fill("Swap Friday for something quicker");
         await cutOff(page);
+        await page.locator(".sheet button.chat-send:disabled").waitFor();
       },
       overlay: true,
     },
