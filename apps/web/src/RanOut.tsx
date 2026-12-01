@@ -135,8 +135,10 @@ function Picker(props: {
             {t("ranOut.needsConnection")}
           </p>
         </Show>
+        {/* The Staples are listed again on the next change, and one not recorded can be tapped again:
+            nothing is lost, so amber. */}
         <Show when={error()}>
-          <p class="banner banner-warn" role="alert">
+          <p class="banner banner-amber" role="alert">
             {t("app.error")}
           </p>
         </Show>

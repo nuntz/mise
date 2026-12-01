@@ -20,6 +20,7 @@ import { createFakeClient } from "./fakeClient";
 import { fakeServiceWorkers } from "./fakeServiceWorkers";
 import { fakeVoice } from "./fakeVoice";
 import { fakeWakeLock } from "./fakeWakeLock";
+import { tone } from "./tones";
 import { emptyWeek, setSlot } from "./weeks";
 
 const household: Household = {
@@ -312,7 +313,19 @@ test("kitchen mode's mic, refused because someone else is talking, says so in am
 
   const refusal = await within(kitchen).findByRole("alert");
   expect(refusal.textContent).toBe("Alex is talking to Mise.");
-  expect(refusal.classList.contains("banner-amber")).toBe(true);
+  expect(tone(refusal)).toBe("caution");
+});
+
+test("kitchen mode's mic that couldn't start says so as a caution, as the chat's does", async () => {
+  const { user, kitchen } = await cookMondayTalking(async () => {
+    throw new Error("Request timed out");
+  });
+
+  await user.click(await within(kitchen).findByRole("button", { name: "Talk to Mise" }));
+
+  const refusal = await within(kitchen).findByRole("alert");
+  expect(refusal.textContent).toBe("Voice couldn't start. Try again.");
+  expect(tone(refusal)).toBe("caution");
 });
 
 test("kitchen mode moves to the step the agent read aloud, and the Voice Session moves with it", async () => {
@@ -454,7 +467,7 @@ test("only a change held during the Voice Session shows over the step, and it st
   expect(fake.confirmed).toEqual([7]);
 });
 
-test("a tap over the step that's refused says why", async () => {
+test("a tap over the step that's refused says why, as a caution, as the chat does", async () => {
   const { user, kitchen, fake } = await cookMondayTalking();
   await user.click(await within(kitchen).findByRole("button", { name: "Talk to Mise" }));
   await within(kitchen).findByText("Listening. Talk to Mise.");
@@ -466,7 +479,9 @@ test("a tap over the step that's refused says why", async () => {
 
   await user.click(within(held).getByRole("button", { name: "Delete “Satay”" }));
 
-  expect(await within(kitchen).findByText("That has already been done.")).toBeTruthy();
+  const refusal = await within(kitchen).findByRole("alert");
+  expect(refusal.textContent).toBe("That has already been done.");
+  expect(tone(refusal)).toBe("caution");
 });
 
 test("a change held just as the Voice Session ends still shows over the step, read after it ended", async () => {

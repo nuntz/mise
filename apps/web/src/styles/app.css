@@ -684,9 +684,13 @@ article:not([class]) {
   padding-inline: var(--space-4);
 }
 
-/* Amber is a caution without danger, such as a voice refusal or a failed refresh that keeps what was last
- * loaded; warn is a safety conflict or Out, and for now still every other error (issue #116 leaves that
- * wider drift for its own issue). */
+/* Amber is a caution without danger. Of the errors, it is each of the app shell's and the chat's where
+ * nothing was lost or it will be tried again: a failed refresh that keeps what was last loaded, Ran out's
+ * picker failing to list or record a Staple, a turn Mise couldn't answer, a tap refused, and any voice
+ * refusal or failed start, amber on every screen each shows on (Kitchen mode's and the Pantry's mic and
+ * panel of Pending Confirmations too). Warn is a safety conflict or Out, a change lost (a refused offline
+ * change), and no Mise at all (a failed first load); and for now still every error on the other screens
+ * (issue #116 leaves that wider drift for its own issue). */
 .banner-amber {
   background: var(--amber-soft);
   color: var(--amber);

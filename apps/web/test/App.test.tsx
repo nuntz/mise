@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
 import { App } from "../src/App";
 import { createFakeClient } from "./fakeClient";
+import { tone } from "./tones";
 
 const alex: Member = { id: 1, name: "Alex", email: "alex@example.com", constraints: [] };
 const sam: Member = { id: 2, name: "Sam", email: null, constraints: [] };
@@ -158,7 +159,7 @@ const alertSaying = async (said: string) => {
   return alert as HTMLElement;
 };
 
-test("a refresh that fails keeps the settings and their unsaved input, and says it shows what was last loaded", async () => {
+test("a refresh that fails keeps the settings and their unsaved input, and says, as a caution, it shows what was last loaded", async () => {
   const user = userEvent.setup();
   const { client, notify } = fakeClient(household());
   render(() => <App client={client} />);
@@ -172,7 +173,8 @@ test("a refresh that fails keeps the settings and their unsaved input, and says 
   // A change notice's refetch fails while connected.
   notify(new Error("refused"));
 
-  await alertSaying(REFRESH_FAILED);
+  // Nothing is lost, and Try again or the next change loads it: amber, not the warn of a safety conflict.
+  expect(tone(await alertSaying(REFRESH_FAILED))).toBe("caution");
   expect(screen.getByText("Household · Members")).toBeTruthy();
   expect(screen.getByDisplayValue("Robin")).toBeTruthy();
 });
@@ -218,12 +220,14 @@ test("Try again is disabled while its load runs, and a load that fails again sti
   expect(screen.getByText(REFRESH_FAILED)).toBeTruthy();
 });
 
-test("a first load that fails says Mise couldn't be reached, and Try again loads the Household", async () => {
+test("a first load that fails says, as an error, Mise couldn't be reached, and Try again loads the Household", async () => {
   const user = userEvent.setup();
   const { client, answer } = fakeClient(new Error("refused"));
   render(() => <App client={client} />);
 
   const failed = await alertSaying(LOAD_FAILED);
+  // No Mise at all: warn.
+  expect(tone(failed)).toBe("error");
   answer(household());
   await user.click(within(failed).getByRole("button", { name: "Try again" }));
 
@@ -271,7 +275,7 @@ test("a first visit says Loading… until the Household arrives; after it, the H
   expect(screen.queryByText(LOAD_FAILED)).toBeNull();
 });
 
-test("a change made offline that the household refuses says so above the page until dismissed", async () => {
+test("a change made offline that the household refuses says so, as an error, above the page until dismissed", async () => {
   // A tick made offline, kept on this device, for a line the household no longer has.
   localStorage.setItem(
     "mise.changes",
@@ -289,6 +293,8 @@ test("a change made offline that the household refuses says so above the page un
 
   const said = "A change made offline couldn't be saved. Its line may have gone when the list was rebuilt.";
   const refused = await alertSaying(said);
+  // A change lost: warn.
+  expect(tone(refused)).toBe("error");
   await userEvent.click(within(refused).getByRole("button", { name: "Dismiss" }));
 
   expect(screen.queryByText(said)).toBeNull();

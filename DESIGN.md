@@ -303,9 +303,13 @@ Each status family is a soft ground with a strong ink of the same hue, used toge
 banners:
 
 - **Bay Leaf** (`leaf`, `leaf-soft`, `on-leaf`): done, stocked, cooked.
-- **Burnt Honey** (`amber`, `amber-soft`): caution without danger, or unknown, such as a voice refusal
-  or a failed refresh that keeps what was last loaded.
-- **Chili** (`warn`, `warn-soft`): a safety Conflict, an Out Staple, and for now every other error (issue
+- **Burnt Honey** (`amber`, `amber-soft`): caution without danger, or unknown, such as a voice refusal.
+  Of the errors, each of the app shell's and the chat's where nothing was lost or it will be tried again:
+  a failed refresh that keeps what was last loaded, Ran out failing to list or record a Staple, a turn
+  Mise couldn't answer, a tap or a voice start refused. Each is amber on every screen it shows on, Kitchen
+  mode's and the Pantry's included.
+- **Chili** (`warn`, `warn-soft`): a safety Conflict, an Out Staple, a change lost (a refused offline
+  change) and no Mise at all (a failed first load), and for now every error on the other screens (issue
   #116 tracks separating errors from safety). A Conflict someone has overridden is settled, so its ink
   alone says it, on no ground of its own: a note in meta type, quieter than a warning.
 
@@ -323,7 +327,7 @@ Week, where each dinner card's Cook is its card's primary, an icon in the same f
 on whatever ground, is an outline in the banner's ink and never that action.
 
 **The One Meaning Rule.** A status colour means one thing everywhere: leaf is done or stocked, amber is
-caution or unknown, warn is a safety Conflict or Out, plum is Mise's own mark. A colour never decorates.
+caution or unknown, warn is a safety Conflict or Out, or something lost, plum is Mise's own mark. A colour never decorates.
 
 **The No Hex Rule.** `app.css` uses the tokens only. A colour a screen needs and lacks becomes a new
 token in `tokens.css`, defined in both themes.

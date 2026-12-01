@@ -10,7 +10,7 @@ import {
 import { keepFresh } from "./fresh";
 import { Icon } from "./icons";
 import { type MessageKey, t } from "./messages";
-import { type createVoiceSession, type VoiceRefusal, voiceBanner } from "./voiceSession";
+import type { createVoiceSession, VoiceRefusal } from "./voiceSession";
 
 /**
  * A screen's own mic and what goes with it, for a screen that is looked at while talking, as the chat
@@ -65,7 +65,10 @@ export function VoiceListening(props: { voice: ScreenVoice }) {
   );
 }
 
-/** Why the mic can't start, said before a tap (as `micId`), or why a start went no further (`error`). */
+/**
+ * Why the mic can't start, said before a tap (as `micId`), or why a start went no further (`error`); the
+ * latter is an amber banner, as nothing is lost.
+ */
 export function VoiceProblem(props: { voice: ScreenVoice; micId: string; error: VoiceRefusal | undefined }) {
   return (
     <>
@@ -78,7 +81,7 @@ export function VoiceProblem(props: { voice: ScreenVoice; micId: string; error: 
       </Show>
       <Show when={props.error}>
         {(failed) => (
-          <p class={voiceBanner(failed())} role="alert">
+          <p class="banner banner-amber" role="alert">
             {failed() === "voiceInUse" && props.voice.speaker()
               ? t("chat.voice.talking", { name: props.voice.speaker() ?? "" })
               : t(VOICE_ERRORS[failed()], { time: props.voice.minutesBackAt() })}
@@ -157,9 +160,10 @@ export function HeldDuringVoice(props: { client: MiseClient; voice: ScreenVoice;
           </For>
         </fieldset>
       </Show>
+      {/* As in the chat: what was tapped changed, was done, or can be tapped again; nothing is lost. */}
       <Show when={tapError()}>
         {(refused) => (
-          <p class="banner banner-warn" role="alert">
+          <p class="banner banner-amber" role="alert">
             {t(TAP_REFUSALS[refused()])}
           </p>
         )}

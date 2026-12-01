@@ -45,10 +45,7 @@ test("colours come from the tokens, never a hex colour in the component styles",
 
 test("every alert in the web components is a banner, so no error reads as body text", () => {
   expect(
-    inComponents(/<[a-z]+\b[^>]*\brole="alert"[^>]*>/g).filter(
-      // A literal banner class, or the one `voiceBanner` picks.
-      (tag) => !/\bclass="[^"]*\bbanner\b/.test(tag) && !/\bclass=\{voiceBanner\(/.test(tag),
-    ),
+    inComponents(/<[a-z]+\b[^>]*\brole="alert"[^>]*>/g).filter((tag) => !/\bclass="[^"]*\bbanner\b/.test(tag)),
   ).toEqual([]);
 });
 

@@ -21,6 +21,7 @@ import type { OpenVoice } from "../src/voice";
 import { createFakeClient } from "./fakeClient";
 import { fakeVoice } from "./fakeVoice";
 import { fakeWakeLock } from "./fakeWakeLock";
+import { tone } from "./tones";
 
 const household: Household = {
   name: "The Tremblays",
@@ -254,7 +255,7 @@ test("sent from the Send button by keyboard, the message leaves focus in the box
   expect(document.activeElement).toBe(messageBox(chat));
 });
 
-test("a message the agent could not answer says so and stays to send again", async () => {
+test("a message the agent could not answer says so as a caution, and stays to send again", async () => {
   const { client } = fakeClient([], async () => ({ ok: false, error: { code: "unanswered", message: "model_error" } }));
   render(() => <App client={client} />);
   const chat = await openChat();
@@ -262,7 +263,10 @@ test("a message the agent could not answer says so and stays to send again", asy
   await userEvent.type(messageBox(chat), "What's for dinner?");
   await userEvent.click(within(chat).getByRole("button", { name: "Send" }));
 
-  expect((await within(chat).findByRole("alert")).textContent).toBe("Mise couldn't answer that. Try again.");
+  const alert = await within(chat).findByRole("alert");
+  expect(alert.textContent).toBe("Mise couldn't answer that. Try again.");
+  // Nothing was lost and it can be sent again: amber, as warn is kept for a safety conflict or Out.
+  expect(tone(alert)).toBe("caution");
   expect(messageBox(chat).value).toBe("What's for dinner?");
   await waitFor(() =>
     expect(
@@ -271,6 +275,20 @@ test("a message the agent could not answer says so and stays to send again", asy
         .map((turn) => turn.textContent),
     ).toEqual(["Robin: What's for dinner? (Not answered)"]),
   );
+});
+
+test("a conversation that can't be read says so as a caution, as Ran out's picker does", async () => {
+  const fake = fakeClient([], async () => ({ ok: true, value: { role: "agent", text: "" } }));
+  fake.client.conversation = async () => {
+    throw new Error("Request timed out");
+  };
+  render(() => <App client={fake.client} />);
+  const chat = await openChat();
+
+  const alert = await within(chat).findByRole("alert");
+  expect(alert.textContent).toBe("Something went wrong talking to Mise. It will retry when the connection comes back.");
+  // The chat reads it again on the next change: a caution, not the warn of a safety conflict.
+  expect(tone(alert)).toBe("caution");
 });
 
 test("a turn Mise couldn't answer shows as not answered among the others", async () => {
@@ -448,9 +466,39 @@ test("a confirmation that has expired shows no button, and a tap refused says so
   expect(within(chat).queryByRole("button", { name: "Delete “Satay”" })).toBeNull();
   await userEvent.click(within(chat).getByRole("button", { name: "Clear the Week of Monday, October 26" }));
 
-  expect((await within(chat).findByRole("alert")).textContent).toBe(
-    "That has changed since Mise asked. Ask again if you still want it.",
+  const alert = await within(chat).findByRole("alert");
+  expect(alert.textContent).toBe("That has changed since Mise asked. Ask again if you still want it.");
+  // Nothing was lost: a caution, not the warn of a safety conflict.
+  expect(tone(alert)).toBe("caution");
+});
+
+test.each([
+  [
+    "a tap on a change someone already made elsewhere says so as a caution",
+    (): ToolResult<unknown> => ({ ok: false, error: { code: "not_found", message: "" } }),
+    "That has already been done.",
+  ],
+  [
+    "a tap that never reached Mise says so as a caution",
+    (): ToolResult<unknown> => {
+      throw new Error("Request timed out");
+    },
+    "That didn't go through. Try again.",
+  ],
+])("%s", async (_, confirm, said) => {
+  const { client } = fakeClient(
+    [{ role: "confirmation", id: 2, summary: "Clear the Week of Monday, October 26", status: "pending" }],
+    async () => ({ ok: true, value: { role: "agent", text: "" } }),
+    confirm,
   );
+  render(() => <App client={client} />);
+  const chat = await openChat();
+
+  await userEvent.click(await within(chat).findByRole("button", { name: "Clear the Week of Monday, October 26" }));
+
+  const alert = await within(chat).findByRole("alert");
+  expect(alert.textContent).toBe(said);
+  expect(tone(alert)).toBe("caution");
 });
 
 test("a confirmation can be cancelled from the chat", async () => {
@@ -643,7 +691,7 @@ test("a Voice Session GPT-Live ended goes back to the mic", async () => {
   expect(within(chat).queryByText("Listening. Talk to Mise.")).toBeNull();
   expect(within(chat).getByRole("alert").textContent).toBe(VOICE_ENDED);
   // A refusal, not a danger: amber, as warn is kept for a safety conflict or Out.
-  expect(within(chat).getByRole("alert").classList.contains("banner-amber")).toBe(true);
+  expect(tone(within(chat).getByRole("alert"))).toBe("caution");
 });
 
 const VOICE_ENDED = "Voice ended. Talk to Mise to start again.";
@@ -689,7 +737,7 @@ test("a Voice Session the household refused to start says so and lets go of the 
   await userEvent.click(await within(chat).findByRole("button", { name: "Talk to Mise" }));
 
   expect((await within(chat).findByRole("alert")).textContent).toBe("Alex is talking to Mise.");
-  expect(within(chat).getByRole("alert").classList.contains("banner-amber")).toBe(true);
+  expect(tone(within(chat).getByRole("alert"))).toBe("caution");
   expect(voice.calls[0]?.hungUp).toBe(true);
   expect(within(chat).getByRole("button", { name: "Talk to Mise" })).toBeTruthy();
 });
@@ -706,7 +754,7 @@ test("a start refused because the day's voice minutes are spent says when they c
   expect((await within(chat).findByRole("alert")).textContent).toBe(
     "Today's voice minutes are used up. Talk to Mise again from 12:00 a.m. tomorrow.",
   );
-  expect(within(chat).getByRole("alert").classList.contains("banner-amber")).toBe(true);
+  expect(tone(within(chat).getByRole("alert"))).toBe("caution");
   expect(voice.calls[0]?.hungUp).toBe(true);
 });
 
@@ -841,7 +889,7 @@ test("a start refused because the Household turned voice off says so", async () 
   expect((await within(chat).findByRole("alert")).textContent).toBe(
     "Voice is turned off. Give it minutes a day in the Household's settings.",
   );
-  expect(within(chat).getByRole("alert").classList.contains("banner-amber")).toBe(true);
+  expect(tone(within(chat).getByRole("alert"))).toBe("caution");
 });
 
 test("a start the household didn't answer ends whatever session it made, and lets go of the mic", async () => {
@@ -854,9 +902,10 @@ test("a start the household didn't answer ends whatever session it made, and let
 
   await userEvent.click(await within(chat).findByRole("button", { name: "Talk to Mise" }));
 
-  expect((await within(chat).findByRole("alert")).textContent).toBe("Voice couldn't start. Try again.");
-  // A failure, as the app's other errors show.
-  expect(within(chat).getByRole("alert").classList.contains("banner-warn")).toBe(true);
+  const alert = await within(chat).findByRole("alert");
+  expect(alert.textContent).toBe("Voice couldn't start. Try again.");
+  // It can be tried again, and nothing was lost: a caution, as every voice refusal is.
+  expect(tone(alert)).toBe("caution");
   expect(fake.ended()).toBe(1);
   await waitFor(() => expect(voice.calls[0]?.hungUp).toBe(true));
 });

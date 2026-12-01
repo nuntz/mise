@@ -8,7 +8,7 @@ import { t } from "./messages";
 import { NeedsConnection } from "./NeedsConnection";
 import { Sheet, touch } from "./Sheet";
 import type { OpenVoice } from "./voice";
-import { createVoiceSession, voiceBanner } from "./voiceSession";
+import { createVoiceSession } from "./voiceSession";
 
 /**
  * "Ask Mise", in the app header: a chat with the agent from whatever screen is open, which each
@@ -324,12 +324,11 @@ function ChatSheet(props: {
             {t("chat.waiting")}
           </p>
         </Show>
+        {/* Nothing the chat can fail at loses anything: a caution, never warn. */}
         <Show when={error()}>
-          {(failed) => (
-            <p id={alertId} class={voiceBanner(failed())} role="alert">
-              {alertText()}
-            </p>
-          )}
+          <p id={alertId} class="banner banner-amber" role="alert">
+            {alertText()}
+          </p>
         </Show>
       </div>
       <div class="chat-composer">
