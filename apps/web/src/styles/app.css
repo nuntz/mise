@@ -123,11 +123,12 @@ button .icon {
 }
 
 /* Five roles: primary, secondary, row, quiet and danger. Row is the hairline pill, and a bare button
- * takes it; primary, secondary, quiet and the inline link take the larger button type. Disabled is
- * none of them: a dashed outline in muted text, never a fill. A screen or sheet has one primary, with
- * one exception: on the Week, beside its own, each dinner card's Cook is its card's primary, an icon in
- * the same fill (`.icon-button-primary`). A banner's button is an outline in the banner's ink (see
- * Banners) and never counts as the screen's primary. */
+ * takes it; primary, secondary, quiet, danger and the inline link take the larger button type, and
+ * primary, secondary and danger the control's height. Disabled is none of them: a dashed outline in
+ * muted text, never a fill. A screen or sheet has one primary, with one exception: on the Week, beside
+ * its own, each dinner card's Cook is its card's primary, an icon in the same fill
+ * (`.icon-button-primary`). A banner's button is an outline in the banner's ink (see Banners) and
+ * never counts as the screen's primary. */
 
 button:disabled,
 button[aria-disabled="true"] {
@@ -140,17 +141,19 @@ button[aria-disabled="true"] {
 .button-primary,
 .button-secondary,
 .button-quiet,
+.button-danger,
 .button-link {
   padding-inline: var(--space-4);
   font: var(--type-button);
 }
 
-.button-primary {
+.button-primary,
+.button-secondary,
+.button-danger {
   min-height: var(--control);
 }
 
 .button-secondary {
-  min-height: var(--control);
   border: 2px solid var(--ink);
 }
 

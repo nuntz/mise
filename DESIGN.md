@@ -147,10 +147,10 @@ components:
   button-danger:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.warn}"
-    typography: "{typography.strip}"
+    typography: "{typography.button}"
     rounded: "{rounded.full}"
-    padding: "8px 12px"
-    height: "44px"
+    padding: "8px 16px"
+    height: "52px"
   icon-button:
     backgroundColor: "{colors.surface-raised}"
     textColor: "{colors.ink}"
@@ -357,7 +357,7 @@ twin about 1.15x larger for the serif styles, and 1.2x larger and one weight hea
 - **Item** (Inter 600, 17px/21px): a thing's name in a list, and the answers that name its state.
 - **Field** (Inter 400, 16px/22px): what's typed in a field, never under 16px, or iOS Safari zooms.
 - **Body** (Inter 400, 15px/22px): running text and explanations.
-- **Button** (Inter 700, 15px/20px): primary, secondary and quiet buttons.
+- **Button** (Inter 700, 15px/20px): primary, secondary, quiet and danger buttons.
 - **Meta** (Inter 400, 14px/19px): the line under a name (servings, sources, counts).
 - **Strip** (Inter 600, 13px/18px): row buttons and the meal strip under a Week card.
 - **Chip** (Inter 700, 12px/16px): chip text.
@@ -437,7 +437,7 @@ Sure-footed and plain: an obvious pill with a clear verb, and only one of them i
 - **Row:** the hairline pill in Control Edge, strip type, 44px. A bare button takes it. When it marks
   the current page it fills Char.
 - **Quiet / Link:** no outline; quiet in Smoked Ink, link in Damson.
-- **Danger:** a Chili outline and text, never a Chili fill.
+- **Danger:** a Chili hairline and text in button type, the same size as primary, never a Chili fill.
 - **In a banner:** a 2px outline in the banner's own ink (Damson Skin, Burnt Honey or Chili) on its
   ground, in button type, 44px tall. Never the primary's fill, so a banner's action never counts as its
   screen's one primary.

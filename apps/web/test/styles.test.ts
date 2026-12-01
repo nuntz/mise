@@ -82,6 +82,14 @@ function declarations(selector: string): string {
   return rules.find((rule) => rule.selector === selector)?.body ?? "";
 }
 
+/** The declarations of every rule whose selector list names `selector` on its own, in order. */
+function declarationsNaming(selector: string): string {
+  return rules
+    .filter((rule) => rule.selector.split(/\s*,\s*/).includes(selector))
+    .map((rule) => rule.body)
+    .join("");
+}
+
 test("the primary fill comes after the icon button's ground, so a card's icon Cook keeps it", () => {
   const start = (selector: string) => rules.findIndex((rule) => rule.selector === selector);
   expect(declarations(".button-primary, .icon-button-primary")).toMatch(/background:\s*var\(--plum\)/);
@@ -138,6 +146,13 @@ test("a banner's button is an outline in the banner's ink, never the primary's f
 test("a danger button is a hairline and text in warn", () => {
   expect(declarations(".button-danger")).toMatch(/border-color:\s*var\(--warn\)/);
   expect(declarations(".button-danger")).toMatch(/color:\s*var\(--warn\)/);
+});
+
+test("a danger button takes the button type at the control's height, so a confirm sheet's action is never smaller than its Cancel", () => {
+  const danger = declarationsNaming(".button-danger");
+  expect(danger).toMatch(/font:\s*var\(--type-button\)/);
+  expect(danger).toMatch(/padding-inline:\s*var\(--space-4\)/);
+  expect(danger).toMatch(/min-height:\s*var\(--control\)/);
 });
 
 test("h2, h3 and h4 are three heading roles: section head, overline and body at 600", () => {
