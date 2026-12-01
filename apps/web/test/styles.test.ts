@@ -45,10 +45,7 @@ test("colours come from the tokens, never a hex colour in the component styles",
 
 test("every alert in the web components is a banner, so no error reads as body text", () => {
   expect(
-    inComponents(/<[a-z]+\b[^>]*\brole="alert"[^>]*>/g).filter(
-      // A literal banner class, or the one `voiceBanner` picks.
-      (tag) => !/\bclass="[^"]*\bbanner\b/.test(tag) && !/\bclass=\{voiceBanner\(/.test(tag),
-    ),
+    inComponents(/<[a-z]+\b[^>]*\brole="alert"[^>]*>/g).filter((tag) => !/\bclass="[^"]*\bbanner\b/.test(tag)),
   ).toEqual([]);
 });
 
@@ -74,19 +71,27 @@ test("every class the styles name is one a component sets, so a component's remo
   expect(classes.filter((name) => !words.has(name) && !stems.some((stem) => name.startsWith(stem)))).toEqual([]);
 });
 
+/** Every rule in the component styles, in order: its selector list on one line, and its declarations. */
+const rules = [...appCss.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selectors = "", body = ""]) => ({
+  selector: selectors.replace(/\s+/g, " ").trim(),
+  body,
+}));
+
 /** The declarations of the rule whose selector list is exactly `selector`. */
 function declarations(selector: string): string {
-  const rule = [...appCss.matchAll(/([^{}]+)\{([^{}]*)\}/g)].find(
-    ([, selectors]) => selectors?.replace(/\s+/g, " ").trim() === selector,
-  );
-  return rule?.[2] ?? "";
+  return rules.find((rule) => rule.selector === selector)?.body ?? "";
+}
+
+/** The declarations of every rule whose selector list names `selector` on its own, in order. */
+function declarationsNaming(selector: string): string {
+  return rules
+    .filter((rule) => rule.selector.split(/\s*,\s*/).includes(selector))
+    .map((rule) => rule.body)
+    .join("");
 }
 
 test("the primary fill comes after the icon button's ground, so a card's icon Cook keeps it", () => {
-  const start = (selector: string) =>
-    [...appCss.matchAll(/([^{}]+)\{[^{}]*\}/g)].findIndex(
-      ([, selectors]) => selectors?.replace(/\s+/g, " ").trim() === selector,
-    );
+  const start = (selector: string) => rules.findIndex((rule) => rule.selector === selector);
   expect(declarations(".button-primary, .icon-button-primary")).toMatch(/background:\s*var\(--plum\)/);
   expect(start(".button-primary, .icon-button-primary")).toBeGreaterThan(start(".icon-button"));
 });
@@ -97,6 +102,13 @@ test("a bare button takes the row look, so it never reads as disabled", () => {
     /border:\s*var\(--hairline\) dashed var\(--line-control\)/,
   );
   expect(declarations('button:disabled, button[aria-disabled="true"]')).toMatch(/background:\s*transparent/);
+});
+
+test("the Caller's own turn sits on the right and another Member's on the left, the own rule after so it wins", () => {
+  const start = (selector: string) => rules.findIndex((rule) => rule.selector === selector);
+  expect(declarations(".chat-turn-member")).toMatch(/align-self:\s*flex-start/);
+  expect(declarations(".chat-turn-own")).toMatch(/align-self:\s*flex-end/);
+  expect(start(".chat-turn-own")).toBeGreaterThan(start(".chat-turn-member"));
 });
 
 test("during a Voice Session a held change spans the log, not the 85% a turn takes", () => {
@@ -115,9 +127,39 @@ test("Ran out's picker, like Choose a Recipe, is as tall as a sheet gets, so it 
   expect(declarations(".recipe-picker, .ran-out-picker")).toMatch(/height:\s*92dvh/);
 });
 
+test("a banner's button is an outline in the banner's ink, never the primary's fill, so a screen's one plum action stays its own", () => {
+  const banner = declarations(".banner button");
+  expect(banner).toMatch(/background:\s*transparent/);
+  expect(banner).toMatch(/border:\s*2px solid currentColor/);
+  expect(banner).toMatch(/color:\s*inherit/);
+  expect(banner).toMatch(/font:\s*var\(--type-button\)/);
+  // The 2px outline takes from the padding what it adds over a hairline, so the button is as wide as a
+  // hairline button and stays beside its sentence (On the plan's Show the Week has no room to spare).
+  expect(banner).toMatch(/padding-inline:\s*calc\(var\(--space-4\) \+ var\(--hairline\) - 2px\)/);
+  // No rule for a banner's button, of any kind, fills it or inks it as the primary does.
+  const bannerButtons = rules.filter((rule) => /\.banner[\w-]*\s[^,]*\bbutton\b/.test(rule.selector));
+  expect(bannerButtons.length).toBeGreaterThan(0);
+  expect(
+    bannerButtons.filter((rule) => /var\(--(?:plum|on-plum)\)/.test(rule.body)).map((rule) => rule.selector),
+  ).toEqual([]);
+  // Disabled is none of the roles, in a banner as anywhere: a dashed outline in muted text. Its hairline
+  // takes back the full padding, so going offline never narrows the Pantry check's Check now.
+  const disabled = declarations(".banner button:disabled");
+  expect(disabled).toMatch(/border:\s*var\(--hairline\) dashed var\(--line-control\)/);
+  expect(disabled).toMatch(/color:\s*var\(--ink-muted\)/);
+  expect(disabled).toMatch(/padding-inline:\s*var\(--space-4\)/);
+});
+
 test("a danger button is a hairline and text in warn", () => {
   expect(declarations(".button-danger")).toMatch(/border-color:\s*var\(--warn\)/);
   expect(declarations(".button-danger")).toMatch(/color:\s*var\(--warn\)/);
+});
+
+test("a danger button takes the button type at the control's height, so a confirm sheet's action is never smaller than its Cancel", () => {
+  const danger = declarationsNaming(".button-danger");
+  expect(danger).toMatch(/font:\s*var\(--type-button\)/);
+  expect(danger).toMatch(/padding-inline:\s*var\(--space-4\)/);
+  expect(danger).toMatch(/min-height:\s*var\(--control\)/);
 });
 
 test("h2, h3 and h4 are three heading roles: section head, overline and body at 600", () => {
@@ -266,4 +308,8 @@ test("every mic is the chat sheet's, a field-sized circle, so none is smaller wh
 test("the listening indicator's mic is icon-sized, so it grows with kitchen mode", () => {
   expect(declarations(".voice-listening .icon")).toMatch(/width:\s*var\(--icon\)/);
   expect(declarations(".voice-listening .icon")).toMatch(/height:\s*var\(--icon\)/);
+});
+
+test("End voice keeps its width beside the listening indicator, so in a longer language its words wrap, not End voice", () => {
+  expect(declarations(".voice-listening button")).toMatch(/flex:\s*none/);
 });

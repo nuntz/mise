@@ -462,15 +462,16 @@ function answerOffer(page: Page, offer: string): Promise<string> {
 }
 
 /**
- * A conversation of the sample Household's, fictional: two Members' turns, one Mise couldn't answer
- * and the same sent again, a change that expired and one tapped through, and a long answer last. The
- * confirmations are worded as the household words them.
+ * A conversation of the sample Household's, fictional: two Members' turns, Robin's their own as the
+ * household marks them for the local Caller, one Mise couldn't answer and the same sent again, a change
+ * that expired and one tapped through, and a long answer last. The confirmations are worded as the
+ * household words them.
  */
 const CONVERSATION: ChatMessage[] = [
   { role: "member", speaker: "Alex", text: "What's for dinner Thursday?" },
   { role: "agent", text: "Leftovers of Wednesday's Beef and Broccoli Stir-Fry." },
-  { role: "member", speaker: "Robin", text: "We're out of cumin", unanswered: true },
-  { role: "member", speaker: "Robin", text: "We're out of cumin" },
+  { role: "member", speaker: "Robin", text: "We're out of cumin", own: true, unanswered: true },
+  { role: "member", speaker: "Robin", text: "We're out of cumin", own: true },
   { role: "agent", text: "Cumin is out. It goes on the next Grocery List." },
   { role: "member", speaker: "Alex", text: "Delete the Tomato Soup, nobody eats it" },
   { role: "confirmation", id: 1, summary: describeDeletion("Tomato Soup"), status: "expired" },
@@ -484,7 +485,12 @@ const CONVERSATION: ChatMessage[] = [
     ),
     status: "done",
   },
-  { role: "member", speaker: "Robin", text: "What could we cook next week with the broccoli and apples? Keep Monday." },
+  {
+    role: "member",
+    speaker: "Robin",
+    text: "What could we cook next week with the broccoli and apples? Keep Monday.",
+    own: true,
+  },
   {
     role: "agent",
     text: [
@@ -501,7 +507,7 @@ const CONVERSATION: ChatMessage[] = [
 /** The conversation, then a change Mise holds for a tap: the newest turn. */
 const HELD: ChatMessage[] = [
   ...CONVERSATION,
-  { role: "member", speaker: "Robin", text: "Yes, and delete the Tomato Soup" },
+  { role: "member", speaker: "Robin", text: "Yes, and delete the Tomato Soup", own: true },
   { role: "agent", text: "Friday is Sheet-Pan Lemon Chicken. Deleting a Recipe needs your tap." },
   { role: "confirmation", id: 3, summary: describeDeletion("Tomato Soup"), status: "pending" },
 ];
@@ -743,9 +749,8 @@ function screens(ids: Map<string, number>): Screen[] {
       before: answering(chatting(CONVERSATION)),
       open: async (page) => {
         await openChat(page);
-        await page
-          .locator(".sheet textarea")
-          .fill("Can Friday be something quicker? Sam has practice until six\nand nothing with olives please");
+        // Three lines at a phone's width, in each theme's type: the box grows to show them whole.
+        await page.locator(".sheet textarea").fill("Can Friday be something quicker? Sam has practice until six.");
       },
       overlay: true,
     },
@@ -792,7 +797,7 @@ function screens(ids: Map<string, number>): Screen[] {
       before: answering(voiceStarts(HELD)),
       open: async (page) => {
         await talk(page);
-        await page.locator(".sheet .chat-voice").waitFor();
+        await page.locator(".sheet .voice-listening").waitFor();
       },
       overlay: true,
     },
@@ -832,12 +837,15 @@ function screens(ids: Map<string, number>): Screen[] {
     },
     {
       name: "chat-mic-offline",
-      // The connection lost with the chat open: it can't be opened offline.
+      // The connection lost with the chat open, as it can't be opened offline, and a message typed:
+      // the mic and Send disabled under one line saying why.
       before: answering(chatting(CONVERSATION)),
       open: async (page) => {
         await openChat(page);
         await page.locator(".sheet button.mic").waitFor();
+        await page.locator(".sheet textarea").fill("Swap Friday for something quicker");
         await cutOff(page);
+        await page.locator(".sheet button.chat-send:disabled").waitFor();
       },
       overlay: true,
     },
@@ -907,7 +915,7 @@ function screens(ids: Map<string, number>): Screen[] {
         await page.locator(".week-screen section.day").first().waitFor();
         refreshFails.on = true;
         await page.reload();
-        await page.locator("main .banner-warn").waitFor();
+        await page.locator("main .banner-amber").waitFor();
       },
     },
     {

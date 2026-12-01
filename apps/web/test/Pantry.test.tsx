@@ -603,7 +603,7 @@ test("a change held during the check-in's Voice Session shows over the card, and
   await screen.findByText("Listening. Talk to Mise.");
 
   conversation.push(
-    { role: "member", speaker: "Robin", text: "Delete the Satay recipe." },
+    { role: "member", speaker: "Robin", text: "Delete the Satay recipe.", own: true },
     { role: "confirmation", id: 7, summary: "Delete “Satay”", status: "pending" },
   );
   notify("chat");

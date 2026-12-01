@@ -84,12 +84,12 @@ export type CheckInStaple = Pick<Staple, "item" | "name" | "status">;
 /**
  * One turn of the Household's shared conversation with the agent, as the chat shows it. A Member's
  * turn names who said it: the Member's name, the Caller's email when no Member signs in with it, or
- * null when no one signed in (calls from inside the deployment), and is `unanswered` when the run
- * answering it failed. A confirmation is a call the agent made that waits for a person's tap (ADR
- * 0024), shown where the agent made it.
+ * null when no one signed in (calls from inside the deployment); it is `own` when the Caller reading
+ * the conversation sent it, and `unanswered` when the run answering it failed. A confirmation is a
+ * call the agent made that waits for a person's tap (ADR 0024), shown where the agent made it.
  */
 export type ChatMessage =
-  | { role: "member"; speaker: string | null; text: string; unanswered?: true }
+  | { role: "member"; speaker: string | null; text: string; own?: true; unanswered?: true }
   | { role: "agent"; text: string }
   | { role: "confirmation"; id: number; summary: string; status: ConfirmationStatus };
 

@@ -123,10 +123,12 @@ button .icon {
 }
 
 /* Five roles: primary, secondary, row, quiet and danger. Row is the hairline pill, and a bare button
- * takes it; primary, secondary, quiet and the inline link take the larger button type. Disabled is
- * none of them: a dashed outline in muted text, never a fill. A screen or sheet has one primary, with
- * one exception: on the Week, beside its own, each dinner card's Cook is its card's primary, an icon in
- * the same fill (`.icon-button-primary`). */
+ * takes it; primary, secondary, quiet, danger and the inline link take the larger button type, and
+ * primary, secondary and danger the control's height. Disabled is none of them: a dashed outline in
+ * muted text, never a fill. A screen or sheet has one primary, with one exception: on the Week, beside
+ * its own, each dinner card's Cook is its card's primary, an icon in the same fill
+ * (`.icon-button-primary`). A banner's button is an outline in the banner's ink (see Banners) and
+ * never counts as the screen's primary. */
 
 button:disabled,
 button[aria-disabled="true"] {
@@ -139,17 +141,19 @@ button[aria-disabled="true"] {
 .button-primary,
 .button-secondary,
 .button-quiet,
+.button-danger,
 .button-link {
   padding-inline: var(--space-4);
   font: var(--type-button);
 }
 
-.button-primary {
+.button-primary,
+.button-secondary,
+.button-danger {
   min-height: var(--control);
 }
 
 .button-secondary {
-  min-height: var(--control);
   border: 2px solid var(--ink);
 }
 
@@ -466,16 +470,15 @@ details[open] > summary::after {
   padding: var(--space-3) var(--space-4) 0;
 }
 
-/* A control and, while it can't work for a reason outside Mise, that reason under it. */
+/* A control and, while it can't work for a reason outside Mise, that reason under it. In the app header,
+ * the offline banner is that reason: Ran out and Ask Mise name its sentence as their description, with
+ * nothing under them. In the chat, offline, one line under the composer is the reason for its Send and
+ * mic and for the example question in the conversation above. */
 .control {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-1);
-}
-
-.app-header .control {
-  align-items: flex-end;
 }
 
 :is(.screen, .stack) > .control {
@@ -683,8 +686,13 @@ article:not([class]) {
   padding-inline: var(--space-4);
 }
 
-/* Amber is a caution without danger, such as a voice refusal; warn is a safety conflict or Out, and for
- * now still every error (issue #116 leaves that wider drift for its own issue). */
+/* Amber is a caution without danger. Of the errors, it is each of the app shell's and the chat's where
+ * nothing was lost or it will be tried again: a failed refresh that keeps what was last loaded, Ran out's
+ * picker failing to list or record a Staple, a turn Mise couldn't answer, a tap refused, and any voice
+ * refusal or failed start, amber on every screen each shows on (Kitchen mode's and the Pantry's mic and
+ * panel of Pending Confirmations too). Warn is a safety conflict or Out, a change lost (a refused offline
+ * change), and no Mise at all (a failed first load); and for now still every error on the other screens
+ * (issue #116 leaves that wider drift for its own issue). */
 .banner-amber {
   background: var(--amber-soft);
   color: var(--amber);
@@ -700,22 +708,22 @@ article:not([class]) {
   color: var(--warn);
 }
 
+/* A banner's button is an outline in the banner's own ink, whatever its ground (plum, amber or warn), and
+ * never the screen's primary, so a screen's one plum fill stays its own action. Its padding gives back
+ * what the outline adds over a hairline, so it is as wide as a hairline button and stays beside its
+ * sentence. */
 .banner button {
   flex: none;
-  padding-inline: var(--space-4);
-  border-color: var(--plum);
-  background: var(--plum);
-  color: var(--on-plum);
+  padding-inline: calc(var(--space-4) + var(--hairline) - 2px);
+  border: 2px solid currentColor;
+  background: transparent;
+  color: inherit;
   font: var(--type-button);
 }
 
-.banner-amber button {
-  background: transparent;
-  color: var(--amber);
-  border: 2px solid currentColor;
-}
-
+/* Disabled, its hairline takes the full padding back, so it is as wide as when it works. */
 .banner button:disabled {
+  padding-inline: var(--space-4);
   border: var(--hairline) dashed var(--line-control);
   background: transparent;
   color: var(--ink-muted);
@@ -1200,10 +1208,16 @@ fieldset > .toggle-chip {
   white-space: pre-wrap;
 }
 
+/* A Member's turn: another's on the left beside Mise's, the Caller's own (named "You") on the right,
+ * where a messaging app puts what's mine. */
 .chat-turn-member {
-  align-self: flex-end;
+  align-self: flex-start;
   background: var(--plum-soft);
   color: var(--plum-ink);
+}
+
+.chat-turn-own {
+  align-self: flex-end;
 }
 
 .chat-turn-agent {
@@ -1254,7 +1268,9 @@ fieldset > .toggle-chip {
   display: block;
 }
 
-/* The message field with its send button beside it, at the field's foot as the field grows. */
+/* The message field with the mic and Send beside it, at the field's foot as the field grows: two lines
+ * tall, it grows a line at a time with its text up to four, then scrolls. `Chat.tsx` sets its rows from
+ * its text's height, so its lines are its type's, kitchen mode's too, and no min-height overrides them. */
 .chat-form {
   flex-direction: row;
   align-items: flex-end;
@@ -1264,14 +1280,6 @@ fieldset > .toggle-chip {
 .chat-form textarea {
   flex: 1;
   min-height: 0;
-}
-
-/* A running Voice Session: what it's doing, and the tap that ends it. */
-.chat-voice {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
 }
 
 /* Talk to Mise, the same size wherever it shows: the chat sheet, Kitchen mode, the Pantry check-in. */
@@ -1303,28 +1311,23 @@ fieldset > .toggle-chip {
 }
 
 /* On the Week, the app's two actions sit at the end of the title's line, so the days start higher. Not
- * while a banner comes first, above the page or on it, or while either action says why it can't work or
- * what it did: then they have their own line. */
-.app:has(.page > .week-screen:first-child):not(
-  :has(> .banner-top, .app-header :is(.control-reason, .app-header-note))
-) {
+ * while a banner comes first, above the page or on it (offline, the banner is the actions' reason), or
+ * while Ran out says what it did: then they have their own line. */
+.app:has(.page > .week-screen:first-child):not(:has(> .banner-top, .app-header .app-header-note)) {
   position: relative;
 }
 
-.app:has(.page > .week-screen:first-child):not(:has(> .banner-top, .app-header :is(.control-reason, .app-header-note)))
-  .app-header {
+.app:has(.page > .week-screen:first-child):not(:has(> .banner-top, .app-header .app-header-note)) .app-header {
   position: absolute;
   top: 0;
   right: 0;
 }
 
-.app:has(.page > .week-screen:first-child):not(:has(> .banner-top, .app-header :is(.control-reason, .app-header-note)))
-  .page {
+.app:has(.page > .week-screen:first-child):not(:has(> .banner-top, .app-header .app-header-note)) .page {
   padding-top: var(--space-3);
 }
 
-.app:has(.page > .week-screen:first-child):not(:has(> .banner-top, .app-header :is(.control-reason, .app-header-note)))
-  .week-title {
+.app:has(.page > .week-screen:first-child):not(:has(> .banner-top, .app-header .app-header-note)) .week-title {
   padding-inline-end: calc(2 * var(--touch-min) + var(--space-3) + var(--space-2));
 }
 
@@ -2576,7 +2579,8 @@ form.row {
   gap: var(--space-2);
 }
 
-/* A screen's own Voice Session: a small indicator, and its end, out of the way of what the screen shows. */
+/* A running Voice Session, the chat's and a screen's own alike: a small indicator, and its end, out of
+ * the way of what the screen shows. */
 .voice-listening {
   display: flex;
   align-items: center;
@@ -2588,6 +2592,11 @@ form.row {
   display: flex;
   align-items: center;
   gap: var(--space-2);
+}
+
+/* End voice keeps its label's width, so in a longer language the indicator's words wrap and it doesn't. */
+.voice-listening button {
+  flex: none;
 }
 
 /* The indicator's mic grows with kitchen mode, as an icon button's does. */

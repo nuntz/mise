@@ -11,6 +11,7 @@ import userEvent from "@testing-library/user-event";
 import { expect, onTestFinished, test } from "vitest";
 import { App } from "../src/App";
 import { createFakeClient } from "./fakeClient";
+import { tone } from "./tones";
 
 const household: Household = {
   name: "The Tremblays",
@@ -25,6 +26,10 @@ const household: Household = {
   effortBudgets: DEFAULT_EFFORT_BUDGETS,
   storeSections: [...STORE_SECTIONS],
 };
+
+/** The offline banner's sentence, at the top of the app while offline. */
+const OFFLINE =
+  "Offline: showing what was last loaded. Ticks and lines you add are kept and sync when the connection comes back.";
 
 const rice: Staple = {
   item: "rice",
@@ -43,12 +48,14 @@ const milk: Staple = { ...rice, item: "milk", name: "milk", location: "fridge" }
 
 /**
  * A client whose Staples are rice, egg and milk, each due while stocked. Recording a status changes
- * the Staple and sends a `grocery` change notice, as the household does.
+ * the Staple and sends a `grocery` change notice, as the household does. Each tool `failing` names
+ * fails as a call that never reached the household.
  */
-function fakeClient() {
+function fakeClient(failing: readonly string[] = []) {
   const staples = new Map<string, Staple>([rice, egg, milk].map((staple) => [staple.item, staple]));
   const recorded: { item: unknown; status: unknown; at: unknown }[] = [];
   const fake = createFakeClient(async (name, input) => {
+    if (failing.includes(name)) throw new Error("Request timed out");
     switch (name) {
       case "get_household":
         return { ok: true, value: household };
@@ -173,17 +180,17 @@ test("the Pantry page and its check-in show a Staple recorded from Ran out strai
   expect(within(staples).getByText("Out").className).toBe("chip chip-warn");
 });
 
-test("offline, Ran out says it needs a connection and can't be opened", async () => {
+test("offline, Ran out can't be opened, and the offline banner above it is its reason", async () => {
   const { client, goOffline } = fakeClient();
   render(() => <App client={client} />);
   const action = await screen.findByRole("button", { name: "Ran out" });
   goOffline();
 
   expect((action as HTMLButtonElement).disabled).toBe(true);
-  // The reason is under the control it explains, not a note floating in the header.
-  const hint = document.getElementById(String(action.getAttribute("aria-describedby")));
-  expect(hint?.textContent).toBe("Needs a connection.");
-  expect(action.nextElementSibling).toBe(hint);
+  // The banner already says why, so the header doesn't say it again under each action.
+  const reason = document.getElementById(String(action.getAttribute("aria-describedby")));
+  expect(reason?.textContent).toBe(OFFLINE);
+  expect(within(action.closest("header") as HTMLElement).queryByText("Needs a connection.")).toBeNull();
   expect(screen.queryByText("Recording a Staple needs a connection.")).toBeNull();
 });
 
@@ -199,6 +206,40 @@ test("losing the connection with the picker open stops Staples being recorded", 
 
   expect(await within(picker).findByText("Recording a Staple needs a connection.")).toBeTruthy();
   expect((within(rice).getByRole("button", { name: "Out" }) as HTMLButtonElement).disabled).toBe(true);
+});
+
+/** What the picker says when the Staples can't be listed or one can't be recorded. */
+const FAILED = "Something went wrong talking to Mise. It will retry when the connection comes back.";
+
+test("Ran out's picker that can't list the Staples says so as a caution", async () => {
+  const { client } = fakeClient(["list_staples"]);
+  const user = userEvent.setup();
+  render(() => <App client={client} />);
+
+  await user.click(await screen.findByRole("button", { name: "Ran out" }));
+  const picker = await screen.findByRole("dialog", { name: "What ran out?" });
+
+  const alert = await within(picker).findByRole("alert");
+  expect(alert.textContent).toBe(FAILED);
+  // Nothing was lost, and the picker lists them again on the next change: amber, not warn.
+  expect(tone(alert)).toBe("caution");
+});
+
+test("a Staple Ran out couldn't record says so as a caution, and the picker stays to tap it again", async () => {
+  const { client, recorded } = fakeClient(["record_staple_status"]);
+  const user = userEvent.setup();
+  render(() => <App client={client} />);
+
+  await user.click(await screen.findByRole("button", { name: "Ran out" }));
+  const picker = await screen.findByRole("dialog", { name: "What ran out?" });
+  const egg = await within(picker).findByRole("group", { name: "Egg" });
+  await user.click(within(egg).getByRole("button", { name: "Out" }));
+
+  const alert = await within(picker).findByRole("alert");
+  expect(alert.textContent).toBe(FAILED);
+  expect(tone(alert)).toBe("caution");
+  expect(recorded).toEqual([]);
+  expect((within(egg).getByRole("button", { name: "Out" }) as HTMLButtonElement).disabled).toBe(false);
 });
 
 test("on a touch screen, Ran out opens on the Staples, not the keyboard", async () => {

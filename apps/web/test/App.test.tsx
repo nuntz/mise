@@ -1,9 +1,10 @@
 import { DEFAULT_EFFORT_BUDGETS, type Household, type Member, STORE_SECTIONS } from "@mise/domain";
-import { render, screen, within } from "@solidjs/testing-library";
+import { cleanup, render, screen, waitFor, within } from "@solidjs/testing-library";
 import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
 import { App } from "../src/App";
 import { createFakeClient } from "./fakeClient";
+import { tone } from "./tones";
 
 const alex: Member = { id: 1, name: "Alex", email: "alex@example.com", constraints: [] };
 const sam: Member = { id: 2, name: "Sam", email: null, constraints: [] };
@@ -34,21 +35,22 @@ const entries = (first: number, count = 0) =>
   Array.from({ length: count }, (_, index) => ({ recipe: { id: first + index } }));
 
 /**
- * A client whose Household the test controls; `notify` stands in for a `household` change notice
- * whose refetch returns `next`, or fails when `next` is an Error. `wait` changes what waits on the
- * Household and sends a `recipes` change notice. `calls` names each tool called, in order. `hold` keeps
- * the Household status listings from answering until `release`.
+ * A client whose Household the test controls, its first load failing when `initial` is an Error.
+ * `answer` sets what the next load of the Household returns, or fails with when it is an Error, and
+ * `notify` does so and sends a `household` change notice. `wait` changes what waits on the Household
+ * and sends a `recipes` change notice. `calls` names each tool called, in order. `hold` keeps the
+ * tools it names (the Household status listings unless told) from answering until `release`.
  */
-function fakeClient(initial: Household, initialWaiting: Waiting = {}) {
-  let current: Household | Error = initial;
+function fakeClient(initial: Household | Error, initialWaiting: Waiting = {}) {
+  let current = initial;
   let waiting = initialWaiting;
   const calls: string[] = [];
-  let holding = false;
+  let holding: readonly string[] = [];
   let held = Promise.resolve();
   let release = () => {};
   const fake = createFakeClient(async (name) => {
     calls.push(name);
-    if (holding && STATUS_LISTINGS.includes(name)) await held;
+    if (holding.includes(name)) await held;
     if (name === "list_drafts") return { ok: true, value: entries(100, waiting.drafts) };
     if (name === "list_import_flags") return { ok: true, value: entries(200, waiting.flags) };
     if (name === "list_unresolved_ingredients") return { ok: true, value: entries(300, waiting.unresolved) };
@@ -68,24 +70,37 @@ function fakeClient(initial: Household, initialWaiting: Waiting = {}) {
     }
     throw new Error(`Unexpected tool ${name}`);
   });
-  const notify = (next: Household | Error) => {
+  const answer = (next: Household | Error) => {
     current = next;
+  };
+  const notify = (next: Household | Error) => {
+    answer(next);
     fake.notify("household");
   };
   const wait = (next: Waiting) => {
     waiting = next;
     fake.notify("recipes");
   };
-  const hold = () => {
-    holding = true;
+  const hold = (tools: readonly string[] = STATUS_LISTINGS) => {
+    holding = tools;
     held = new Promise((resolve) => {
       release = () => {
-        holding = false;
+        holding = [];
         resolve();
       };
     });
   };
-  return { client: fake.client, notify, wait, calls, hold, release: () => release() };
+  return {
+    client: fake.client,
+    answer,
+    notify,
+    wait,
+    calls,
+    hold,
+    release: () => release(),
+    goOffline: fake.goOffline,
+    goOnline: fake.goOnline,
+  };
 }
 
 /** The listings the Household's status chips come from. */
@@ -130,7 +145,21 @@ test("a household change notice keeps unsaved Member input and shows the new dat
   await screen.findByRole("heading", { name: "The Tremblay-Nguyens" });
 });
 
-test("a refresh that fails keeps the settings and their unsaved input, and says so", async () => {
+/** What the page says above it after a refresh fails while connected. */
+const REFRESH_FAILED = "Couldn't refresh from Mise. Showing what was last loaded.";
+/** What the page says when the first load fails, with nothing kept on this device. */
+const LOAD_FAILED = "Couldn't reach Mise.";
+/** What the page says while the first load runs, with nothing kept on this device. */
+const LOADING = "Loading…";
+
+/** The alert that says `said`. */
+const alertSaying = async (said: string) => {
+  const alert = (await screen.findByText(said)).closest<HTMLElement>('[role="alert"]');
+  expect(alert).not.toBeNull();
+  return alert as HTMLElement;
+};
+
+test("a refresh that fails keeps the settings and their unsaved input, and says, as a caution, it shows what was last loaded", async () => {
   const user = userEvent.setup();
   const { client, notify } = fakeClient(household());
   render(() => <App client={client} />);
@@ -141,15 +170,112 @@ test("a refresh that fails keeps the settings and their unsaved input, and says 
   await user.click(screen.getByRole("button", { name: "Add a Member" }));
   await user.type(screen.getAllByRole("textbox", { name: "Name" }).at(-1) as HTMLInputElement, "Robin");
 
-  // The connection drops and the refetch on reconnect fails.
-  notify(new Error("offline"));
+  // A change notice's refetch fails while connected.
+  notify(new Error("refused"));
 
-  await screen.findByRole("alert");
+  // Nothing is lost, and Try again or the next change loads it: amber, not the warn of a safety conflict.
+  expect(tone(await alertSaying(REFRESH_FAILED))).toBe("caution");
   expect(screen.getByText("Household · Members")).toBeTruthy();
   expect(screen.getByDisplayValue("Robin")).toBeTruthy();
 });
 
-test("a change made offline that the household refuses says so above the page until dismissed", async () => {
+test("Try again, after a refresh fails, loads the Household at once and clears what the page said", async () => {
+  const user = userEvent.setup();
+  const { client, answer, notify } = fakeClient(household());
+  render(() => <App client={client} />);
+  await user.click(await screen.findByRole("button", { name: "Household" }));
+  await screen.findByRole("heading", { name: "The Tremblays" });
+
+  notify(new Error("refused"));
+  const failed = await alertSaying(REFRESH_FAILED);
+  expect(screen.getByRole("heading", { name: "The Tremblays" })).toBeTruthy();
+
+  // Nothing else asks for the Household again: only Try again.
+  answer(household({ name: "The Tremblay-Nguyens" }));
+  await user.click(within(failed).getByRole("button", { name: "Try again" }));
+
+  await screen.findByRole("heading", { name: "The Tremblay-Nguyens" });
+  expect(screen.queryByText(REFRESH_FAILED)).toBeNull();
+});
+
+test("Try again is disabled while its load runs, and a load that fails again still says so", async () => {
+  const user = userEvent.setup();
+  const { client, notify, calls, hold, release } = fakeClient(household());
+  render(() => <App client={client} />);
+  await screen.findByRole("button", { name: "Household" });
+
+  notify(new Error("refused"));
+  const failed = await alertSaying(REFRESH_FAILED);
+  const loads = () => calls.filter((name) => name === "get_household").length;
+  const loadsBefore = loads();
+  hold(["get_household"]);
+  await user.click(within(failed).getByRole("button", { name: "Try again" }));
+
+  expect(loads()).toBe(loadsBefore + 1);
+  expect(within(failed).getByRole("button", { name: "Try again" })).toHaveProperty("disabled", true);
+  release();
+  await waitFor(() =>
+    expect(within(failed).getByRole("button", { name: "Try again" })).toHaveProperty("disabled", false),
+  );
+  expect(screen.getByText(REFRESH_FAILED)).toBeTruthy();
+});
+
+test("a first load that fails says, as an error, Mise couldn't be reached, and Try again loads the Household", async () => {
+  const user = userEvent.setup();
+  const { client, answer } = fakeClient(new Error("refused"));
+  render(() => <App client={client} />);
+
+  const failed = await alertSaying(LOAD_FAILED);
+  // No Mise at all: warn.
+  expect(tone(failed)).toBe("error");
+  answer(household());
+  await user.click(within(failed).getByRole("button", { name: "Try again" }));
+
+  await user.click(await screen.findByRole("button", { name: "Household" }));
+  await screen.findByRole("heading", { name: "The Tremblays" });
+  expect(screen.queryByText(LOAD_FAILED)).toBeNull();
+});
+
+test("offline, a failed first load's Try again needs the connection, and reconnecting loads the Household", async () => {
+  const { client, answer, goOffline, goOnline } = fakeClient(new Error("refused"));
+  render(() => <App client={client} />);
+  const failed = await alertSaying(LOAD_FAILED);
+
+  goOffline();
+
+  const again = within(failed).getByRole("button", { name: "Try again" });
+  expect(again).toHaveProperty("disabled", true);
+  const reason = document.getElementById(String(again.getAttribute("aria-describedby")));
+  expect(reason?.textContent).toBe("Needs a connection.");
+
+  answer(household());
+  goOnline();
+
+  await screen.findByRole("button", { name: "Household" });
+  expect(screen.queryByText(LOAD_FAILED)).toBeNull();
+});
+
+test("a first visit says Loading… until the Household arrives; after it, the Household kept on this device shows at once, even when its load fails", async () => {
+  const first = fakeClient(household());
+  first.hold(["get_household"]);
+  render(() => <App client={first.client} />);
+
+  expect(screen.getByText(LOADING)).toBeTruthy();
+  first.release();
+  await screen.findByRole("button", { name: "Household" });
+  expect(screen.queryByText(LOADING)).toBeNull();
+  cleanup();
+
+  // The app opens again on the same device, and its load fails.
+  render(() => <App client={fakeClient(new Error("refused")).client} />);
+
+  expect(screen.queryByText(LOADING)).toBeNull();
+  expect(screen.getByRole("button", { name: "Household" })).toBeTruthy();
+  await alertSaying(REFRESH_FAILED);
+  expect(screen.queryByText(LOAD_FAILED)).toBeNull();
+});
+
+test("a change made offline that the household refuses says so, as an error, above the page until dismissed", async () => {
   // A tick made offline, kept on this device, for a line the household no longer has.
   localStorage.setItem(
     "mise.changes",
@@ -166,9 +292,10 @@ test("a change made offline that the household refuses says so above the page un
   render(() => <App client={fake.client} />);
 
   const said = "A change made offline couldn't be saved. Its line may have gone when the list was rebuilt.";
-  const refused = (await screen.findByText(said)).closest<HTMLElement>('[role="alert"]');
-  expect(refused).not.toBeNull();
-  await userEvent.click(within(refused as HTMLElement).getByRole("button", { name: "Dismiss" }));
+  const refused = await alertSaying(said);
+  // A change lost: warn.
+  expect(tone(refused)).toBe("error");
+  await userEvent.click(within(refused).getByRole("button", { name: "Dismiss" }));
 
   expect(screen.queryByText(said)).toBeNull();
 });

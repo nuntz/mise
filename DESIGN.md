@@ -147,10 +147,10 @@ components:
   button-danger:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.warn}"
-    typography: "{typography.strip}"
+    typography: "{typography.button}"
     rounded: "{rounded.full}"
-    padding: "8px 12px"
-    height: "44px"
+    padding: "8px 16px"
+    height: "52px"
   icon-button:
     backgroundColor: "{colors.surface-raised}"
     textColor: "{colors.ink}"
@@ -304,7 +304,12 @@ banners:
 
 - **Bay Leaf** (`leaf`, `leaf-soft`, `on-leaf`): done, stocked, cooked.
 - **Burnt Honey** (`amber`, `amber-soft`): caution without danger, or unknown, such as a voice refusal.
-- **Chili** (`warn`, `warn-soft`): a safety Conflict, an Out Staple, and for now every error (issue
+  Of the errors, each of the app shell's and the chat's where nothing was lost or it will be tried again:
+  a failed refresh that keeps what was last loaded, Ran out failing to list or record a Staple, a turn
+  Mise couldn't answer, a tap or a voice start refused. Each is amber on every screen it shows on, Kitchen
+  mode's and the Pantry's included.
+- **Chili** (`warn`, `warn-soft`): a safety Conflict, an Out Staple, a change lost (a refused offline
+  change) and no Mise at all (a failed first load), and for now every error on the other screens (issue
   #116 tracks separating errors from safety). A Conflict someone has overridden is settled, so its ink
   alone says it, on no ground of its own: a note in meta type, quieter than a warning.
 
@@ -318,10 +323,11 @@ scrim turns opaque and lighter (`#6b645c`), because a black scrim vanishes on a 
 ### Named Rules
 
 **The One Damson Rule.** A screen or sheet has exactly one plum-filled action. The one exception is the
-Week, where each dinner card's Cook is its card's primary, an icon in the same fill.
+Week, where each dinner card's Cook is its card's primary, an icon in the same fill. A banner's button,
+on whatever ground, is an outline in the banner's ink and never that action.
 
 **The One Meaning Rule.** A status colour means one thing everywhere: leaf is done or stocked, amber is
-caution or unknown, warn is a safety Conflict or Out, plum is Mise's own mark. A colour never decorates.
+caution or unknown, warn is a safety Conflict or Out, or something lost, plum is Mise's own mark. A colour never decorates.
 
 **The No Hex Rule.** `app.css` uses the tokens only. A colour a screen needs and lacks becomes a new
 token in `tokens.css`, defined in both themes.
@@ -351,7 +357,7 @@ twin about 1.15x larger for the serif styles, and 1.2x larger and one weight hea
 - **Item** (Inter 600, 17px/21px): a thing's name in a list, and the answers that name its state.
 - **Field** (Inter 400, 16px/22px): what's typed in a field, never under 16px, or iOS Safari zooms.
 - **Body** (Inter 400, 15px/22px): running text and explanations.
-- **Button** (Inter 700, 15px/20px): primary, secondary and quiet buttons.
+- **Button** (Inter 700, 15px/20px): primary, secondary, quiet and danger buttons.
 - **Meta** (Inter 400, 14px/19px): the line under a name (servings, sources, counts).
 - **Strip** (Inter 600, 13px/18px): row buttons and the meal strip under a Week card.
 - **Chip** (Inter 700, 12px/16px): chip text.
@@ -431,11 +437,16 @@ Sure-footed and plain: an obvious pill with a clear verb, and only one of them i
 - **Row:** the hairline pill in Control Edge, strip type, 44px. A bare button takes it. When it marks
   the current page it fills Char.
 - **Quiet / Link:** no outline; quiet in Smoked Ink, link in Damson.
-- **Danger:** a Chili outline and text, never a Chili fill.
+- **Danger:** a Chili hairline and text in button type, the same size as primary, never a Chili fill.
+- **In a banner:** a 2px outline in the banner's own ink (Damson Skin, Burnt Honey or Chili) on its
+  ground, in button type, 44px tall. Never the primary's fill, so a banner's action never counts as its
+  screen's one primary.
 - **Icon button:** a 44px circle on Menu Card Shade with a Control Edge hairline; Char-filled while it
   holds something open. The Week card's Cook is the plum-filled variant.
 - **Disabled:** a dashed Control Edge outline in Smoked Ink, never a fill or faded opacity. Its reason
-  is written under it.
+  is written under it; offline, the app header's Ran out and Ask Mise take theirs from the offline
+  banner above them, which they name as their description. In the chat, offline, one line under the
+  composer is the reason for its Send and mic and for the example question in the conversation above.
 - **States:** background and colour change over 120ms (`duration-control`); focus shows the focus ring.
 
 ### Chips
@@ -518,7 +529,9 @@ Leaf check and one sentence.
 - **Do** separate with hairlines (`line`) and raise with a tint (`surface-raised`).
 - **Do** check every screen in Daylight, Kitchen mode and the `?pseudo` locale
   (`bun run screenshot --screens --variants daylight,kitchen,pseudo`).
-- **Do** write a disabled control's reason under it.
+- **Do** write a disabled control's reason under it (the app header's actions, offline, excepted: the
+  offline banner is their reason; and the chat's example question, offline: the line under the
+  composer is its reason).
 
 ### Don't:
 

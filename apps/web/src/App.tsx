@@ -3,6 +3,7 @@ import {
   createComputed,
   createEffect,
   createSignal,
+  createUniqueId,
   For,
   Match,
   on,
@@ -26,6 +27,7 @@ import { KitchenMode } from "./Kitchen";
 import { KitchenDisplaySettings } from "./KitchenDisplays";
 import { MembersSettings } from "./MembersSettings";
 import { setLocale, t } from "./messages";
+import { NeedsConnection } from "./NeedsConnection";
 import { NotificationSettings } from "./Notifications";
 import { createGroceryQueue, keepGroceryLists, keepPlannedRecipes, savedHousehold, saveHousehold } from "./offline";
 import { PantryBanner, PantryPage } from "./Pantry";
@@ -175,8 +177,10 @@ export function App(props: { client: MiseClient; voice?: OpenVoice; updates?: Up
   createComputed(() => loaded.household && setLocale(loaded.household.locale));
   const [online, setOnline] = createSignal(true);
   onCleanup(props.client.onConnection(setOnline));
+  // The offline banner's sentence: offline, the header's actions name it as why they can't be used.
+  const offlineId = createUniqueId();
 
-  keepFresh(
+  const refetch = keepFresh(
     props.client,
     ["household"],
     () => props.client.call("get_household", {}),
@@ -189,6 +193,13 @@ export function App(props: { client: MiseClient; voice?: OpenVoice; updates?: Up
     },
     () => setStatus("error"),
   );
+  // Try again, after a load fails, loads the Household at once: otherwise only a reconnect or a change
+  // notice would, and a phone that stays connected may wait for neither.
+  const [retrying, setRetrying] = createSignal(false);
+  const tryAgain = () => {
+    setRetrying(true);
+    void refetch().finally(() => setRetrying(false));
+  };
 
   const queue = createGroceryQueue(props.client);
   const [pending, setPending] = createSignal<readonly QueuedChange[]>(queue.pending());
@@ -257,27 +268,36 @@ export function App(props: { client: MiseClient; voice?: OpenVoice; updates?: Up
               <Show when={!online()}>
                 <div class="banner banner-amber banner-top" role="status">
                   <Icon name="wifiOff" />
-                  <p>{t("offline.notice")}</p>
+                  <p id={offlineId}>{t("offline.notice")}</p>
                 </div>
               </Show>
               <header class="app-header">
-                {/* On the Week they are icons at the end of its title's line; elsewhere they say what they are. */}
-                <RanOut client={props.client} online={online()} iconOnly={page() === "week"} />
+                {/* On the Week they are icons at the end of its title's line; elsewhere they say what they are.
+                    Offline, the banner above them is their reason, so they don't each say it again. */}
+                <RanOut
+                  client={props.client}
+                  online={online()}
+                  offlineReasonId={offlineId}
+                  iconOnly={page() === "week"}
+                />
                 <Chat
                   iconOnly={page() === "week"}
                   client={props.client}
                   online={online()}
+                  offlineReasonId={offlineId}
                   where={where}
                   voice={props.voice}
                   household={loaded.household}
                 />
               </header>
               <main class="page">
-                {/* A failed refresh keeps the last Household on screen, and any forms with it. Offline, that's expected. */}
+                {/* A failed refresh keeps the last Household on screen, and any forms with it: amber, as
+                    nothing is lost. Offline, that's expected, and the offline banner says so. */}
                 <Show when={status() === "error" && online()}>
-                  <p class="banner banner-warn" role="alert">
-                    {t("app.error")}
-                  </p>
+                  <div class="banner banner-amber" role="alert">
+                    <p>{t("app.refreshFailed")}</p>
+                    <TryAgain online={online()} retrying={retrying()} onClick={tryAgain} />
+                  </div>
                 </Show>
                 <Show when={pending().length > 0}>
                   <p class="banner banner-amber" role="status">
@@ -289,7 +309,7 @@ export function App(props: { client: MiseClient; voice?: OpenVoice; updates?: Up
                 <Show when={refused() > 0}>
                   <div class="banner banner-warn" role="alert">
                     <p>{t("offline.refused")}</p>
-                    <button type="button" class="button-row" onClick={() => queue.dismissRefused()}>
+                    <button type="button" onClick={() => queue.dismissRefused()}>
                       {t("offline.dismiss")}
                     </button>
                   </div>
@@ -374,11 +394,13 @@ export function App(props: { client: MiseClient; voice?: OpenVoice; updates?: Up
         )}
       </Match>
       <Match when={status() === "error"}>
+        {/* Nothing kept on this device and nothing loaded: warn, as there is no Mise at all. */}
         <main class="app">
           <div class="page">
-            <p class="banner banner-warn" role="alert">
-              {t("app.error")}
-            </p>
+            <div class="banner banner-warn" role="alert">
+              <p>{t("app.loadFailed")}</p>
+              <TryAgain online={online()} retrying={retrying()} onClick={tryAgain} />
+            </div>
           </div>
         </main>
       </Match>
@@ -390,6 +412,27 @@ export function App(props: { client: MiseClient; voice?: OpenVoice; updates?: Up
         </main>
       </Match>
     </Switch>
+  );
+}
+
+/**
+ * Try again, in the banner of a load of the Household that failed. Disabled while its load runs
+ * (`retrying`), and offline, with its reason under it: the reconnect loads the Household anyway.
+ */
+function TryAgain(props: { online: boolean; retrying: boolean; onClick: () => void }) {
+  const reasonId = createUniqueId();
+  return (
+    <div class="control">
+      <button
+        type="button"
+        disabled={props.retrying || !props.online}
+        aria-describedby={props.online ? undefined : reasonId}
+        onClick={() => props.onClick()}
+      >
+        {t("app.tryAgain")}
+      </button>
+      <NeedsConnection id={reasonId} online={props.online} />
+    </div>
   );
 }
 
