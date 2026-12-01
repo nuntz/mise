@@ -52,3 +52,11 @@ adds a wrapper that carries them. The layout rules key on those classes: a `.row
 `row-lead`, `row-body` or `row-end` wraps under it at full width, which is how Plan it's day thumb once
 filled its row (#159). The issue's words win over the board's, which can predate the last decision.
 Check it with `bun run screenshot --screens --only <screen>` beside the board, in each of its variants.
+
+## Re-syncing the Design System
+
+Values come from `tokens.css`; the README's prose is kept across a re-sync (ADR 0033), so what it owes
+is in commit messages. Its `tokens.json` records the commit it was last synced at:
+`git log --grep='is due a re-sync' <that commit>..origin/master` lists the merges since that owe one.
+Each change's note names the README sections that no longer read true, and a squash-merged pull
+request holds one note per commit in it. Rewrite every section named, then record the new commit.

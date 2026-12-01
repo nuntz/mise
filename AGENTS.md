@@ -27,7 +27,7 @@ Wording a brief or ticket decides for a screen or the agent: see `docs/agents/ag
 
 ### Design canvases
 
-Drawing a screen's or the app icon's directions on a Claude Design canvas, building the one chosen, or changing a screen a board drew: see `docs/agents/design-canvas.md`.
+Drawing a screen's or the app icon's directions on a Claude Design canvas, building the one chosen, changing a screen a board drew, or re-syncing the Design System: see `docs/agents/design-canvas.md`.
 
 ### Design passes
 
