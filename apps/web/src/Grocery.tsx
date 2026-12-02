@@ -11,7 +11,7 @@ import {
   type StoreSection,
   type TickQueue,
 } from "@mise/domain";
-import { createEffect, createSignal, createUniqueId, For, on, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, createUniqueId, For, on, Show } from "solid-js";
 import type { MiseClient } from "./client";
 import { shortDate } from "./dates";
 import { keepFresh } from "./fresh";
@@ -71,18 +71,38 @@ export function GroceryPage(props: {
     void refetch();
   };
 
-  /** Runs a tool call; on success the change notice refetches the list. */
+  /** Runs a tool call, and says whether it worked; on success the change notice refetches the list. */
   const run = async (call: () => Promise<{ ok: boolean }>) => {
     setBusy(true);
     try {
-      setError(!(await call()).ok);
+      const { ok } = await call();
+      setError(!ok);
+      return ok;
     } catch {
       setError(true);
+      return false;
     } finally {
       setBusy(false);
     }
   };
   const build = () => run(() => props.client.call("build_grocery_list", { date: weekShown() }));
+
+  /** The lines shown, in order down the list. */
+  const lines = () => list()?.sections.flatMap((group) => group.lines) ?? [];
+  // A line removed from the keyboard takes the focus with it, so the line after it, or before it, takes it
+  // once the list shows the line gone. The list is drawn afresh then, so it is found by its id.
+  const [refocus, setRefocus] = createSignal<{ gone: number; to: number }>();
+  const focusOn = createMemo(() => {
+    const after = refocus();
+    return after && !lines().some((line) => line.id === after.gone) ? after.to : undefined;
+  });
+  const remove = async (line: GroceryLine, hadFocus: boolean) => {
+    const at = lines().findIndex((each) => each.id === line.id);
+    const next = lines()[at + 1] ?? lines()[at - 1];
+    const removed = await run(() => props.client.call("remove_grocery_line", { line: line.id }));
+    if (removed && hadFocus && next) setRefocus({ gone: line.id, to: next.id });
+    return removed;
+  };
 
   // Whether Add a line's sheet is open, as the progress bar's "+" opens it.
   const [adding, setAdding] = createSignal(false);
@@ -226,7 +246,11 @@ export function GroceryPage(props: {
                             line={withPendingTick(line, props.pending)}
                             pending={hasPendingTick(line, props.pending)}
                             locale={props.household.locale}
+                            online={props.online}
+                            focus={focusOn() === line.id}
+                            onFocused={() => setRefocus(undefined)}
                             onTick={(have) => props.queue.tick(line.id, have)}
+                            onRemove={(hadFocus) => remove(line, hadFocus)}
                           />
                         )}
                       </For>
@@ -385,13 +409,39 @@ function GroceryLoading() {
 
 /**
  * A line, ticked by a tap anywhere on it: its label holds what it's for and its chip too. The box is named
- * by the quantity and name alone, and described by the rest.
+ * by the quantity and name alone, and described by the rest. A line added by hand has a remove at its end,
+ * outside the label so pressing it never ticks the line; `onRemove` is told whether the remove had the
+ * focus, and says whether the line went. With `focus`, its tick takes the focus.
  */
-function LineView(props: { line: GroceryLine; pending: boolean; locale: string; onTick: (have: boolean) => void }) {
+function LineView(props: {
+  line: GroceryLine;
+  pending: boolean;
+  locale: string;
+  online: boolean;
+  focus: boolean;
+  onFocused: () => void;
+  onTick: (have: boolean) => void;
+  onRemove: (hadFocus: boolean) => Promise<boolean>;
+}) {
   const qtyId = createUniqueId();
   const nameId = createUniqueId();
   const pendingId = createUniqueId();
   const detailsId = createUniqueId();
+  const reasonId = createUniqueId();
+  const byHand = () => props.line.origin === "manual";
+  let box!: HTMLInputElement;
+  createEffect(() => {
+    if (!props.focus) return;
+    box.focus();
+    props.onFocused();
+  });
+  // A second press while the first is sent, or once it worked, would remove a line already gone.
+  let removing = false;
+  const remove = async (event: MouseEvent & { currentTarget: HTMLButtonElement }) => {
+    if (removing) return;
+    removing = true;
+    removing = await props.onRemove(event.currentTarget === document.activeElement);
+  };
   const amounts = () => props.line.amounts.map((amount) => amountText(amount, props.locale)).join(" + ");
   const details = () =>
     [
@@ -408,6 +458,7 @@ function LineView(props: { line: GroceryLine; pending: boolean; locale: string; 
       <label>
         <span class={props.pending ? "tick tick-pending" : "tick"}>
           <input
+            ref={box}
             type="checkbox"
             checked={props.line.have}
             aria-labelledby={`${qtyId} ${nameId}`}
@@ -441,6 +492,20 @@ function LineView(props: { line: GroceryLine; pending: boolean; locale: string; 
           </Show>
         </span>
       </label>
+      <Show when={byHand()}>
+        {/* A line added by hand has no notes, so its notes row says why its remove can't work. */}
+        <NeedsConnection id={reasonId} online={props.online} />
+        <button
+          type="button"
+          class="icon-button line-remove"
+          disabled={!props.online}
+          aria-describedby={props.online ? undefined : reasonId}
+          aria-label={t("grocery.remove", { text: props.line.name })}
+          onClick={(event) => void remove(event)}
+        >
+          <Icon name="close" />
+        </button>
+      </Show>
     </li>
   );
 }

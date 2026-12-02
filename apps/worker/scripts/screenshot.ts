@@ -29,6 +29,7 @@ import {
   type ChatReply,
   describeDeletion,
   describeMemberChange,
+  type GroceryLine,
   type GroceryList,
   HOUSEHOLD_AGENT,
   recipePhotoPath,
@@ -490,6 +491,8 @@ type Screen = {
   path?: string;
   /** Run on the fresh page before it opens the screen's path, such as to route its connection. */
   before?: (page: Page) => Promise<void>;
+  /** Run once it's taken, or has failed: puts back what `before` changed, so the screens after it are as they were. */
+  after?: () => Promise<void>;
   open?: (page: Page) => Promise<void>;
   /** A sheet or kitchen mode over the page: one screenful, as scrolling moves what's underneath. */
   overlay?: boolean;
@@ -758,6 +761,18 @@ function screens(ids: Map<string, number>): Screen[] {
   };
   // Add a line, the progress bar's "+", and its sheet.
   const openAddLine = (page: Page) => page.locator("main .progress .icon-button-primary").click();
+  // A line added by hand to this Week's list for one screen, and taken off again once it's taken.
+  const byHand = { line: 0 };
+  const addByHand = () =>
+    withAgent(async (agent) => {
+      const { startDate } = (await call(agent, "get_week", {})) as Week;
+      byHand.line = ((await call(agent, "add_grocery_line", { date: startDate, text: "2 lemons" })) as GroceryLine).id;
+    });
+  const removeByHand = () =>
+    withAgent(async (agent) => {
+      await call(agent, "remove_grocery_line", { line: byHand.line });
+    });
+  const lineByHand = (page: Page) => page.locator("main .tick-row:has(.line-remove)");
   // A newer build taking over the open page: the first claim is the first install, the second a newer build.
   const newerBuild = (page: Page) =>
     page.evaluate(() => {
@@ -1342,6 +1357,32 @@ function screens(ids: Map<string, number>): Screen[] {
         await page.locator(".sheet .sheet-header .icon-button").click();
       },
     },
+    // A line added by hand, with its remove at its end; then offline and ticked, its remove disabled with
+    // why under the line. Each screen adds the line itself and takes it off once taken.
+    {
+      name: "grocery-line-by-hand",
+      stage: "shopping",
+      before: () => addByHand(),
+      after: removeByHand,
+      open: groceries,
+      focus: (page) => page.locator("main .store-section:has(.line-remove)"),
+    },
+    {
+      name: "grocery-line-by-hand-offline",
+      stage: "shopping",
+      before: async (page) => {
+        await addByHand();
+        await answering({})(page);
+      },
+      after: removeByHand,
+      open: async (page) => {
+        await groceries(page);
+        await lineByHand(page).waitFor();
+        await cutOff(page);
+        await lineByHand(page).locator("input[type='checkbox']").click();
+      },
+      focus: (page) => page.locator("main .store-section:has(.line-remove)"),
+    },
     // Both notices at once, then Next Week's, whose list has only the Staples' (`changeUnderList`).
     { name: "grocery-notices", stage: "changed", open: groceries, focus: pageTop },
     {
@@ -1521,6 +1562,7 @@ async function screenshotEveryScreen(browser: Browser): Promise<string[]> {
           failures.push(`${key}: ${error}`);
         } finally {
           await context.close();
+          await screen.after?.();
         }
       }
     }

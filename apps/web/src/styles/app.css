@@ -2077,6 +2077,7 @@ fieldset > .toggle-chip {
 
 .tick-row .tick-details {
   grid-column: 3;
+  grid-row: 2;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -2174,6 +2175,38 @@ fieldset > .toggle-chip {
 .line-meta {
   font: var(--type-strip);
   font-weight: 400;
+  color: var(--ink-muted);
+}
+
+/* A line added by hand has its remove at its end, over the line's tap area so a press never ticks it, with
+ * its name kept clear of it. Having no notes, its notes row is where the remove says why it can't work
+ * offline: not a note, so it stays when the line is ticked. The row keeps that line's room while online,
+ * so the lines under it don't move when the connection drops. */
+.tick-row:has(> .line-remove) {
+  padding-inline-end: calc(var(--touch-min) + var(--space-2));
+}
+
+.tick-row:has(> .line-remove)::after,
+.tick-row > .control-reason {
+  grid-column: 3;
+  grid-row: 2;
+}
+
+.tick-row:has(> .line-remove)::after {
+  content: "\00a0";
+  font: var(--type-meta);
+}
+
+/* Quiet, and square to its corners: a press anywhere in its touch-min square removes, where a round button's
+ * corners would tick the line under them. */
+.line-remove {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  margin-block: auto;
+  border-color: transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
   color: var(--ink-muted);
 }
 
