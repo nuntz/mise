@@ -204,15 +204,8 @@ export function GroceryPage(props: {
             <Show when={adding()}>
               <AddLine onAdd={(text) => props.queue.add(shown().startDate, text)} />
             </Show>
-            <Show when={shown().planChanged}>
-              <p class="banner banner-amber" role="alert">
-                {t("grocery.planChanged")}
-              </p>
-            </Show>
-            <Show when={shown().staplesChanged}>
-              <p class="banner banner-amber" role="alert">
-                {t("grocery.staplesChanged")}
-              </p>
+            <Show when={shown().planChanged || shown().staplesChanged}>
+              <ChangeNotice list={shown()} online={props.online} busy={busy()} onRebuild={build} />
             </Show>
             <div>
               <For each={shown().sections}>
@@ -272,6 +265,35 @@ export function GroceryPage(props: {
         )}
       </Show>
     </section>
+  );
+}
+
+/**
+ * What changed under the list since it was built, with Rebuild beside it: a status, as it says how the list
+ * stands rather than that something failed. Its Rebuild is the banner's outline, never the screen's
+ * primary, disabled while a build runs (`busy`) and, with its reason under it, offline.
+ */
+function ChangeNotice(props: { list: GroceryList; online: boolean; busy: boolean; onRebuild: () => void }) {
+  const reasonId = createUniqueId();
+  const sentence = () =>
+    props.list.planChanged
+      ? t(props.list.staplesChanged ? "grocery.planAndStaplesChanged" : "grocery.planChanged")
+      : t("grocery.staplesChanged");
+  return (
+    <div class="banner banner-amber" role="status">
+      <p>{sentence()}</p>
+      <div class="control">
+        <button
+          type="button"
+          disabled={props.busy || !props.online}
+          aria-describedby={props.online ? undefined : reasonId}
+          onClick={() => props.onRebuild()}
+        >
+          {t("grocery.rebuild")}
+        </button>
+        <NeedsConnection id={reasonId} online={props.online} />
+      </div>
+    </div>
   );
 }
 

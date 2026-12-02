@@ -399,8 +399,8 @@ async function goShopping(agent: AgentClient, ids: Map<string, number>) {
 }
 
 /**
- * Both notices on this Week's list: Cumin out since it was built, and two Guests at Tuesday's dinner.
- * Next Week's list, built before Cumin ran out on an unchanged plan, carries the Staples' notice alone.
+ * This Week's list's notice names the plan and the Staples: Cumin out since it was built, and two Guests
+ * at Tuesday's dinner. Next Week's list, built before Cumin ran out on an unchanged plan, names the Staples alone.
  */
 async function changeUnderList(agent: AgentClient) {
   const thisWeek = (await call(agent, "get_week", {})) as Week;
@@ -1337,8 +1337,21 @@ function screens(ids: Map<string, number>): Screen[] {
         await page.locator("main form.slot-form button[type='submit']").click();
       },
     },
-    // Both notices at once, then Next Week's, whose list has only the Staples' (`changeUnderList`).
+    // The notice naming the plan and the Staples both; offline, its Rebuild disabled with its reason
+    // under it; then Next Week's, whose list has only the Staples changed (`changeUnderList`).
     { name: "grocery-notices", stage: "changed", open: groceries, focus: pageTop },
+    {
+      name: "grocery-notices-offline",
+      stage: "changed",
+      before: answering({}),
+      open: async (page) => {
+        await groceries(page);
+        await page.locator("main .tick-row").first().waitFor();
+        await cutOff(page);
+        await page.locator("main .banner .control-reason").waitFor();
+      },
+      focus: (page) => page.locator("main .banner", { has: page.locator(".control-reason") }),
+    },
     {
       name: "grocery-next-staples-changed",
       stage: "changed",

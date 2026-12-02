@@ -267,8 +267,8 @@ const en = {
   "grocery.noneNext": "No Grocery List for Next Week yet.",
   "grocery.build": "Build the Grocery List",
   "grocery.rebuild": "Rebuild",
-  "grocery.planChanged":
-    "The plan changed since this list was built. Rebuild it to catch up; your ticks and added lines stay.",
+  "grocery.planChanged": "The plan changed since this list was built.",
+  "grocery.planAndStaplesChanged": "The plan and the Staples changed since this list was built.",
   "grocery.for": "For {recipes}",
   "grocery.andSome": "and some to taste",
   "grocery.some": "some, to taste",
@@ -290,7 +290,7 @@ const en = {
   "grocery.progressLabel": "Lines ticked",
   "grocery.moveUp": "Move {section} up",
   "grocery.moveDown": "Move {section} down",
-  "grocery.staplesChanged": "Some Staples have run low or out since this list was built. Rebuild it to add them.",
+  "grocery.staplesChanged": "Some Staples ran low or out since this list was built.",
   "grocery.staple": "Staple",
 
   "pantry.bannerOne": "Pantry check: 1 Staple",
