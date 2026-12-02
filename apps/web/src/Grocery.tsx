@@ -606,9 +606,9 @@ function sectionName(section: StoreSection | "other"): string {
  * Add a line: a sheet that adds one line after another, each queued like a tick, so it can be added offline.
  * Its title names its field. Adding empties the field and keeps the focus in it for the next; Close or
  * Escape closes it, and the sheet gives the focus back to the "+" that opened it. Under the field, a status
- * says what became of the last line added: added, then the Store Section it went in once Mise answers, or
- * offline that it goes in one when the connection comes back. `onAdd` returns the key it is queued under,
- * and `addedTo` the section the line added under a key is in, once Mise has answered.
+ * says what became of the last line added: added, then the Store Section it went in once Mise answers; added
+ * offline, that it goes in one when the connection comes back, until Mise answers it. `onAdd` returns the key
+ * it is queued under, and `addedTo` the section the line added under a key is in, once Mise has answered.
  */
 function AddLineSheet(props: {
   online: boolean;
@@ -617,7 +617,8 @@ function AddLineSheet(props: {
   onClose: () => void;
 }) {
   const [text, setText] = createSignal("");
-  const [last, setLast] = createSignal<{ text: string; key: string }>();
+  // The last line added, and whether it was queued offline then: the status says what was true as it was added.
+  const [last, setLast] = createSignal<{ text: string; key: string; offline: boolean }>();
   let field: HTMLInputElement | undefined;
 
   const add = (event: SubmitEvent) => {
@@ -626,7 +627,7 @@ function AddLineSheet(props: {
     field?.focus();
     const line = text().trim();
     if (!line) return;
-    setLast({ text: line, key: props.onAdd(line) });
+    setLast({ text: line, key: props.onAdd(line), offline: !props.online });
     setText("");
   };
 
@@ -635,7 +636,7 @@ function AddLineSheet(props: {
     if (!added) return "";
     const section = props.addedTo(added.key);
     if (section) return t("grocery.addedTo", { text: added.text, section });
-    return t(props.online ? "grocery.added" : "grocery.addedOffline", { text: added.text });
+    return t(added.offline ? "grocery.addedOffline" : "grocery.added", { text: added.text });
   };
 
   const titleId = createUniqueId();

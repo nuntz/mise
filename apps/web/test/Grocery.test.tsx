@@ -616,11 +616,12 @@ test("Add a line's sheet says under its field that the line was added, then its 
   await waitFor(() => expect(status.textContent).toBe("Added “eggs” to Dairy."));
 });
 
-test("offline, Add a line's sheet says the line goes in its section when the connection comes back, then which", async () => {
+test("offline, Add a line's sheet says the line goes in its section when the connection comes back, until Mise says which", async () => {
+  const answers: ((result: ToolResult<unknown>) => void)[] = [];
   let shown = list;
   const { client, goOffline, goOnline } = fakeClient({
     get_grocery_list: () => ({ ok: true, value: shown }),
-    add_grocery_line: () => ({ ok: true, value: eggs }),
+    add_grocery_line: () => new Promise((resolve) => answers.push(resolve)),
   });
   const user = await openGroceryList(client);
   await screen.findByRole("checkbox", { name: "3 clove garlic" });
@@ -631,9 +632,16 @@ test("offline, Add a line's sheet says the line goes in its section when the con
   await user.type(within(sheet).getByRole("textbox", { name: "Add a line" }), "eggs{Enter}");
 
   const status = within(sheet).getByRole("status");
-  expect(status.textContent).toBe("Added “eggs”. It goes in its section when the connection comes back.");
+  const offline = "Added “eggs”. It goes in its section when the connection comes back.";
+  expect(status.textContent).toBe(offline);
   shown = withEggs;
   goOnline();
+  // Back online, the line is sent, and it was added offline until Mise answers it.
+  await waitFor(() => expect(answers).toHaveLength(1));
+  expect(status.textContent).toBe(offline);
+
+  answers[0]?.({ ok: true, value: eggs });
+
   await waitFor(() => expect(status.textContent).toBe("Added “eggs” to Dairy."));
 });
 
