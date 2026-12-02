@@ -230,15 +230,8 @@ export function GroceryPage(props: {
       <Show when={list()}>
         {(shown) => (
           <>
-            <Show when={shown().planChanged}>
-              <p class="banner banner-amber" role="alert">
-                {t("grocery.planChanged")}
-              </p>
-            </Show>
-            <Show when={shown().staplesChanged}>
-              <p class="banner banner-amber" role="alert">
-                {t("grocery.staplesChanged")}
-              </p>
+            <Show when={shown().planChanged || shown().staplesChanged}>
+              <ChangeNotice list={shown()} online={props.online} busy={busy()} onRebuild={build} />
             </Show>
             <div>
               <For each={shown().sections}>
@@ -250,6 +243,10 @@ export function GroceryPage(props: {
                         count={group.lines.filter((line) => !withPendingTick(line, props.pending).have).length}
                       />
                     </div>
+                    {/* Once for Other's Unresolved lines, not on each of them. */}
+                    <Show when={group.lines.some(isUnresolved)}>
+                      <p class="meta">{t("grocery.unresolvedLines")}</p>
+                    </Show>
                     <ul class="tick-list">
                       <For each={group.lines}>
                         {(line) => (
@@ -312,6 +309,35 @@ export function GroceryPage(props: {
         )}
       </Show>
     </section>
+  );
+}
+
+/**
+ * What changed under the list since it was built, with Rebuild beside it: a status, as it says how the list
+ * stands rather than that something failed. Its Rebuild is the banner's outline, never the screen's
+ * primary, disabled while a build runs (`busy`) and, with its reason under it, offline.
+ */
+function ChangeNotice(props: { list: GroceryList; online: boolean; busy: boolean; onRebuild: () => void }) {
+  const reasonId = createUniqueId();
+  const sentence = () =>
+    props.list.planChanged
+      ? t(props.list.staplesChanged ? "grocery.planAndStaplesChanged" : "grocery.planChanged")
+      : t("grocery.staplesChanged");
+  return (
+    <div class="banner banner-amber" role="status">
+      <p>{sentence()}</p>
+      <div class="control">
+        <button
+          type="button"
+          disabled={props.busy || !props.online}
+          aria-describedby={props.online ? undefined : reasonId}
+          onClick={() => props.onRebuild()}
+        >
+          {t("grocery.rebuild")}
+        </button>
+        <NeedsConnection id={reasonId} online={props.online} />
+      </div>
+    </div>
   );
 }
 
@@ -456,16 +482,8 @@ function LineView(props: {
     removing = await props.onRemove(event.currentTarget === document.activeElement);
   };
   const amounts = () => props.line.amounts.map((amount) => amountText(amount, props.locale)).join(" + ");
-  const details = () =>
-    [
-      props.line.recipes.length > 0 &&
-        t("grocery.for", {
-          recipes: new Intl.ListFormat(props.locale, { type: "conjunction" }).format(
-            props.line.recipes.map((recipe) => recipe.title),
-          ),
-        }),
-      props.line.origin === "recipe" && props.line.item === null && t("grocery.asWritten"),
-    ].filter((detail): detail is string => typeof detail === "string");
+  const recipes = () =>
+    new Intl.ListFormat(props.locale, { type: "conjunction" }).format(props.line.recipes.map((recipe) => recipe.title));
   return (
     <li class="tick-row">
       <label>
@@ -499,7 +517,13 @@ function LineView(props: {
           </Show>
         </span>
         <span class="tick-details" id={detailsId}>
-          <For each={details()}>{(detail) => <span class="line-meta">{detail}</span>}</For>
+          <Show when={props.line.recipes.length > 0}>
+            <span class="line-meta">{t("grocery.for", { recipes: recipes() })}</span>
+          </Show>
+          <Show when={isUnresolved(props.line)}>
+            {/* Unseen between the stacked notes, but heard: "For Dal Unresolved", not "For DalUnresolved". */}{" "}
+            <span class="chip chip-amber">{t("recipe.unresolved")}</span>
+          </Show>
           <Show when={props.line.origin === "staple"}>
             <span class="chip">{t("grocery.staple")}</span>
           </Show>
@@ -521,6 +545,11 @@ function LineView(props: {
       </Show>
     </li>
   );
+}
+
+/** A line from an Unresolved Ingredient: as its Recipe writes it, since Mise can't scale it (ADR 0015). */
+function isUnresolved(line: GroceryLine): boolean {
+  return line.origin === "recipe" && line.item === null;
 }
 
 /** Whether a tick of the line is waiting to sync. */

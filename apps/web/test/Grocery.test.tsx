@@ -242,9 +242,83 @@ test("lines are grouped by Store Section, with what they're for, and say when th
   }) as HTMLInputElement;
   expect(salt.checked).toBe(true);
 
-  expect(screen.getByRole("alert").textContent).toContain("The plan changed since this list was built.");
-  await user.click(screen.getByRole("button", { name: "Rebuild" }));
-  expect(calls.filter((call) => call.name === "build_grocery_list")).toHaveLength(1);
+  const notice = changeNotice("The plan changed since this list was built.");
+  await user.click(within(notice).getByRole("button", { name: "Rebuild" }));
+  expect(calls.filter((call) => call.name === "build_grocery_list").map((call) => call.input)).toEqual([
+    { date: currentWeek(new Date(), household).startDate },
+  ]);
+});
+
+/** The notice that says what changed since the list was built, found by its sentence: a status, not an alert. */
+function changeNotice(sentence: string): HTMLElement {
+  const notice = screen.getByText(sentence).closest<HTMLElement>("[role='status']");
+  if (!notice) throw new Error(`"${sentence}" is not in a status`);
+  return notice;
+}
+
+test("with the plan and the Staples both changed, one status says so, and its Rebuild rebuilds the Week shown", async () => {
+  const thisWeek = currentWeek(new Date(), household).startDate;
+  const { client, calls } = fakeClient({
+    get_grocery_list: () => ({ ok: true, value: { ...list, staplesChanged: true } }),
+  });
+  const user = await openGroceryList(client);
+  await screen.findByRole("checkbox", { name: "3 clove garlic" });
+  await user.click(screen.getByRole("button", { name: "Next Week" }));
+
+  const sentence = "The plan and the Staples changed since this list was built.";
+  await screen.findByText(sentence);
+  expect(screen.getAllByText(/since this list was built\.$/)).toHaveLength(1);
+  expect(screen.queryByRole("alert")).toBeNull();
+  await user.click(within(changeNotice(sentence)).getByRole("button", { name: "Rebuild" }));
+  expect(calls.filter((call) => call.name === "build_grocery_list").map((call) => call.input)).toEqual([
+    { date: addDays(thisWeek, 7) },
+  ]);
+});
+
+test("a line Mise couldn't scale is marked Unresolved, heard with its tick, and nothing asks to resolve it", async () => {
+  const { client } = fakeClient();
+  await openGroceryList(client);
+
+  const tortillas = await screen.findByRole("checkbox", { name: "8 corn tortillas" });
+  expect(description(tortillas)).toBe("For Dal and Tacos Unresolved");
+  expect(within(screen.getByRole("region", { name: "Produce" })).queryByText("Unresolved")).toBeNull();
+  expect(screen.queryByText(/Resolve the Ingredient/)).toBeNull();
+});
+
+test("Other says once, under its heading, what Unresolved means, however many lines it marks", async () => {
+  const shiso: GroceryLine = { ...garlic, id: 6, item: null, name: "10 shiso leaves", amounts: [] };
+  const twoUnresolved: GroceryList = {
+    ...list,
+    sections: list.sections.map((group) =>
+      group.section === "other" ? { ...group, lines: [...group.lines, shiso] } : group,
+    ),
+  };
+  const { client } = fakeClient({ get_grocery_list: () => ({ ok: true, value: twoUnresolved }) });
+  await openGroceryList(client);
+
+  const other = await screen.findByRole("region", { name: "Other" });
+  expect(within(other).getAllByText("Unresolved")).toHaveLength(2);
+  const note = screen.getByText("Lines marked Unresolved are as the Recipe writes them, not scaled to who's eating.");
+  expect(note.closest("section")).toBe(other);
+});
+
+test("Other with only lines added by hand says nothing of Unresolved", async () => {
+  const candles: GroceryLine = {
+    ...garlic,
+    id: 6,
+    origin: "manual",
+    item: null,
+    name: "Birthday candles",
+    amounts: [],
+    recipes: [],
+  };
+  const handOnly: GroceryList = { ...list, sections: [{ section: "other", lines: [candles] }] };
+  const { client } = fakeClient({ get_grocery_list: () => ({ ok: true, value: handOnly }) });
+  await openGroceryList(client);
+
+  const other = await screen.findByRole("region", { name: "Other" });
+  expect(within(other).getByRole("checkbox", { name: "Birthday candles" })).toBeTruthy();
+  expect(screen.queryByText(/Unresolved/)).toBeNull();
 });
 
 test("a Store Section counts down the lines left in it, to a check once none are, a tick waiting to sync too", async () => {
@@ -289,7 +363,7 @@ test("ticking a line sets its Have Tick, as of now", async () => {
   expect(Date.parse(String(tick?.at))).toBeGreaterThanOrEqual(before);
 });
 
-test("a line ticks from anywhere along it: what it's for, its note and its Staple chip too", async () => {
+test("a line ticks from anywhere along it: what it's for, its Unresolved chip and its Staple chip too", async () => {
   const withStaple: GroceryList = {
     ...list,
     sections: [
@@ -307,7 +381,7 @@ test("a line ticks from anywhere along it: what it's for, its note and its Stapl
 
   await user.click(within(await screen.findByRole("region", { name: "Produce" })).getByText("For Dal and Tacos"));
   await waitFor(() => expect(ticks()).toMatchObject([{ line: 1, have: true }]));
-  await user.click(within(screen.getByRole("region", { name: "Other" })).getByText(/^As the Recipe writes it/));
+  await user.click(within(screen.getByRole("region", { name: "Other" })).getByText("Unresolved"));
   await waitFor(() => expect(ticks()).toMatchObject([{ line: 1 }, { line: 4, have: true }]));
   await user.click(within(screen.getByRole("region", { name: "Pantry" })).getByText("Staple"));
   await waitFor(() => expect(ticks()).toMatchObject([{ line: 1 }, { line: 4 }, { line: 5, have: true }]));
@@ -540,8 +614,10 @@ test("offline, ticks and added lines show at once, wait as changes to sync, and 
   const waiting = screen.getByRole("region", { name: "Waiting to sync" });
   await user.click(within(waiting).getByRole("checkbox", { name: "2 lemons" }));
   expect(screen.getByText("3 changes waiting to sync")).toBeTruthy();
-  // Rebuilding needs the household, so it waits for the connection.
-  expect((screen.getByRole("button", { name: "Rebuild" }) as HTMLButtonElement).disabled).toBe(true);
+  // Rebuilding needs the household, so it waits for the connection, from the header and the notice alike.
+  for (const rebuild of screen.getAllByRole("button", { name: "Rebuild" })) {
+    expect((rebuild as HTMLButtonElement).disabled).toBe(true);
+  }
   const writes = () => calls.filter((call) => call.name === "set_have_tick" || call.name === "add_grocery_line");
   expect(writes()).toEqual([]);
 
@@ -562,7 +638,10 @@ function description(control: HTMLElement): string | null {
 }
 
 test("offline, Rebuild and the walking order's moves say they need a connection, and work again on reconnecting", async () => {
-  const { client, goOffline, goOnline } = fakeClient();
+  // Nothing changed under the list, so the header's Rebuild is its only one.
+  const { client, goOffline, goOnline } = fakeClient({
+    get_grocery_list: () => ({ ok: true, value: { ...list, planChanged: false } }),
+  });
   const user = await openGroceryList(client);
   const rebuild = await screen.findByRole("button", { name: "Rebuild" });
   await user.click(screen.getByRole("button", { name: "Walking order" }));
@@ -583,6 +662,26 @@ test("offline, Rebuild and the walking order's moves say they need a connection,
   await waitFor(() => expect(rebuild).toHaveProperty("disabled", false));
   expect(description(rebuild)).toBeNull();
   expect(screen.queryByText("Needs a connection.")).toBeNull();
+});
+
+test("offline, the notice's Rebuild says it needs a connection, and works again on reconnecting", async () => {
+  const { client, goOffline, goOnline } = fakeClient();
+  await openGroceryList(client);
+  const sentence = "The plan changed since this list was built.";
+  await screen.findByText(sentence);
+  const rebuild = within(changeNotice(sentence)).getByRole("button", { name: "Rebuild" });
+  expect(description(rebuild)).toBeNull();
+
+  goOffline();
+
+  await waitFor(() => expect(rebuild).toHaveProperty("disabled", true));
+  expect(description(rebuild)).toBe("Needs a connection.");
+  expect(within(changeNotice(sentence)).getByText("Needs a connection.")).toBeTruthy();
+
+  goOnline();
+
+  await waitFor(() => expect(rebuild).toHaveProperty("disabled", false));
+  expect(description(rebuild)).toBeNull();
 });
 
 test("offline, a line added by hand says its remove needs a connection, ticked or not, and one waiting to sync has none", async () => {
@@ -826,5 +925,6 @@ test("a Staple's line says so, and the list says when Staples have run low since
 
   const pantry = await screen.findByRole("region", { name: "Pantry" });
   expect(within(pantry).getByText("Staple")).toBeTruthy();
-  expect(screen.getByRole("alert").textContent).toContain("Some Staples have run low or out");
+  expect(changeNotice("Some Staples ran low or out since this list was built.")).toBeTruthy();
+  expect(screen.queryByRole("alert")).toBeNull();
 });
