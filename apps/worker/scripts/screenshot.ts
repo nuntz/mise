@@ -800,6 +800,12 @@ function screens(ids: Map<string, number>): Screen[] {
       value: list && { ...list, sections: list.sections.map((group) => ({ ...group, lines: group.lines.map(had) })) },
     };
   };
+  // The Week's list as the household answers it once built for a Week with no dinner planned and no Staple due:
+  // built, with nothing on it and nothing changed under it.
+  const builtEmpty: Answer = async ([, input]) => {
+    const list = (await withAgent((agent) => call(agent, "get_grocery_list", input))) as GroceryList | null;
+    return { ok: true, value: list && { ...list, planChanged: false, staplesChanged: false, sections: [] } };
+  };
   // A newer build taking over the open page: the first claim is the first install, the second a newer build.
   const newerBuild = (page: Page) =>
     page.evaluate(() => {
@@ -1289,6 +1295,14 @@ function screens(ids: Map<string, number>): Screen[] {
         await cutOff(page);
         await groceryTab(1)(page);
       },
+      focus: pageTop,
+    },
+    {
+      // A list built with nothing on it: laid out as a Week with no list, with Add a line its primary.
+      name: "grocery-built-empty",
+      stage: "shopping",
+      before: answering({ "callTool:get_grocery_list": builtEmpty }),
+      open: groceries,
       focus: pageTop,
     },
     {
