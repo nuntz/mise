@@ -39,6 +39,11 @@ export type TickQueue = {
   add(date: LocalDate, text: string): string;
   /** Sets the Have Tick of a line added under `key` and not added yet. */
   tickAdded(key: string, have: boolean): void;
+  /**
+   * The line the household added for the add under `key`, once it answered: known for as long as this
+   * queue lives, not kept on the device. Listeners hear of it as the add leaves what is pending.
+   */
+  added(key: string): number | undefined;
   /** The changes not yet sent, oldest first. */
   pending(): readonly QueuedChange[];
   /** The changes the household refused since last dismissed, such as a tick on a line a rebuild removed. */
@@ -61,6 +66,8 @@ export function createTickQueue(options: {
   const newKey = options.newKey ?? (() => crypto.randomUUID());
   let changes = storage.load();
   let refused: QueuedChange[] = [];
+  // Each answered add's line, by its key.
+  const added = new Map<string, number>();
   const listeners = new Set<() => void>();
   // The flush under way, if any: a second one waits for it rather than sending the same change again.
   let flushing: Promise<void> | null = null;
@@ -85,6 +92,8 @@ export function createTickQueue(options: {
     tickAdded(key, have) {
       save([...changes, { kind: "tickAdded", key, have, at: now().toISOString() }]);
     },
+
+    added: (key) => added.get(key),
 
     pending: () => changes,
 
@@ -133,6 +142,7 @@ export function createTickQueue(options: {
         save(change.kind === "add" ? rest.filter((later) => !follows(later, change.key)) : rest);
       } else if (change.kind === "add" && outcome.line !== undefined) {
         const line = outcome.line;
+        added.set(change.key, line);
         save(
           rest.map((later) =>
             follows(later, change.key) ? { kind: "tick", line, have: later.have, at: later.at } : later,

@@ -469,6 +469,96 @@ test("Add a line's sheet adds one line after another, staying open with its fiel
   expect(field.value).toBe("");
 });
 
+const eggs: GroceryLine = { ...garlic, id: 9, origin: "manual", item: "egg", name: "eggs", amounts: [], recipes: [] };
+/** `list` with eggs added, which Mise puts in Dairy. */
+const withEggs: GroceryList = {
+  ...list,
+  sections: [
+    list.sections[0],
+    { section: "dairy", lines: [eggs] },
+    ...list.sections.slice(1),
+  ] as GroceryList["sections"],
+};
+
+test("Add a line's sheet says under its field that the line was added, then its Store Section once Mise answers", async () => {
+  const answers: ((result: ToolResult<unknown>) => void)[] = [];
+  let shown = list;
+  const { client, notify } = fakeClient({
+    get_grocery_list: () => ({ ok: true, value: shown }),
+    add_grocery_line: () => new Promise((resolve) => answers.push(resolve)),
+  });
+  const user = await openGroceryList(client);
+  await user.click(await screen.findByRole("button", { name: "Add a line" }));
+  const sheet = screen.getByRole("dialog", { name: "Add a line" });
+  const field = within(sheet).getByRole("textbox", { name: "Add a line" });
+
+  await user.type(field, "eggs{Enter}");
+
+  const status = within(sheet).getByRole("status");
+  expect(status.textContent).toBe("Added “eggs”.");
+  expect(field.compareDocumentPosition(status) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  // The list shows a line of eggs before Mise answers; which line is this one, only its answer says.
+  shown = withEggs;
+  notify("grocery");
+  await screen.findByRole("checkbox", { name: "eggs", hidden: true });
+  expect(status.textContent).toBe("Added “eggs”.");
+
+  await waitFor(() => expect(answers).toHaveLength(1));
+  answers[0]?.({ ok: true, value: eggs });
+
+  await waitFor(() => expect(status.textContent).toBe("Added “eggs” to Dairy."));
+});
+
+test("offline, Add a line's sheet says the line goes in its section when the connection comes back, then which", async () => {
+  let shown = list;
+  const { client, goOffline, goOnline } = fakeClient({
+    get_grocery_list: () => ({ ok: true, value: shown }),
+    add_grocery_line: () => ({ ok: true, value: eggs }),
+  });
+  const user = await openGroceryList(client);
+  await screen.findByRole("checkbox", { name: "3 clove garlic" });
+  goOffline();
+  await user.click(screen.getByRole("button", { name: "Add a line" }));
+  const sheet = screen.getByRole("dialog", { name: "Add a line" });
+
+  await user.type(within(sheet).getByRole("textbox", { name: "Add a line" }), "eggs{Enter}");
+
+  const status = within(sheet).getByRole("status");
+  expect(status.textContent).toBe("Added “eggs”. It goes in its section when the connection comes back.");
+  shown = withEggs;
+  goOnline();
+  await waitFor(() => expect(status.textContent).toBe("Added “eggs” to Dairy."));
+});
+
+test("each line added in Add a line's sheet replaces the last one's words, and closing the sheet clears them", async () => {
+  const candles: GroceryLine = { ...eggs, id: 10, item: null, name: "Birthday candles" };
+  const both: GroceryList = {
+    ...withEggs,
+    sections: withEggs.sections.map((group) =>
+      group.section === "other" ? { ...group, lines: [...group.lines, candles] } : group,
+    ),
+  };
+  const { client } = fakeClient({
+    get_grocery_list: () => ({ ok: true, value: both }),
+    add_grocery_line: (input) => ({ ok: true, value: input.text === "eggs" ? eggs : candles }),
+  });
+  const user = await openGroceryList(client);
+  await user.click(await screen.findByRole("button", { name: "Add a line" }));
+  const sheet = screen.getByRole("dialog", { name: "Add a line" });
+  const field = within(sheet).getByRole("textbox", { name: "Add a line" });
+
+  await user.type(field, "eggs{Enter}");
+  await waitFor(() => expect(within(sheet).getByRole("status").textContent).toBe("Added “eggs” to Dairy."));
+  await user.type(field, "Birthday candles{Enter}");
+
+  await waitFor(() => expect(within(sheet).getByRole("status").textContent).toBe("Added “Birthday candles” to Other."));
+  expect(within(sheet).queryByText(/eggs/)).toBeNull();
+
+  await user.click(within(sheet).getByRole("button", { name: "Close" }));
+  await user.click(screen.getByRole("button", { name: "Add a line" }));
+  expect(within(screen.getByRole("dialog", { name: "Add a line" })).getByRole("status").textContent).toBe("");
+});
+
 test("Close and Escape close Add a line's sheet and give the focus back to Add a line", async () => {
   const { client } = fakeClient();
   const user = await openGroceryList(client);
