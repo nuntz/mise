@@ -291,7 +291,8 @@ test("a change made offline that the household refuses says so, as an error, abo
   });
   render(() => <App client={fake.client} />);
 
-  const said = "A change made offline couldn't be saved. Its line may have gone when the list was rebuilt.";
+  const said =
+    "A change made offline couldn't be saved. Its line may have been removed, or gone when the list was rebuilt.";
   const refused = await alertSaying(said);
   // A change lost: warn.
   expect(tone(refused)).toBe("error");

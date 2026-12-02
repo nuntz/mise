@@ -127,8 +127,8 @@ button .icon {
  * primary, secondary and danger the control's height. Disabled is none of them: a dashed outline in
  * muted text, never a fill. A screen or sheet has one primary, with one exception: on the Week, beside
  * its own, each dinner card's Cook is its card's primary, an icon in the same fill
- * (`.icon-button-primary`). A banner's button is an outline in the banner's ink (see Banners) and
- * never counts as the screen's primary. */
+ * (`.icon-button-primary`), as the Grocery List's own primary, Add a line, is. A banner's button is an
+ * outline in the banner's ink (see Banners) and never counts as the screen's primary. */
 
 button:disabled,
 button[aria-disabled="true"] {
@@ -499,6 +499,17 @@ details[open] > summary::after {
   margin: 0;
   font: var(--type-meta);
   color: var(--ink-muted);
+}
+
+/* A field and, close under it, what became of what was last entered in it, such as Add a line's: there
+ * before anything is entered, so a screen reader hears it change, and taking no room until then. */
+.field-status {
+  display: flex;
+  flex-direction: column;
+}
+
+.field-status > [role="status"]:not(:empty) {
+  margin-top: var(--space-2);
 }
 
 /* Under the Week's Propose or Re-roll: why it can't work, or Re-roll's hint, then the Use it up line, all
@@ -1055,6 +1066,14 @@ fieldset > .toggle-chip {
 .sk-item {
   height: 17px;
   width: 52%;
+}
+
+/* What a line is for, a line of its type under the name, as most lines have. */
+.sk-details {
+  grid-column: 3;
+  font: var(--type-strip);
+  height: 1lh;
+  width: 44%;
 }
 
 .tick-row:nth-child(even) .sk-item {
@@ -2013,17 +2032,21 @@ fieldset > .toggle-chip {
   margin-top: var(--space-2);
 }
 
-/* A section's lines share their columns, so quantities and names line up down the list. */
+/* A section's lines share their columns, so quantities and names line up down the list. The gap between
+ * columns is the list's: a row's own would take half of it out of the tracks either side, leaving the
+ * quantity narrower than --qty and the tick wider than its track. */
 .tick-list {
   display: grid;
   grid-template-columns: var(--space-8) var(--qty) minmax(0, 1fr);
+  column-gap: var(--space-3);
 }
 
 .tick-row {
+  position: relative;
   display: grid;
   grid-column: 1 / -1;
   grid-template-columns: subgrid;
-  gap: var(--space-1) var(--space-3);
+  row-gap: var(--space-1);
   align-items: center;
   min-height: calc(var(--control) + var(--space-2));
   padding: var(--space-2) 0;
@@ -2036,8 +2059,17 @@ fieldset > .toggle-chip {
   color: inherit;
 }
 
+/* A line ticks from anywhere along it, as a checkbox's row does: its label holds what it's for and its
+ * chip, and its tap area stretches over the row, the gaps between its columns and its padding too. */
+.tick-row > label::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
 .tick-row .tick-details {
   grid-column: 3;
+  grid-row: 2;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -2050,6 +2082,8 @@ fieldset > .toggle-chip {
   height: var(--space-8);
 }
 
+/* Mid-shop, the eye goes to what's left: a line still to get is ringed in muted ink, its strongest mark,
+ * and a ticked line's disc steps back to the soft leaf fill with a leaf check. */
 .tick input {
   appearance: none;
   position: absolute;
@@ -2057,7 +2091,7 @@ fieldset > .toggle-chip {
   width: 100%;
   height: 100%;
   margin: 0;
-  border: 2px solid var(--line-control);
+  border: 2px solid var(--ink-muted);
   border-radius: 50%;
   background: transparent;
   cursor: pointer;
@@ -2067,8 +2101,8 @@ fieldset > .toggle-chip {
 }
 
 .tick input:checked {
-  border-color: var(--leaf);
-  background: var(--leaf);
+  border-color: var(--leaf-soft);
+  background: var(--leaf-soft);
 }
 
 /* The tick draws its check with an icon, not the checkbox's own mark. */
@@ -2083,7 +2117,7 @@ fieldset > .toggle-chip {
   height: var(--icon-button);
   margin: auto;
   pointer-events: none;
-  color: var(--on-leaf);
+  color: var(--leaf);
   stroke-width: 3;
   visibility: hidden;
 }
@@ -2125,8 +2159,9 @@ fieldset > .toggle-chip {
   text-decoration: line-through;
 }
 
+/* A ticked line's notes are hidden but keep their room, so ticking never moves the lines under the thumb. */
 .tick-row:has(input:checked) .line-meta {
-  display: none;
+  visibility: hidden;
 }
 
 .line-meta {
@@ -2135,16 +2170,65 @@ fieldset > .toggle-chip {
   color: var(--ink-muted);
 }
 
+/* A line added by hand has its remove at its end, over the line's tap area so a press never ticks it, with
+ * its name kept clear of it. Having no notes, its notes row is where the remove says why it can't work
+ * offline: not a note, so it stays when the line is ticked. The row keeps that line's room while online,
+ * so the lines under it don't move when the connection drops. */
+.tick-row:has(> .line-remove) {
+  padding-inline-end: calc(var(--touch-min) + var(--space-2));
+}
+
+.tick-row:has(> .line-remove)::after,
+.tick-row > .control-reason {
+  grid-column: 3;
+  grid-row: 2;
+}
+
+.tick-row:has(> .line-remove)::after {
+  content: "\00a0";
+  font: var(--type-meta);
+}
+
+/* Quiet, and square to its corners: a press anywhere in its touch-min square removes, where a round button's
+ * corners would tick the line under them. */
+.line-remove {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  margin-block: auto;
+  border-color: transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink-muted);
+}
+
+/* Change the walking order, where the list ends: its words at the page's edge, in line with the Store
+ * Sections' names above it. Brought to the top to open the walking order, it keeps a gap over it. */
+.walking-order-toggle {
+  align-self: flex-start;
+  padding-inline-start: 0;
+  scroll-margin-top: var(--space-4);
+}
+
+/* The bar bleeds to the page's edges, its foot padding too, so at the end of the list it still sits on the
+ * nav rather than lifting off it. Its words sit over its bar, and Add a line at its right end beside both,
+ * under the thumb. */
 .progress {
   position: sticky;
   bottom: calc(var(--nav) + env(safe-area-inset-bottom, 0px));
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  margin: 0 calc(-1 * var(--space-4));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin: 0 calc(-1 * var(--space-4)) calc(-1 * var(--space-6));
   padding: var(--space-3) var(--space-4);
   border-top: var(--hairline) solid var(--line);
   background: var(--surface-raised);
+}
+
+.progress > .icon-button {
+  grid-column: 2;
+  grid-row: 1 / span 2;
 }
 
 .progress-label {
@@ -2159,6 +2243,20 @@ fieldset > .toggle-chip {
 .progress-label span:last-child {
   color: var(--ink-muted);
   font-weight: 600;
+}
+
+/* Every line ticked: a leaf check before "Nothing left to get", as tall as the words so the bar doesn't move. */
+.progress-done {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.progress-done .icon {
+  flex: none;
+  width: 1lh;
+  height: 1lh;
+  color: var(--leaf);
 }
 
 .bar {

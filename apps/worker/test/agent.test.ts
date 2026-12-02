@@ -571,6 +571,7 @@ describe("what the agent is told", () => {
       "upsert_staple",
       "record_staple_status",
       "build_grocery_list",
+      "remove_grocery_line",
       "import_url",
       "import_text",
       // Wait for a person's tap (ADR 0024).

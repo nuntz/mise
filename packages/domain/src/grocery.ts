@@ -240,6 +240,14 @@ export const GroceryLine = z.object({
 });
 export type GroceryLine = z.infer<typeof GroceryLine>;
 
+/**
+ * Whether a line was added by hand: it stays through every Rebuild until removed, and it is the only line
+ * that can be, since one built from the plan or for a Staple would come back on the next Rebuild.
+ */
+export function addedByHand(line: Pick<GroceryLine, "origin">): boolean {
+  return line.origin === "manual";
+}
+
 export const GroceryList = z.object({
   startDate: LocalDate,
   builtAt: z.iso.datetime(),
@@ -300,6 +308,12 @@ export const SetHaveTickInput = z
 export const AddGroceryLineInput = z
   .object({ date: LocalDate, text: z.string().trim().min(1).max(200), key: z.uuid().optional() })
   .strict();
+
+/**
+ * Takes a line added by hand off its Week's list, such as one typed wrong. Only a line added by hand
+ * can go: one built from the plan or for a Staple would come back on the next Rebuild.
+ */
+export const RemoveGroceryLineInput = z.object({ line: z.number().int().positive() }).strict();
 
 /** Puts the Store Sections given first, in that order; the rest follow in their usual order. */
 export const SetStoreSectionOrderInput = z

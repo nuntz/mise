@@ -133,6 +133,24 @@ describe("tick queue", () => {
     expect(queue.pending()).toEqual([]);
   });
 
+  test("the line an add became is known once the household answers it, as its listeners hear", async () => {
+    const { server, transport } = fakeServer();
+    const queue = createTickQueue({ storage: memoryStorage(), transport: transport(), now: clock().now, newKey });
+
+    server.online = false;
+    const key = queue.add(WEEK, "2 lemons");
+    const heard: (number | undefined)[] = [];
+    queue.subscribe(() => heard.push(queue.added(key)));
+    await queue.flush();
+    expect(queue.added(key)).toBeUndefined();
+
+    server.online = true;
+    await queue.flush();
+    // Lines 1 and 2 were on the list already.
+    expect(queue.added(key)).toBe(3);
+    expect(heard).toEqual([3]);
+  });
+
   test("a tick on a line added offline lands on that line once it is added", async () => {
     const { server, transport } = fakeServer();
     const time = clock();

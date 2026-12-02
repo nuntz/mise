@@ -104,6 +104,115 @@ test("a bare button takes the row look, so it never reads as disabled", () => {
   expect(declarations('button:disabled, button[aria-disabled="true"]')).toMatch(/background:\s*transparent/);
 });
 
+test("a Grocery List line ticks from anywhere along it, the gaps between its columns and its padding too", () => {
+  expect(declarations(".tick-row")).toMatch(/position:\s*relative/);
+  const reach = declarations(".tick-row > label::before");
+  expect(reach).toMatch(/position:\s*absolute/);
+  expect(reach).toMatch(/inset:\s*0/);
+});
+
+test("the Grocery List's quantity column is as wide as its token: the gaps between columns are the list's own", () => {
+  // A subgrid with a column gap of its own takes half of each gap out of the tracks either side of it,
+  // so the gap belongs on the grid the rows share.
+  expect(declarations(".tick-list")).toMatch(/column-gap:\s*var\(--space-3\)/);
+  const row = declarations(".tick-row");
+  expect(row).not.toMatch(/(^|[^-])gap:/);
+  expect(row).not.toMatch(/column-gap:/);
+  expect(row).toMatch(/row-gap:\s*var\(--space-1\)/);
+});
+
+test("at the end of the Grocery List, its progress still sits on the nav, over the page's foot padding", () => {
+  expect(declarations(".page")).toMatch(/padding:\s*var\(--space-5\) var\(--space-4\) var\(--space-6\)/);
+  expect(declarations(".progress")).toMatch(
+    /margin:\s*0 calc\(-1 \* var\(--space-4\)\) calc\(-1 \* var\(--space-6\)\)/,
+  );
+});
+
+test("the Grocery List's Add a line sits at the progress bar's right end, beside its words and its bar", () => {
+  expect(declarations(".progress")).toMatch(/display:\s*grid/);
+  expect(declarations(".progress")).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\) auto/);
+  const add = declarations(".progress > .icon-button");
+  expect(add).toMatch(/grid-column:\s*2/);
+  expect(add).toMatch(/grid-row:\s*1 \/ span 2/);
+});
+
+test("the Grocery List's done check is a leaf check as tall as its words, so the bar doesn't move when the last line is ticked", () => {
+  const check = declarations(".progress-done .icon");
+  expect(check).toMatch(/color:\s*var\(--leaf\)/);
+  expect(check).toMatch(/width:\s*1lh/);
+  expect(check).toMatch(/height:\s*1lh/);
+});
+
+test("the Grocery List's Change the walking order sits at its start, its words in line with the Store Sections' names", () => {
+  const toggle = declarations(".walking-order-toggle");
+  expect(toggle).toMatch(/align-self:\s*flex-start/);
+  expect(toggle).toMatch(/padding-inline-start:\s*0/);
+});
+
+test("Add a line's status sits close under its field, and takes no room until a line is added", () => {
+  const field = declarations(".field-status");
+  expect(field).toMatch(/flex-direction:\s*column/);
+  expect(field).not.toMatch(/gap:/);
+  expect(declarations('.field-status > [role="status"]:not(:empty)')).toMatch(/margin-top:\s*var\(--space-2\)/);
+});
+
+test("a ticked Grocery List line keeps its height, so the lines under it never move under the thumb", () => {
+  const ticked = declarations(".tick-row:has(input:checked) .line-meta");
+  expect(ticked).toMatch(/visibility:\s*hidden/);
+  expect(ticked).not.toMatch(/display:\s*none/);
+});
+
+test("a ticked Grocery List line's disc steps back to a soft leaf fill, and a line still to get is ringed in muted ink", () => {
+  expect(declarations(".tick input")).toMatch(/border:\s*2px solid var\(--ink-muted\)/);
+  const ticked = declarations(".tick input:checked");
+  expect(ticked).toMatch(/border-color:\s*var\(--leaf-soft\)/);
+  expect(ticked).toMatch(/background:\s*var\(--leaf-soft\)/);
+  expect(declarations(".tick .icon")).toMatch(/color:\s*var\(--leaf\)/);
+});
+
+test("a Grocery List tick waiting to sync keeps its amber ring, soft amber fill and clock over a ticked disc", () => {
+  const start = (selector: string) => rules.findIndex((rule) => rule.selector === selector);
+  const pending = declarations(".tick-pending input, .tick-pending input:checked");
+  expect(pending).toMatch(/border-color:\s*var\(--amber\)/);
+  expect(pending).toMatch(/background:\s*var\(--amber-soft\)/);
+  expect(start(".tick-pending input, .tick-pending input:checked")).toBeGreaterThan(start(".tick input:checked"));
+  expect(declarations(".tick-pending input ~ .icon-pending")).toMatch(/color:\s*var\(--amber\)/);
+  expect(declarations(".tick-pending input ~ .icon-check, .tick-pending input:checked ~ .icon-check")).toMatch(
+    /visibility:\s*hidden/,
+  );
+});
+
+test("a line added by hand has its remove at its end, over the line's tap area, with its name kept clear of it", () => {
+  // Positioned, and after the label, so it is drawn over the label's tap area, which a press would tick.
+  const remove = declarations(".line-remove");
+  expect(remove).toMatch(/position:\s*absolute/);
+  expect(remove).toMatch(/inset-inline-end:\s*0/);
+  expect(declarations(".tick-row:has(> .line-remove)")).toMatch(
+    /padding-inline-end:\s*calc\(var\(--touch-min\) \+ var\(--space-2\)\)/,
+  );
+});
+
+test("a line added by hand keeps its reason's room while online, so the lines under it don't move when the connection drops", () => {
+  // One line in the reason's type, where the reason goes.
+  const room = declarations(".tick-row:has(> .line-remove)::after");
+  expect(room).toMatch(/content:\s*"\\00a0"/);
+  expect(room).toMatch(/font:\s*var\(--type-meta\)/);
+  expect(declarations(".control-reason")).toMatch(/font:\s*var\(--type-meta\)/);
+});
+
+test("a ticked line added by hand still says why its remove can't work offline: only notes hide when ticked", () => {
+  // Its reason sits in the notes row, beside the notes, without being one.
+  const reasonRow = declarations(".tick-row:has(> .line-remove)::after, .tick-row > .control-reason");
+  expect(reasonRow).toMatch(/grid-row:\s*2/);
+  expect(declarations(".tick-row .tick-details")).toMatch(/grid-row:\s*2/);
+  const hidden = rules.filter(
+    (rule) => rule.selector.includes("input:checked") && /visibility:\s*hidden|display:\s*none/.test(rule.body),
+  );
+  expect(hidden.map((rule) => rule.selector).filter((selector) => selector.startsWith(".tick-row"))).toEqual([
+    ".tick-row:has(input:checked) .line-meta",
+  ]);
+});
+
 test("the Caller's own turn sits on the right and another Member's on the left, the own rule after so it wins", () => {
   const start = (selector: string) => rules.findIndex((rule) => rule.selector === selector);
   expect(declarations(".chat-turn-member")).toMatch(/align-self:\s*flex-start/);

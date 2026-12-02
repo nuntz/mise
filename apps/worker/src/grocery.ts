@@ -1,4 +1,5 @@
 import {
+  addedByHand,
   buildGroceryList,
   GroceryAmount,
   type GroceryDemand,
@@ -56,6 +57,7 @@ type GroceryTools =
   | "get_grocery_list"
   | "set_have_tick"
   | "add_grocery_line"
+  | "remove_grocery_line"
   | "set_store_section_order";
 
 /** The Grocery List tools, against the household's SQLite. */
@@ -71,7 +73,7 @@ export const groceryHandlers: Pick<Handlers, GroceryTools> = {
     // A line still needed keeps its id, and so its Have Tick: matched by Item and units, or by text.
     const previous = new Map(
       readGroceryLines(sql, start)
-        .filter((line) => line.origin !== "manual")
+        .filter((line) => !addedByHand(line))
         .map((line) => [groceryLineKey(line), line]),
     );
     const kept: number[] = [];
@@ -169,6 +171,26 @@ export const groceryHandlers: Pick<Handlers, GroceryTools> = {
       )
       .one();
     return { ok: true, value: shownLine(sql, settings, start, id) };
+  },
+
+  remove_grocery_line: (sql, input) => {
+    const settings = readSettings(sql);
+    if (!settings) return notSetUp();
+    const [line] = readGroceryLines(sql, undefined, input.line);
+    if (!line) return lineNotFound(input.line);
+    // A built line would come back on the next Rebuild; only one added by hand stays gone.
+    if (!addedByHand(line)) {
+      return {
+        ok: false,
+        error: {
+          code: "built_line",
+          message: `Line ${line.id} was built from the plan or a Staple, not added by hand`,
+        },
+      };
+    }
+    const removed = shownLine(sql, settings, line.startDate, line.id);
+    sql.exec("DELETE FROM grocery_line WHERE id = ?", line.id);
+    return { ok: true, value: removed };
   },
 
   set_store_section_order: (sql, input) => {
@@ -279,7 +301,7 @@ function shownLines(
       ...line,
       amounts: line.amounts.map((amount) => inHouseholdUnits(amount, units)),
       // A line added by hand shows what was typed; one built for an Item, the Item's name.
-      name: line.origin === "manual" || !item ? (text ?? "") : item.name,
+      name: addedByHand(line) || !item ? (text ?? "") : item.name,
       // A Recipe deleted since the list was built no longer needs anything.
       recipes: recipeIds.flatMap((id) => {
         const title = titles.get(id);
