@@ -29,6 +29,7 @@ import {
   type ChatReply,
   describeDeletion,
   describeMemberChange,
+  type GroceryList,
   HOUSEHOLD_AGENT,
   recipePhotoPath,
   type ToolResult,
@@ -348,12 +349,79 @@ async function liveIn(agent: AgentClient, ids: Map<string, number>) {
 }
 
 /**
+ * Two lunches whose garlic joins the Sheet-Pan Lemon Chicken's on one line, with every part a line
+ * built from Recipes can carry: cloves and a head added up apart, some to taste, and three Recipes.
+ * Neither conflicts with anyone eating.
+ */
+const GARLIC_LUNCHES = [
+  {
+    title: "Spaghetti Aglio e Olio",
+    baseServings: 3,
+    effortMinutes: 20,
+    cuisine: "italian",
+    ingredients: ["200 g spaghetti", "1 head garlic", "60 ml olive oil", "1 tsp chili flakes", "1 bunch parsley"],
+    steps: ["Cook the spaghetti.", "Warm the sliced garlic and chili in the oil.", "Toss with the parsley."],
+  },
+  {
+    title: "Roasted Garlic Potatoes",
+    baseServings: 3,
+    effortMinutes: 40,
+    cuisine: "mediterranean",
+    ingredients: ["600 g baby potatoes", "garlic, to taste", "2 tbsp olive oil", "1 bunch parsley"],
+    steps: ["Toss the potatoes with the oil and garlic.", "Roast until golden, then add the parsley."],
+  },
+];
+
+/**
+ * This Week's Grocery List mid-shop: rebuilt with the lived-in Week and two garlic lunches on Thursday
+ * and Saturday, then about the first half of it ticked in walking order, a line here and there left
+ * for later. The Staple's line is left, so it still shows its chip.
+ */
+async function goShopping(agent: AgentClient, ids: Map<string, number>) {
+  const thisWeek = (await call(agent, "get_week", {})) as Week;
+  for (const [index, recipe] of GARLIC_LUNCHES.entries()) {
+    const created = (await call(agent, "create_recipe", recipe)) as { id: number };
+    ids.set(recipe.title, created.id);
+    await call(agent, "set_slot", {
+      date: addDays(thisWeek.startDate, 3 + index * 2),
+      meal: "lunch",
+      kind: "recipe",
+      recipeId: created.id,
+    });
+  }
+  const list = (await call(agent, "build_grocery_list", {})) as GroceryList;
+  const lines = list.sections.flatMap((group) => group.lines);
+  const at = new Date().toISOString();
+  for (const [index, line] of lines.entries()) {
+    if (index >= lines.length / 2 || index % 4 === 3 || line.origin === "staple" || line.amounts.length > 1) continue;
+    await call(agent, "set_have_tick", { line: line.id, have: true, at });
+  }
+}
+
+/**
+ * Both notices on this Week's list: Cumin out since it was built, and two Guests at Tuesday's dinner.
+ * Next Week's list, built before Cumin ran out on an unchanged plan, carries the Staples' notice alone.
+ */
+async function changeUnderList(agent: AgentClient) {
+  const thisWeek = (await call(agent, "get_week", {})) as Week;
+  await call(agent, "build_grocery_list", { date: addDays(thisWeek.startDate, 7) });
+  await call(agent, "record_staple_status", { item: "cumin", status: "out" });
+  await call(agent, "set_guests", {
+    date: addDays(thisWeek.startDate, 1),
+    meal: "dinner",
+    guests: 2,
+    guestConstraints: [],
+  });
+}
+
+/**
  * How far the sample Household is seeded when a screen is taken, in the order the run seeds them:
  * `setup` before the Household exists, `empty` set up with nothing planned, `before-propose` with every
- * sample Recipe, dinner and the rest in but neither Week proposed, `proposed` with both proposed, and
- * `lived-in` as the seed ends, with a dinner cooked and Conflicts on the Week.
+ * sample Recipe, dinner and the rest in but neither Week proposed, `proposed` with both proposed,
+ * `lived-in` with a dinner cooked and Conflicts on the Week, `shopping` with this Week's Grocery List
+ * rebuilt and half ticked, and `changed` as the seed ends, with the plan and the Staples changed under it.
  */
-const STAGES = ["setup", "empty", "before-propose", "proposed", "lived-in"] as const;
+const STAGES = ["setup", "empty", "before-propose", "proposed", "lived-in", "shopping", "changed"] as const;
 type Stage = (typeof STAGES)[number];
 
 /** What seeding on to each stage from the one before it adds. */
@@ -365,6 +433,8 @@ const SEED_TO: Record<Exclude<Stage, "setup">, (agent: AgentClient, ids: Map<str
   },
   proposed: proposeWeeks,
   "lived-in": liveIn,
+  shopping: goShopping,
+  changed: changeUnderList,
 };
 
 /** The Ready-made dish seeded, whose product the add-dish form then finds already an Item. */
@@ -679,6 +749,13 @@ function screens(ids: Map<string, number>): Screen[] {
   });
   // The Grocery List's first line, ticked as had.
   const tickFirst = (page: Page) => page.locator(".tick-row input[type='checkbox']").first().click();
+  // The Grocery List, from the nav; its This Week and Next Week tabs by place; and its walking order.
+  const groceries = nav(2);
+  const groceryTab = (index: number) => (page: Page) => page.locator("main .segmented button").nth(index).click();
+  const openWalkingOrder = async (page: Page) => {
+    await groceries(page);
+    await page.locator("main .page-header-row .icon-button").click();
+  };
   // A newer build taking over the open page: the first claim is the first install, the second a newer build.
   const newerBuild = (page: Page) =>
     page.evaluate(() => {
@@ -1147,6 +1224,131 @@ function screens(ids: Map<string, number>): Screen[] {
       overlay: true,
     },
     { name: "grocery", open: nav(2) },
+    // The Grocery List's states past a freshly built list, each opened by markup, as the pseudo-locale
+    // renames every control.
+    { name: "grocery-empty", stage: "empty", open: groceries },
+    {
+      name: "grocery-empty-next",
+      open: async (page) => {
+        await groceries(page);
+        await groceryTab(1)(page);
+      },
+      focus: pageTop,
+    },
+    {
+      name: "grocery-empty-next-offline",
+      // Offline on Next Week, whose having no list this device kept: Build the Grocery List disabled.
+      before: answering({}),
+      open: async (page) => {
+        await groceries(page);
+        await page.locator(".tick-row").first().waitFor();
+        await cutOff(page);
+        await groceryTab(1)(page);
+      },
+      focus: pageTop,
+    },
+    {
+      name: "grocery-add-line",
+      open: async (page) => {
+        await groceries(page);
+        await page.locator("main .page-header .actions .button-primary").click();
+      },
+      focus: pageTop,
+    },
+    {
+      name: "grocery-walking-order",
+      open: openWalkingOrder,
+      focus: (page) => page.locator("main .page-header"),
+    },
+    {
+      name: "grocery-walking-order-offline",
+      before: answering({}),
+      open: async (page) => {
+        await openWalkingOrder(page);
+        await cutOff(page);
+      },
+      focus: (page) => page.locator("main .page-header"),
+    },
+    {
+      name: "grocery-loading",
+      // Groceries opened with no list kept on this device, while nothing the household says reaches the page.
+      before: (page) => {
+        held.on = false;
+        return holdAnswers(page);
+      },
+      open: async (page) => {
+        await page.locator(".week-screen section.day").first().waitFor();
+        held.on = true;
+        await page.evaluate(() => localStorage.removeItem("mise.groceryLists"));
+        await groceries(page);
+      },
+      focus: pageTop,
+    },
+    {
+      name: "grocery-offline-not-kept",
+      // Offline before this device kept either Week's list: taken out of what it keeps once no answer can
+      // save it again, and before the connection drops.
+      before: (page) => {
+        held.on = false;
+        return holdAnswers(page);
+      },
+      open: async (page) => {
+        await page.locator(".week-screen section.day").first().waitFor();
+        held.on = true;
+        await page.evaluate(() => localStorage.removeItem("mise.groceryLists"));
+        await cutOff(page);
+        await groceries(page);
+      },
+      focus: pageTop,
+    },
+    // The plan changed since the list was built: the lived-in Week cooks a lunch and Shiso Rice Bowls.
+    { name: "grocery-plan-changed", stage: "lived-in", open: groceries, focus: pageTop },
+    // Mid-shop, a screenful at a time to its foot; the foot alone, under the progress bar; and the line
+    // with the most parts, the garlic of three Recipes.
+    { name: "grocery-shopping", stage: "shopping", open: groceries },
+    {
+      name: "grocery-shopping-foot",
+      stage: "shopping",
+      open: groceries,
+      focus: (page) => page.locator("main .store-section").last(),
+    },
+    {
+      name: "grocery-line-parts",
+      stage: "shopping",
+      open: groceries,
+      focus: (page) => page.locator("main .tick-row", { has: page.locator(".qty", { hasText: "+" }) }),
+    },
+    {
+      name: "grocery-offline-shopping",
+      stage: "shopping",
+      // Offline mid-shop: a line ticked and one unticked beside the synced ticks, one ticked in the
+      // last Store Section, and a line added, each waiting to sync; Rebuild disabled.
+      before: answering({}),
+      open: async (page) => {
+        await groceries(page);
+        const ticks = page.locator("main .tick-row input[type='checkbox']");
+        await ticks.first().waitFor();
+        await cutOff(page);
+        await ticks.nth(3).click();
+        await ticks.nth(1).click();
+        await page.locator("main .store-section").last().locator("input[type='checkbox']").first().click();
+        await page.locator("main .page-header .actions .button-primary").click();
+        await page.locator("main form.slot-form input").fill("Birthday candles and a card for Grandma");
+        await page.locator("main form.slot-form button[type='submit']").click();
+      },
+    },
+    // Both notices at once, then Next Week's, whose list has only the Staples' (`changeUnderList`).
+    { name: "grocery-notices", stage: "changed", open: groceries, focus: pageTop },
+    {
+      name: "grocery-next-staples-changed",
+      stage: "changed",
+      open: async (page) => {
+        await groceries(page);
+        await groceryTab(1)(page);
+        await page.locator("main .tick-row").first().waitFor();
+      },
+      focus: pageTop,
+    },
     { name: "pantry", path: "/?pantry" },
     { name: "household", open: nav(4) },
     ...SETTINGS.map((setting, index) => ({
