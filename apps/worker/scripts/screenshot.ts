@@ -761,6 +761,22 @@ function screens(ids: Map<string, number>): Screen[] {
   };
   // Add a line, the progress bar's "+", and its sheet.
   const openAddLine = (page: Page) => page.locator("main .progress .icon-button-primary").click();
+  // A line added from Add a line's sheet; online, once Mise has answered it and the list under the sheet shows
+  // it, so the sheet says where it went. `removeAdded` takes it off this Week's list once taken.
+  const addFromSheet = async (page: Page, text: string, { answered = true } = {}) => {
+    await page.locator(".sheet form input").fill(text);
+    await page.locator(".sheet form button[type='submit']").click();
+    if (!answered) return;
+    await page.waitForFunction(() => localStorage.getItem("mise.changes") === "[]");
+    await page.locator("main .tick-row", { hasText: text }).waitFor();
+  };
+  const removeAdded = (text: string) => () =>
+    withAgent(async (agent) => {
+      const { sections } = (await call(agent, "get_grocery_list", {})) as GroceryList;
+      for (const line of sections.flatMap((group) => group.lines)) {
+        if (line.origin === "manual" && line.name === text) await call(agent, "remove_grocery_line", { line: line.id });
+      }
+    });
   // A line added by hand to this Week's list for one screen, and taken off again once it's taken.
   const byHand = { line: 0 };
   const addByHand = () =>
@@ -1265,10 +1281,26 @@ function screens(ids: Map<string, number>): Screen[] {
       focus: pageTop,
     },
     {
+      // A line just added: the sheet says which Store Section it went in.
       name: "grocery-add-line",
+      after: removeAdded("eggs"),
       open: async (page) => {
         await groceries(page);
         await openAddLine(page);
+        await addFromSheet(page, "eggs");
+      },
+      overlay: true,
+    },
+    {
+      // Offline, a line just added waits to sync, and the sheet says it goes in its section once it does.
+      name: "grocery-add-line-offline",
+      before: answering({}),
+      open: async (page) => {
+        await groceries(page);
+        await page.locator("main .tick-row").first().waitFor();
+        await cutOff(page);
+        await openAddLine(page);
+        await addFromSheet(page, "eggs", { answered: false });
       },
       overlay: true,
     },

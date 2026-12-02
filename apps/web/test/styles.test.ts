@@ -136,6 +136,13 @@ test("the Grocery List's Add a line sits at the progress bar's right end, beside
   expect(add).toMatch(/grid-row:\s*1 \/ span 2/);
 });
 
+test("Add a line's status sits close under its field, and takes no room until a line is added", () => {
+  const field = declarations(".field-status");
+  expect(field).toMatch(/flex-direction:\s*column/);
+  expect(field).not.toMatch(/gap:/);
+  expect(declarations('.field-status > [role="status"]:not(:empty)')).toMatch(/margin-top:\s*var\(--space-2\)/);
+});
+
 test("a ticked Grocery List line keeps its height, so the lines under it never move under the thumb", () => {
   const ticked = declarations(".tick-row:has(input:checked) .line-meta");
   expect(ticked).toMatch(/visibility:\s*hidden/);
