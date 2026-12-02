@@ -279,6 +279,9 @@ const AGENT_TOOLS: Partial<Record<ToolName, string>> = {
     "`recipes` names the Recipes it is for.",
   set_have_tick: "Ticks a Grocery List line as already had, or unticks it, as of `at` (now).",
   add_grocery_line: "Adds a line to the Week's Grocery List.",
+  remove_grocery_line:
+    "Takes a line added by hand off the Grocery List, by its id from get_grocery_list, such as one typed wrong. " +
+    "Refused with `built_line` for a line built from the plan or for a Staple, which the next Rebuild would bring back.",
   upsert_staple: "Makes an Item a Staple, or changes how it is kept and checked.",
   remove_staple: "Stops an Item being a Staple.",
   list_staples: "The Household's Staples, with how each stands (stocked, low, out).",
