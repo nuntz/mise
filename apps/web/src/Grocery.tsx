@@ -19,6 +19,7 @@ import { Icon } from "./icons";
 import { t } from "./messages";
 import { NeedsConnection } from "./NeedsConnection";
 import { savedGroceryList } from "./offline";
+import { Sheet } from "./Sheet";
 
 type GroceryHousehold = HouseholdClock & Pick<Household, "locale" | "storeSections">;
 
@@ -103,6 +104,7 @@ export function GroceryPage(props: {
     return removed;
   };
 
+  // Whether Add a line's sheet is open, as the progress bar's "+" opens it.
   const [adding, setAdding] = createSignal(false);
   const [reordering, setReordering] = createSignal(false);
   // Why Rebuild, or Build on a Week with no list, can't work: shown under it while offline.
@@ -155,10 +157,6 @@ export function GroceryPage(props: {
         </div>
         <Show when={list()} fallback={<Show when={loading()}>{actionsLoading()}</Show>}>
           <div class="actions">
-            <button type="button" class="button-primary" aria-expanded={adding()} onClick={() => setAdding(!adding())}>
-              <Icon name="plus" />
-              {t("grocery.addLine")}
-            </button>
             <div class="control">
               <button
                 type="button"
@@ -221,9 +219,6 @@ export function GroceryPage(props: {
       <Show when={list()}>
         {(shown) => (
           <>
-            <Show when={adding()}>
-              <AddLine onAdd={(text) => props.queue.add(shown().startDate, text)} />
-            </Show>
             <Show when={shown().planChanged || shown().staplesChanged}>
               <ChangeNotice list={shown()} online={props.online} busy={busy()} onRebuild={build} />
             </Show>
@@ -286,7 +281,13 @@ export function GroceryPage(props: {
                 )}
               </Show>
             </div>
-            <Progress count={counts(shown())} />
+            <Progress count={counts(shown())} onAdd={() => setAdding(true)} />
+            <Show when={adding()}>
+              <AddLineSheet
+                onAdd={(text) => props.queue.add(shown().startDate, text)}
+                onClose={() => setAdding(false)}
+              />
+            </Show>
           </>
         )}
       </Show>
@@ -325,9 +326,10 @@ function ChangeNotice(props: { list: GroceryList; online: boolean; busy: boolean
 
 /**
  * How many lines are left to get, then how many of all the lines are ticked, kept in view at the bottom while
- * shopping. A Have Tick marks a line had, at home or in the basket, so the words say neither.
+ * shopping. A Have Tick marks a line had, at home or in the basket, so the words say neither. Add a line sits
+ * at its end under the thumb: the screen's one primary, an icon in the primary's fill as the Week's Cook is.
  */
-function Progress(props: { count: { done: number; total: number } }) {
+function Progress(props: { count: { done: number; total: number }; onAdd: () => void }) {
   const percent = () => (props.count.total ? (props.count.done / props.count.total) * 100 : 0);
   return (
     <div class="progress">
@@ -346,6 +348,14 @@ function Progress(props: { count: { done: number; total: number } }) {
         {/* The one inline style: a width that is data, not design. */}
         <div style={{ width: `${percent()}%` }} />
       </div>
+      <button
+        type="button"
+        class="icon-button icon-button-primary"
+        aria-label={t("grocery.addLine")}
+        onClick={() => props.onAdd()}
+      >
+        <Icon name="plus" />
+      </button>
     </div>
   );
 }
@@ -371,9 +381,8 @@ function NothingLeft() {
 
 /*
  * A list's header in still blocks while it loads, so the lines don't jump down when they land: its
- * counts' line, then Add a line's and Rebuild's pills. Each holds its own words, unseen, so it is as
- * tall, and wraps as, it will in kitchen mode or another language. A Week with no list still moves when
- * it lands.
+ * counts' line, then Rebuild's pill. Each holds its own words, unseen, so it is as tall, and wraps as, it
+ * will in kitchen mode or another language. A Week with no list still moves when it lands.
  */
 const countsLoading = () => (
   <p class="meta" aria-hidden="true">
@@ -383,10 +392,6 @@ const countsLoading = () => (
 
 const actionsLoading = () => (
   <div class="actions" aria-hidden="true">
-    <span class="skeleton sk-control sk-action">
-      <Icon name="plus" />
-      {t("grocery.addLine")}
-    </span>
     <span class="skeleton sk-control sk-action">
       <Icon name="refresh" />
       {t("grocery.rebuild")}
@@ -563,34 +568,52 @@ function sectionName(section: StoreSection | "other"): string {
   return section === "other" ? t("grocery.other") : t(`section.${section}`);
 }
 
-/** Adds a line by hand; it is queued like a tick, so it can be added offline. */
-function AddLine(props: { onAdd: (text: string) => void }) {
+/**
+ * Add a line: a sheet that adds one line after another, each queued like a tick, so it can be added offline.
+ * Its title names its field. Adding empties the field and keeps the focus in it for the next; Close or
+ * Escape closes it, and the sheet gives the focus back to the "+" that opened it.
+ */
+function AddLineSheet(props: { onAdd: (text: string) => void; onClose: () => void }) {
   const [text, setText] = createSignal("");
+  let field: HTMLInputElement | undefined;
 
   const add = (event: SubmitEvent) => {
     event.preventDefault();
+    // Pressing Add takes the focus; the next line is typed in the field.
+    field?.focus();
     if (!text().trim()) return;
     props.onAdd(text().trim());
     setText("");
   };
 
+  const titleId = createUniqueId();
   return (
-    <form class="slot-form" onSubmit={add}>
-      <label>
-        {t("grocery.addLine")}
+    <Sheet labelledBy={titleId} onEscape={() => props.onClose()}>
+      <div class="sheet-header">
+        <div class="page-heading">
+          <h2 id={titleId} class="dish-title">
+            {t("grocery.addLine")}
+          </h2>
+        </div>
+        <button type="button" class="icon-button" aria-label={t("slot.close")} onClick={() => props.onClose()}>
+          <Icon name="close" />
+        </button>
+      </div>
+      <form class="sheet-body" onSubmit={add}>
+        {/* Focused on opening, on a touch screen too: typing a line is all the sheet is for. */}
         <input
-          ref={(input) => queueMicrotask(() => input.focus())}
+          ref={field}
+          autofocus
+          aria-labelledby={titleId}
           value={text()}
           onInput={(event) => setText(event.currentTarget.value)}
           maxLength={200}
         />
-      </label>
-      {/* The page's Add a line is its one primary; the form it opens adds with a secondary, as the Week's
-          Effort Budgets save. */}
-      <button type="submit" class="button-secondary">
-        {t("grocery.add")}
-      </button>
-    </form>
+        <button type="submit" class="button-primary">
+          {t("grocery.add")}
+        </button>
+      </form>
+    </Sheet>
   );
 }
 

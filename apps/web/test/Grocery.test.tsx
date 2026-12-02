@@ -134,7 +134,7 @@ test("a Week without a Grocery List offers to build one", async () => {
   expect(calls.find((call) => call.name === "build_grocery_list")?.input).toHaveProperty("date");
 });
 
-test("while the list loads, still blocks hold its counts, Add a line and Rebuild's place, with nothing there to tap", async () => {
+test("while the list loads, still blocks hold its counts and Rebuild's place, with nothing there to tap", async () => {
   const waiting: ((result: ToolResult<unknown>) => void)[] = [];
   const { client } = fakeClient({ get_grocery_list: () => new Promise((resolve) => waiting.push(resolve)) });
   await openGroceryList(client);
@@ -142,12 +142,14 @@ test("while the list loads, still blocks hold its counts, Add a line and Rebuild
   const page = await screen.findByRole("region", { name: /^Week of / });
   expect(within(page).getByText("Loading the Grocery List…")).toBeTruthy();
   // The header's place is held in its own words, out of what is read aloud, as the still lines are.
-  for (const words of ["Add a line", "Rebuild", /^\d+ lines · \d+ sections$/]) {
+  for (const words of ["Rebuild", /^\d+ lines · \d+ sections$/]) {
     expect(within(page).getByText(words).closest("[aria-hidden='true']")).toBeTruthy();
   }
+  // Add a line waits with the progress bar it sits in, which holds no place in the header.
+  expect(within(page).queryByText("Add a line")).toBeNull();
   const controls = within(page)
     .queryAllByRole("button", { hidden: true })
-    .map((button) => button.textContent);
+    .map((button) => button.getAttribute("aria-label") ?? button.textContent);
   expect(controls).not.toContain("Add a line");
   expect(controls).not.toContain("Rebuild");
 
@@ -309,21 +311,66 @@ test("a line ticks from anywhere along it: what it's for, its note and its Stapl
   await waitFor(() => expect(ticks()).toMatchObject([{ line: 1 }, { line: 4 }, { line: 5, have: true }]));
 });
 
-test("lines can be added by hand", async () => {
+test("Add a line is the progress bar's one button, and opens a sheet ready to type in, whose one primary is Add", async () => {
+  const { client } = fakeClient();
+  const user = await openGroceryList(client);
+  const progress = (await screen.findByRole("progressbar")).parentElement as HTMLElement;
+  const add = within(progress).getByRole("button", { name: "Add a line" });
+  expect(screen.getAllByRole("button", { name: "Add a line" })).toEqual([add]);
+
+  await user.click(add);
+
+  const sheet = screen.getByRole("dialog", { name: "Add a line" });
+  await waitFor(() => expect(document.activeElement).toBe(within(sheet).getByRole("textbox", { name: "Add a line" })));
+  // Its title names the field, so "Add a line" shows once.
+  expect(within(sheet).getAllByText("Add a line")).toHaveLength(1);
+  expect(primaries(sheet)).toEqual(["Add"]);
+});
+
+test("Add a line's sheet adds one line after another, staying open with its field empty and focused", async () => {
   const { client, calls } = fakeClient();
   const user = await openGroceryList(client);
-
   await user.click(await screen.findByRole("button", { name: "Add a line" }));
-  await user.type(screen.getByLabelText("Add a line"), "2 lemons");
-  await user.click(screen.getByRole("button", { name: "Add" }));
+  const sheet = screen.getByRole("dialog", { name: "Add a line" });
+  const field = within(sheet).getByRole("textbox", { name: "Add a line" }) as HTMLInputElement;
+
+  await user.type(field, "eggs");
+  await user.click(within(sheet).getByRole("button", { name: "Add" }));
+  expect(field.value).toBe("");
+  expect(document.activeElement).toBe(field);
+  // Enter adds too; an empty field adds nothing.
+  await user.keyboard("milk{Enter}");
+  await user.keyboard("{Enter}");
 
   await waitFor(() =>
-    expect(calls.find((call) => call.name === "add_grocery_line")?.input).toEqual({
-      date: "2026-10-26",
-      text: "2 lemons",
-      key: expect.any(String),
-    }),
+    expect(calls.filter((call) => call.name === "add_grocery_line").map((call) => call.input)).toEqual([
+      { date: "2026-10-26", text: "eggs", key: expect.any(String) },
+      { date: "2026-10-26", text: "milk", key: expect.any(String) },
+    ]),
   );
+  expect(screen.getByRole("dialog", { name: "Add a line" })).toBe(sheet);
+  expect(field.value).toBe("");
+});
+
+test("Close and Escape close Add a line's sheet and give the focus back to Add a line", async () => {
+  const { client } = fakeClient();
+  const user = await openGroceryList(client);
+  const add = await screen.findByRole("button", { name: "Add a line" });
+  const opened = async () => {
+    await user.click(add);
+    const sheet = screen.getByRole("dialog", { name: "Add a line" });
+    await waitFor(() => expect(document.activeElement).toBe(within(sheet).getByRole("textbox")));
+    return sheet;
+  };
+
+  await opened();
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.activeElement).toBe(add);
+
+  await user.click(within(await opened()).getByRole("button", { name: "Close" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.activeElement).toBe(add);
 });
 
 test("a line added by hand can be removed without ticking it; a built line and a Staple's line can't", async () => {
@@ -385,15 +432,6 @@ test("removing a line from the keyboard gives the focus to the line after it onc
   expect(document.activeElement).toBe(screen.getByRole("checkbox", { name: "2–3 ml salt and some to taste" }));
 });
 
-test("with Add a line open, Add a line stays the screen's one primary", async () => {
-  const { client } = fakeClient();
-  const user = await openGroceryList(client);
-  await user.click(await screen.findByRole("button", { name: "Add a line" }));
-
-  expect(screen.getByRole("button", { name: "Add" })).toBeTruthy();
-  expect(primaries()).toEqual(["Add a line"]);
-});
-
 test("offline, ticks and added lines show at once, wait as changes to sync, and are sent on reconnect", async () => {
   const { client, calls, goOnline, goOffline } = fakeClient();
   const user = await openGroceryList(client);
@@ -403,7 +441,7 @@ test("offline, ticks and added lines show at once, wait as changes to sync, and 
   expect(await screen.findByText(/Offline/)).toBeTruthy();
   await user.click(garlicBox);
   await user.click(screen.getByRole("button", { name: "Add a line" }));
-  await user.type(screen.getByLabelText("Add a line"), "2 lemons");
+  await user.type(screen.getByRole("textbox", { name: "Add a line" }), "2 lemons");
   await user.click(screen.getByRole("button", { name: "Add" }));
 
   expect(garlicBox.checked).toBe(true);
@@ -495,7 +533,7 @@ test("offline, a line added by hand says its remove needs a connection, ticked o
   await user.click(lemons);
   expect(description(remove)).toBe("Needs a connection.");
   await user.click(screen.getByRole("button", { name: "Add a line" }));
-  await user.type(screen.getByLabelText("Add a line"), "Birthday candles");
+  await user.type(screen.getByRole("textbox", { name: "Add a line" }), "Birthday candles");
   await user.click(screen.getByRole("button", { name: "Add" }));
   const waiting = screen.getByRole("region", { name: "Waiting to sync" });
   expect(within(waiting).getByRole("checkbox", { name: "Birthday candles" })).toBeTruthy();
@@ -554,7 +592,7 @@ test("a line added offline counts in the progress, ticked or not, while it waits
 
   goOffline();
   await user.click(screen.getByRole("button", { name: "Add a line" }));
-  await user.type(screen.getByLabelText("Add a line"), "Birthday candles");
+  await user.type(screen.getByRole("textbox", { name: "Add a line" }), "Birthday candles");
   await user.click(screen.getByRole("button", { name: "Add" }));
 
   expect(screen.getByText("1 of 5")).toBeTruthy();

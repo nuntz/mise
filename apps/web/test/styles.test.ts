@@ -128,6 +128,14 @@ test("at the end of the Grocery List, its progress still sits on the nav, over t
   );
 });
 
+test("the Grocery List's Add a line sits at the progress bar's right end, beside its words and its bar", () => {
+  expect(declarations(".progress")).toMatch(/display:\s*grid/);
+  expect(declarations(".progress")).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\) auto/);
+  const add = declarations(".progress > .icon-button");
+  expect(add).toMatch(/grid-column:\s*2/);
+  expect(add).toMatch(/grid-row:\s*1 \/ span 2/);
+});
+
 test("a ticked Grocery List line keeps its height, so the lines under it never move under the thumb", () => {
   const ticked = declarations(".tick-row:has(input:checked) .line-meta");
   expect(ticked).toMatch(/visibility:\s*hidden/);

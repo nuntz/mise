@@ -759,6 +759,8 @@ function screens(ids: Map<string, number>): Screen[] {
     await groceries(page);
     await page.locator("main .page-header-row .icon-button").click();
   };
+  // Add a line, the progress bar's "+", and its sheet.
+  const openAddLine = (page: Page) => page.locator("main .progress .icon-button-primary").click();
   // A line added by hand to this Week's list for one screen, and taken off again once it's taken.
   const byHand = { line: 0 };
   const addByHand = () =>
@@ -1266,9 +1268,9 @@ function screens(ids: Map<string, number>): Screen[] {
       name: "grocery-add-line",
       open: async (page) => {
         await groceries(page);
-        await page.locator("main .page-header .actions .button-primary").click();
+        await openAddLine(page);
       },
-      focus: pageTop,
+      overlay: true,
     },
     {
       name: "grocery-walking-order",
@@ -1349,9 +1351,10 @@ function screens(ids: Map<string, number>): Screen[] {
         await ticks.nth(3).click();
         await ticks.nth(1).click();
         await page.locator("main .store-section").last().locator("input[type='checkbox']").first().click();
-        await page.locator("main .page-header .actions .button-primary").click();
-        await page.locator("main form.slot-form input").fill("Birthday candles and a card for Grandma");
-        await page.locator("main form.slot-form button[type='submit']").click();
+        await openAddLine(page);
+        await page.locator(".sheet form input").fill("Birthday candles and a card for Grandma");
+        await page.locator(".sheet form button[type='submit']").click();
+        await page.locator(".sheet .sheet-header .icon-button").click();
       },
     },
     // A line added by hand, with its remove at its end; then offline and ticked, its remove disabled with
