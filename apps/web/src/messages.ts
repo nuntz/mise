@@ -273,7 +273,7 @@ const en = {
   "grocery.andSome": "and some to taste",
   "grocery.some": "some, to taste",
   "grocery.other": "Other",
-  "grocery.asWritten": "As the Recipe writes it, not scaled to who's eating. Resolve the Ingredient to scale it.",
+  "grocery.unresolvedLines": "Lines marked Unresolved are as the Recipe writes them, not scaled to who's eating.",
   "grocery.addLine": "Add a line",
   "grocery.add": "Add",
   "grocery.walkingOrder": "Walking order",
