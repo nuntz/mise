@@ -215,7 +215,9 @@ export function GroceryPage(props: {
                   <section class="store-section" aria-label={sectionName(group.section)}>
                     <div class="section-head">
                       <h2>{sectionName(group.section)}</h2>
-                      <span class="chip">{group.lines.length}</span>
+                      <LeftChip
+                        count={group.lines.filter((line) => !withPendingTick(line, props.pending).have).length}
+                      />
                     </div>
                     <ul class="tick-list">
                       <For each={group.lines}>
@@ -277,16 +279,17 @@ export function GroceryPage(props: {
 }
 
 /**
- * How many lines are in the basket, kept in view at the bottom while shopping, with Add a line at its end
- * under the thumb: the screen's one primary, an icon in the primary's fill as the Week's Cook is.
+ * How many lines are left to get, then how many of all the lines are ticked, kept in view at the bottom while
+ * shopping. A Have Tick marks a line had, at home or in the basket, so the words say neither. Add a line sits
+ * at its end under the thumb: the screen's one primary, an icon in the primary's fill as the Week's Cook is.
  */
 function Progress(props: { count: { done: number; total: number }; onAdd: () => void }) {
   const percent = () => (props.count.total ? (props.count.done / props.count.total) * 100 : 0);
   return (
     <div class="progress">
       <p class="progress-label">
-        <span>{t("grocery.progress", { done: String(props.count.done), total: String(props.count.total) })}</span>
         <span>{t("grocery.left", { count: String(props.count.total - props.count.done) })}</span>
+        <span>{t("grocery.progress", { done: String(props.count.done), total: String(props.count.total) })}</span>
       </p>
       <div
         class="bar"
@@ -308,6 +311,25 @@ function Progress(props: { count: { done: number; total: number }; onAdd: () => 
         <Icon name="plus" />
       </button>
     </div>
+  );
+}
+
+/** A Store Section's lines left to get, counting ticks waiting to sync; a leaf check once none are. */
+function LeftChip(props: { count: number }) {
+  return (
+    <Show when={props.count > 0} fallback={<NothingLeft />}>
+      <span class="chip">{props.count}</span>
+    </Show>
+  );
+}
+
+/** Nothing left to get, as a leaf check named for whoever can't see it. */
+function NothingLeft() {
+  return (
+    <span class="chip chip-leaf">
+      <Icon name="check" size={16} />
+      <span class="visually-hidden">{t("grocery.nothingLeft")}</span>
+    </span>
   );
 }
 

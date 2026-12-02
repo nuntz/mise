@@ -142,6 +142,26 @@ test("a ticked Grocery List line keeps its height, so the lines under it never m
   expect(ticked).not.toMatch(/display:\s*none/);
 });
 
+test("a ticked Grocery List line's disc steps back to a soft leaf fill, and a line still to get is ringed in muted ink", () => {
+  expect(declarations(".tick input")).toMatch(/border:\s*2px solid var\(--ink-muted\)/);
+  const ticked = declarations(".tick input:checked");
+  expect(ticked).toMatch(/border-color:\s*var\(--leaf-soft\)/);
+  expect(ticked).toMatch(/background:\s*var\(--leaf-soft\)/);
+  expect(declarations(".tick .icon")).toMatch(/color:\s*var\(--leaf\)/);
+});
+
+test("a Grocery List tick waiting to sync keeps its amber ring, soft amber fill and clock over a ticked disc", () => {
+  const start = (selector: string) => rules.findIndex((rule) => rule.selector === selector);
+  const pending = declarations(".tick-pending input, .tick-pending input:checked");
+  expect(pending).toMatch(/border-color:\s*var\(--amber\)/);
+  expect(pending).toMatch(/background:\s*var\(--amber-soft\)/);
+  expect(start(".tick-pending input, .tick-pending input:checked")).toBeGreaterThan(start(".tick input:checked"));
+  expect(declarations(".tick-pending input ~ .icon-pending")).toMatch(/color:\s*var\(--amber\)/);
+  expect(declarations(".tick-pending input ~ .icon-check, .tick-pending input:checked ~ .icon-check")).toMatch(
+    /visibility:\s*hidden/,
+  );
+});
+
 test("the Caller's own turn sits on the right and another Member's on the left, the own rule after so it wins", () => {
   const start = (selector: string) => rules.findIndex((rule) => rule.selector === selector);
   expect(declarations(".chat-turn-member")).toMatch(/align-self:\s*flex-start/);

@@ -1324,13 +1324,15 @@ function screens(ids: Map<string, number>): Screen[] {
       name: "grocery-offline-shopping",
       stage: "shopping",
       // Offline mid-shop: a line ticked and one unticked beside the synced ticks, one ticked in the
-      // last Store Section, and a line added, each waiting to sync; Rebuild disabled.
+      // last Store Section, and a line added, each waiting to sync; Rebuild disabled. The one line of a
+      // Store Section ticked too, so its chip shows nothing left to get.
       before: answering({}),
       open: async (page) => {
         await groceries(page);
         const ticks = page.locator("main .tick-row input[type='checkbox']");
         await ticks.first().waitFor();
         await cutOff(page);
+        await page.locator("main .store-section:has(.tick-row:only-child) input[type='checkbox']").first().click();
         await ticks.nth(3).click();
         await ticks.nth(1).click();
         await page.locator("main .store-section").last().locator("input[type='checkbox']").first().click();
