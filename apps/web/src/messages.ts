@@ -262,8 +262,10 @@ const en = {
   "update.ready": "A newer Mise is ready.",
   "update.reload": "Reload",
   "recipes.lastViewed": "Last viewed: {title}",
-  "grocery.notSaved": "This Week's list wasn't loaded on this device before going offline.",
-  "grocery.notSavedNext": "Next Week's list wasn't loaded on this device before going offline.",
+  "grocery.notSaved":
+    "This Week's list wasn't loaded on this device before going offline. It loads when the connection comes back.",
+  "grocery.notSavedNext":
+    "Next Week's list wasn't loaded on this device before going offline. It loads when the connection comes back.",
   "grocery.none": "No Grocery List for this Week yet.",
   "grocery.noneNext": "No Grocery List for Next Week yet.",
   "grocery.build": "Build the Grocery List",

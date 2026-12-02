@@ -259,23 +259,53 @@ test("Next Week's list built with nothing on it says Next Week has nothing to bu
   expect(screen.queryByText("Nothing to buy for this Week.")).toBeNull();
 });
 
-test("offline, a Week whose list wasn't kept on this device says which Week it is", async () => {
-  const answers = { get_grocery_list: () => ({ ok: false, error: { code: "not_found", message: "" } }) as const };
-  // Loaded once online, the Household is kept on this device, but neither Week's list is.
-  const online = fakeClient(answers);
+/** Loads the app once online, so the Household is kept on this device but neither Week's list is. */
+async function keepOnlyTheHousehold() {
+  const online = fakeClient({ get_grocery_list: () => ({ ok: false, error: { code: "not_found", message: "" } }) });
   render(() => <App client={online.client} />);
   await screen.findByRole("button", { name: "Groceries" });
   await waitFor(() => expect(online.calls.some((call) => call.name === "get_grocery_list")).toBe(true));
   await new Promise((resolve) => setTimeout(resolve));
   cleanup();
+}
 
-  const user = await openGroceryList(fakeClient(answers, { online: false }).client);
-  expect(await screen.findByText("This Week's list wasn't loaded on this device before going offline.")).toBeTruthy();
+test("offline, a Week whose list wasn't kept on this device says which Week it is and when it loads", async () => {
+  await keepOnlyTheHousehold();
+
+  const user = await openGroceryList(fakeClient({}, { online: false }).client);
+  expect(
+    await screen.findByText(
+      "This Week's list wasn't loaded on this device before going offline. It loads when the connection comes back.",
+    ),
+  ).toBeTruthy();
 
   await user.click(screen.getByRole("button", { name: "Next Week" }));
 
-  expect(await screen.findByText("Next Week's list wasn't loaded on this device before going offline.")).toBeTruthy();
-  expect(screen.queryByText("This Week's list wasn't loaded on this device before going offline.")).toBeNull();
+  expect(
+    await screen.findByText(
+      "Next Week's list wasn't loaded on this device before going offline. It loads when the connection comes back.",
+    ),
+  ).toBeTruthy();
+  expect(
+    screen.queryByText(
+      "This Week's list wasn't loaded on this device before going offline. It loads when the connection comes back.",
+    ),
+  ).toBeNull();
+});
+
+test("offline, a Week whose list wasn't kept on this device loads it when the connection comes back", async () => {
+  await keepOnlyTheHousehold();
+  const { client, goOnline } = fakeClient({}, { online: false });
+  await openGroceryList(client);
+  const notKept =
+    "This Week's list wasn't loaded on this device before going offline. It loads when the connection comes back.";
+  expect(await screen.findByText(notKept)).toBeTruthy();
+
+  goOnline();
+
+  expect(await screen.findByRole("checkbox", { name: "3 clove garlic" })).toBeTruthy();
+  expect(screen.queryByText(notKept)).toBeNull();
+  expect(screen.queryByText(/Something went wrong/)).toBeNull();
 });
 
 test("lines are grouped by Store Section, with what they're for, and say when the plan changed", async () => {
