@@ -25,6 +25,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   addDays,
+  addedByHand,
   type ChatMessage,
   type ChatReply,
   describeDeletion,
@@ -776,7 +777,7 @@ function screens(ids: Map<string, number>): Screen[] {
     withAgent(async (agent) => {
       const { sections } = (await call(agent, "get_grocery_list", {})) as GroceryList;
       for (const line of sections.flatMap((group) => group.lines)) {
-        if (line.origin === "manual" && line.name === text) await call(agent, "remove_grocery_line", { line: line.id });
+        if (addedByHand(line) && line.name === text) await call(agent, "remove_grocery_line", { line: line.id });
       }
     });
   // A line added by hand to this Week's list for one screen, and taken off again once it's taken.

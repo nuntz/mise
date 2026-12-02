@@ -1,4 +1,5 @@
 import {
+  addedByHand,
   currentWeek,
   type GroceryAmount,
   type GroceryLine,
@@ -481,7 +482,6 @@ function LineView(props: {
   const pendingId = createUniqueId();
   const detailsId = createUniqueId();
   const reasonId = createUniqueId();
-  const byHand = () => props.line.origin === "manual";
   let box!: HTMLInputElement;
   createEffect(() => {
     if (!props.focus) return;
@@ -543,7 +543,7 @@ function LineView(props: {
           </Show>
         </span>
       </label>
-      <Show when={byHand()}>
+      <Show when={addedByHand(props.line)}>
         {/* A line added by hand has no notes, so its notes row says why its remove can't work. */}
         <NeedsConnection id={reasonId} online={props.online} />
         <button

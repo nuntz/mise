@@ -240,6 +240,14 @@ export const GroceryLine = z.object({
 });
 export type GroceryLine = z.infer<typeof GroceryLine>;
 
+/**
+ * Whether a line was added by hand: it stays through every Rebuild until removed, and it is the only line
+ * that can be, since one built from the plan or for a Staple would come back on the next Rebuild.
+ */
+export function addedByHand(line: Pick<GroceryLine, "origin">): boolean {
+  return line.origin === "manual";
+}
+
 export const GroceryList = z.object({
   startDate: LocalDate,
   builtAt: z.iso.datetime(),

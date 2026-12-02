@@ -1,4 +1,5 @@
 import {
+  addedByHand,
   buildGroceryList,
   GroceryAmount,
   type GroceryDemand,
@@ -72,7 +73,7 @@ export const groceryHandlers: Pick<Handlers, GroceryTools> = {
     // A line still needed keeps its id, and so its Have Tick: matched by Item and units, or by text.
     const previous = new Map(
       readGroceryLines(sql, start)
-        .filter((line) => line.origin !== "manual")
+        .filter((line) => !addedByHand(line))
         .map((line) => [groceryLineKey(line), line]),
     );
     const kept: number[] = [];
@@ -178,7 +179,7 @@ export const groceryHandlers: Pick<Handlers, GroceryTools> = {
     const [line] = readGroceryLines(sql, undefined, input.line);
     if (!line) return lineNotFound(input.line);
     // A built line would come back on the next Rebuild; only one added by hand stays gone.
-    if (line.origin !== "manual") {
+    if (!addedByHand(line)) {
       return {
         ok: false,
         error: {
@@ -300,7 +301,7 @@ function shownLines(
       ...line,
       amounts: line.amounts.map((amount) => inHouseholdUnits(amount, units)),
       // A line added by hand shows what was typed; one built for an Item, the Item's name.
-      name: line.origin === "manual" || !item ? (text ?? "") : item.name,
+      name: addedByHand(line) || !item ? (text ?? "") : item.name,
       // A Recipe deleted since the list was built no longer needs anything.
       recipes: recipeIds.flatMap((id) => {
         const title = titles.get(id);
