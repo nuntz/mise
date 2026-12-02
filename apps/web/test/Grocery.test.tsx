@@ -91,13 +91,15 @@ type Answer = (input: Record<string, unknown>) => ToolResult<unknown> | Promise<
 /**
  * A client with `list` as this Week's Grocery List, unless `answers` say otherwise; it records every
  * call that reaches the household. `goOnline` and `goOffline` stand in for the connection; offline,
- * every call fails. `notify` announces a change, as the household does once a write succeeds. A remove
- * is answered as the household answers it, from the lines of the lists answered so far.
+ * every call fails. `notify` announces a change, as the household does once a write succeeds. A tick, an
+ * add and a remove are answered as the household answers them, from the lines of the lists answered so far.
  */
 function fakeClient(answers: Record<string, Answer> = {}, { online = true } = {}) {
   const calls: { name: string; input: Record<string, unknown> }[] = [];
   // Every line of the lists answered, by its id, as the household keeps them.
   const lines = new Map<number, GroceryLine>();
+  // The id the household gives the next line added by hand: past every line the tests' lists hold.
+  let nextId = 100;
   // What the household answers a call that `answers` leave alone.
   const householdAnswer = (name: string, input: Record<string, unknown>): ToolResult<unknown> => {
     switch (name) {
@@ -110,9 +112,20 @@ function fakeClient(answers: Record<string, Answer> = {}, { online = true } = {}
       case "get_grocery_list":
       case "build_grocery_list":
         return { ok: true, value: list };
-      case "set_have_tick":
-      case "add_grocery_line":
-        return { ok: true, value: garlic };
+      case "set_have_tick": {
+        // The line ticked, as the household answers it.
+        const line = lines.get(Number(input.line));
+        if (!line) return { ok: false, error: { code: "not_found", message: "" } };
+        const ticked = { ...line, have: Boolean(input.have) };
+        lines.set(ticked.id, ticked);
+        return { ok: true, value: ticked };
+      }
+      case "add_grocery_line": {
+        // A new line added by hand, with an id of its own.
+        const added: GroceryLine = { ...lemons, id: nextId++, item: null, name: String(input.text) };
+        lines.set(added.id, added);
+        return { ok: true, value: added };
+      }
       case "remove_grocery_line": {
         // The line as it was, and only one added by hand: a built line would come back on the next Rebuild.
         const line = lines.get(Number(input.line));
@@ -857,10 +870,10 @@ test("offline, ticks and added lines show at once, wait as changes to sync, and 
   goOnline();
   await waitFor(() => expect(screen.queryByText(/waiting to sync/)).toBeNull());
   expect(calls.find((call) => call.name === "add_grocery_line")?.input).toMatchObject({ text: "2 lemons" });
-  // The garlic tick, then the lemons' tick on the line the household added (`garlic` stands in for it).
+  // The garlic tick, then the lemons' tick on the line the household added.
   expect(calls.filter((call) => call.name === "set_have_tick").map((call) => call.input)).toMatchObject([
     { line: 1, have: true },
-    { line: 1, have: true },
+    { line: 100, have: true },
   ]);
 });
 
