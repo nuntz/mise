@@ -255,7 +255,8 @@ const en = {
     "Offline: showing what was last loaded. Ticks and lines you add are kept and sync when the connection comes back.",
   "offline.pendingOne": "1 change waiting to sync",
   "offline.pending": "{count} changes waiting to sync",
-  "offline.refused": "A change made offline couldn't be saved. Its line may have gone when the list was rebuilt.",
+  "offline.refused":
+    "A change made offline couldn't be saved. Its line may have been removed, or gone when the list was rebuilt.",
   "offline.dismiss": "Dismiss",
   "offline.waiting": "Waiting to sync",
   "update.ready": "A newer Mise is ready.",
@@ -276,6 +277,7 @@ const en = {
   "grocery.unresolvedLines": "Lines marked Unresolved are as the Recipe writes them, not scaled to who's eating.",
   "grocery.addLine": "Add a line",
   "grocery.add": "Add",
+  "grocery.remove": "Remove {text}",
   "grocery.walkingOrder": "Walking order",
   "grocery.walkingOrderHint": "The order you walk the store in. The list follows it.",
   "grocery.overline": "Mise · Groceries",

@@ -9,6 +9,7 @@ import {
   GetGroceryListInput,
   GroceryLine,
   GroceryList,
+  RemoveGroceryLineInput,
   SetHaveTickInput,
   SetStoreSectionOrderInput,
 } from "./grocery";
@@ -535,6 +536,15 @@ export const tools = {
     output: GroceryLine,
     changes: "grocery",
   }),
+  /**
+   * Refuses a line built from the plan or for a Staple (`built_line`), and one that doesn't exist
+   * (`not_found`). Returns the line as it was.
+   */
+  remove_grocery_line: defineTool({
+    input: RemoveGroceryLineInput,
+    output: GroceryLine,
+    changes: "grocery",
+  }),
   /** Refuses an Item that doesn't exist (`not_found`). Returns the Staple. */
   upsert_staple: defineTool({
     input: UpsertStapleInput,
@@ -671,6 +681,7 @@ export type ToolErrorCode =
   | "not_cooked"
   | "already_cooked"
   | "not_built"
+  | "built_line"
   | "not_earlier"
   | "nothing_to_keep"
   | "draft_recipe"

@@ -191,7 +191,7 @@ Web Share Target is not used: iOS does not support it, while a pasted link and a
 recipes:   search_recipes, get_recipe, create_recipe, create_ready_made_recipe, update_recipe, delete_recipe*, rate_recipe, list_drafts, accept_draft
 plan:      get_week, propose_week, propose_dinner, set_use_up, set_slot, keep_slot, set_diners(slot|day), mark_cooked, clear_week*,
            set_week_effort_budgets
-grocery:   build_grocery_list, get_grocery_list, set_have_tick, add_grocery_line, send_to_instacart
+grocery:   build_grocery_list, get_grocery_list, set_have_tick, add_grocery_line, remove_grocery_line, send_to_instacart
 pantry:    list_staples, list_due_staples, record_staple_status, upsert_staple, remove_staple
 household: get_household, update_household_settings, update_member_constraints, set_effort_budgets, set_store_section_order, check_slot_constraints
 items:     list_items, create_item, update_item, list_unresolved_ingredients, resolve_ingredient,
