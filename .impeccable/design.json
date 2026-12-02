@@ -165,14 +165,6 @@
         "tonalRamp": ["#090c09", "#202721", "#3c453c", "#59655a", "#7a867b", "#9ea89e", "#c3ccc4", "#eaf0eb"],
         "kitchen": "#11311a"
       },
-      "on-leaf": {
-        "role": "status",
-        "displayName": "On Bay Leaf",
-        "canonical": "#ffffff",
-        "oklch": "oklch(100.0% 0.000 89.9)",
-        "tonalRamp": ["#0b0b0b", "#252525", "#424242", "#616161", "#828282", "#a5a5a5", "#c9c9c9", "#eeeeee"],
-        "kitchen": "#0f0d0b"
-      },
       "photo-placeholder": {
         "role": "neutral",
         "displayName": "Crust",

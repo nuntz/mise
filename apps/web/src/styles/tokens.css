@@ -29,7 +29,6 @@
   --amber-soft: #fff3d6;
   --leaf: #2e6b33;
   --leaf-soft: #e3f2e4;
-  --on-leaf: #ffffff;
   --scrim: #000000c7;
   --photo-placeholder: #c8a98a;
   /* Text and glyphs on a photo or its placeholder, and on the scrim: white in both themes. */
@@ -128,7 +127,6 @@
   --amber-soft: #3d2a00;
   --leaf: #9fe0a4;
   --leaf-soft: #11311a;
-  --on-leaf: #0f0d0b;
   /* Opaque and lighter than daylight's, as line-control: a black scrim vanishes into the near-black page. */
   --scrim: #6b645c;
   --photo-placeholder: #4a3b2e;
