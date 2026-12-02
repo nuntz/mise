@@ -136,6 +136,13 @@ test("the Grocery List's Add a line sits at the progress bar's right end, beside
   expect(add).toMatch(/grid-row:\s*1 \/ span 2/);
 });
 
+test("the Grocery List's done check is a leaf check as tall as its words, so the bar doesn't move when the last line is ticked", () => {
+  const check = declarations(".progress-done .icon");
+  expect(check).toMatch(/color:\s*var\(--leaf\)/);
+  expect(check).toMatch(/width:\s*1lh/);
+  expect(check).toMatch(/height:\s*1lh/);
+});
+
 test("a ticked Grocery List line keeps its height, so the lines under it never move under the thumb", () => {
   const ticked = declarations(".tick-row:has(input:checked) .line-meta");
   expect(ticked).toMatch(/visibility:\s*hidden/);

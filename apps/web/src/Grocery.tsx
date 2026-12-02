@@ -104,8 +104,19 @@ export function GroceryPage(props: {
     return removed;
   };
 
-  // Whether Add a line's sheet is open, as the progress bar's "+" opens it.
+  // Whether Add a line's sheet is open, as the progress bar's "+" opens it, or a list built empty's Add a line.
   const [adding, setAdding] = createSignal(false);
+  // The Add a line in view, the empty state's or the progress bar's, whichever was drawn last: the sheet gives
+  // the focus back to the one that opened it, and to this one if that is gone, as a first line added replaces
+  // the empty state.
+  let addLine: HTMLButtonElement | undefined;
+  const addLineShown = (button: HTMLButtonElement) => {
+    addLine = button;
+  };
+  const closeAdding = () => {
+    setAdding(false);
+    if (document.activeElement === document.body && addLine?.isConnected) addLine.focus();
+  };
   const [reordering, setReordering] = createSignal(false);
   // Why Rebuild, or Build on a Week with no list, can't work: shown under it while offline.
   const reasonId = createUniqueId();
@@ -230,6 +241,19 @@ export function GroceryPage(props: {
               </p>
             </Show>
             <div>
+              {/* Built with nothing on it, and nothing added offline: laid out as a Week with no list. */}
+              <Show when={counts(shown()).total === 0}>
+                <div class="empty">
+                  <Icon name="basket" />
+                  <p class="empty-title">{t(next() ? "grocery.nothingToBuyNext" : "grocery.nothingToBuy")}</p>
+                  <button type="button" class="button-primary" ref={addLineShown} onClick={() => setAdding(true)}>
+                    {t("grocery.addLine")}
+                  </button>
+                  <button type="button" class="button-link" onClick={() => props.onWeek()}>
+                    {t("grocery.reviewTheWeek")}
+                  </button>
+                </div>
+              </Show>
               <For each={shown().sections}>
                 {(group) => (
                   <section class="store-section" aria-label={sectionName(group.section)}>
@@ -288,12 +312,11 @@ export function GroceryPage(props: {
                 )}
               </Show>
             </div>
-            <Progress count={counts(shown())} onAdd={() => setAdding(true)} />
+            <Show when={counts(shown()).total > 0}>
+              <Progress count={counts(shown())} addRef={addLineShown} onAdd={() => setAdding(true)} />
+            </Show>
             <Show when={adding()}>
-              <AddLineSheet
-                onAdd={(text) => props.queue.add(shown().startDate, text)}
-                onClose={() => setAdding(false)}
-              />
+              <AddLineSheet onAdd={(text) => props.queue.add(shown().startDate, text)} onClose={closeAdding} />
             </Show>
           </>
         )}
@@ -304,15 +327,31 @@ export function GroceryPage(props: {
 
 /**
  * How many lines are left to get, then how many of all the lines are ticked, kept in view at the bottom while
- * shopping. A Have Tick marks a line had, at home or in the basket, so the words say neither. Add a line sits
- * at its end under the thumb: the screen's one primary, an icon in the primary's fill as the Week's Cook is.
+ * shopping. A Have Tick marks a line had, at home or in the basket, so the words say neither. Once every line
+ * is ticked, a leaf check and "Nothing left to get" say the shop is done. Add a line sits at its end under the
+ * thumb: the screen's one primary, an icon in the primary's fill as the Week's Cook is.
  */
-function Progress(props: { count: { done: number; total: number }; onAdd: () => void }) {
+function Progress(props: {
+  count: { done: number; total: number };
+  addRef: (button: HTMLButtonElement) => void;
+  onAdd: () => void;
+}) {
   const percent = () => (props.count.total ? (props.count.done / props.count.total) * 100 : 0);
+  const left = () => props.count.total - props.count.done;
   return (
     <div class="progress">
       <p class="progress-label">
-        <span>{t("grocery.left", { count: String(props.count.total - props.count.done) })}</span>
+        <Show
+          when={left() > 0}
+          fallback={
+            <span class="progress-done">
+              <Icon name="check" />
+              {t("grocery.nothingLeft")}
+            </span>
+          }
+        >
+          <span>{t("grocery.left", { count: String(left()) })}</span>
+        </Show>
         <span>{t("grocery.progress", { done: String(props.count.done), total: String(props.count.total) })}</span>
       </p>
       <div
@@ -328,6 +367,7 @@ function Progress(props: { count: { done: number; total: number }; onAdd: () => 
       </div>
       <button
         type="button"
+        ref={props.addRef}
         class="icon-button icon-button-primary"
         aria-label={t("grocery.addLine")}
         onClick={() => props.onAdd()}

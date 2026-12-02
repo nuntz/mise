@@ -160,11 +160,11 @@ async function call(agent: AgentClient, name: string, input: unknown) {
   return result.value;
 }
 
-/** Opens a connection to the Household for `seeding`, and closes it after. */
-async function withAgent(seeding: (agent: AgentClient) => Promise<void>) {
+/** Opens a connection to the Household for `seeding`, and closes it after; returns what `seeding` does. */
+async function withAgent<T>(seeding: (agent: AgentClient) => Promise<T>): Promise<T> {
   const agent = new AgentClient({ ...HOUSEHOLD_AGENT, host });
   try {
-    await seeding(agent);
+    return await seeding(agent);
   } finally {
     agent.close();
   }
@@ -773,6 +773,18 @@ function screens(ids: Map<string, number>): Screen[] {
       await call(agent, "remove_grocery_line", { line: byHand.line });
     });
   const lineByHand = (page: Page) => page.locator("main .tick-row:has(.line-remove)");
+  // The Week's list with every line had, as the household answers once each is ticked. Ticked in the household
+  // instead, a line of a Staple's Item would restock it, which no untick takes back, and Next Week's list is
+  // built from the Staples after this stage.
+  const everyLineHad: Answer = async ([, input]) => {
+    const list = (await withAgent((agent) => call(agent, "get_grocery_list", input))) as GroceryList | null;
+    const at = new Date().toISOString();
+    const had = (line: GroceryLine) => (line.have ? line : { ...line, have: true, haveAt: at });
+    return {
+      ok: true,
+      value: list && { ...list, sections: list.sections.map((group) => ({ ...group, lines: group.lines.map(had) })) },
+    };
+  };
   // A newer build taking over the open page: the first claim is the first install, the second a newer build.
   const newerBuild = (page: Page) =>
     page.evaluate(() => {
@@ -1334,6 +1346,14 @@ function screens(ids: Map<string, number>): Screen[] {
       stage: "shopping",
       open: groceries,
       focus: (page) => page.locator("main .tick-row", { has: page.locator(".qty", { hasText: "+" }) }),
+    },
+    // Every line ticked: the progress bar says nothing's left to get, and each Store Section's chip is its check.
+    {
+      name: "grocery-done",
+      stage: "shopping",
+      before: answering({ "callTool:get_grocery_list": everyLineHad }),
+      open: groceries,
+      focus: pageTop,
     },
     {
       name: "grocery-offline-shopping",

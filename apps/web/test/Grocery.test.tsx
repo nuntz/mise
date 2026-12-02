@@ -174,6 +174,91 @@ test("Next Week without a Grocery List says Next Week has none", async () => {
   expect(screen.queryByText("No Grocery List for this Week yet.")).toBeNull();
 });
 
+/** A list built for a Week with no Recipe planned and no Staple due. */
+const builtEmpty: GroceryList = { ...list, planChanged: false, sections: [] };
+
+test("a list built with nothing on it says so, with Add a line its one primary, and the Week to review", async () => {
+  const { client } = fakeClient({ get_grocery_list: () => ({ ok: true, value: builtEmpty }) });
+  const user = await openGroceryList(client);
+
+  expect(await screen.findByText("Nothing to buy for this Week.")).toBeTruthy();
+  expect(screen.queryByRole("progressbar")).toBeNull();
+  expect(primaries()).toEqual(["Add a line"]);
+  const add = screen.getByRole("button", { name: "Add a line" });
+  await user.click(add);
+  const sheet = screen.getByRole("dialog", { name: "Add a line" });
+  await user.click(within(sheet).getByRole("button", { name: "Close" }));
+  expect(document.activeElement).toBe(add);
+
+  await user.click(screen.getByRole("button", { name: "Review the Week" }));
+
+  expect(screen.getByRole("button", { name: "Week" }).getAttribute("aria-current")).toBe("page");
+});
+
+test("a line added to a list built with nothing on it shows on the list, and the sheet closes onto the list's Add a line", async () => {
+  let shown = builtEmpty;
+  const { client, calls, notify } = fakeClient({
+    get_grocery_list: () => ({ ok: true, value: shown }),
+    add_grocery_line: (input) => {
+      const added: GroceryLine = {
+        ...garlic,
+        id: 9,
+        origin: "manual",
+        item: null,
+        name: String(input.text),
+        amounts: [],
+        recipes: [],
+      };
+      shown = { ...builtEmpty, sections: [{ section: "other", lines: [added] }] };
+      return undefined;
+    },
+  });
+  const user = await openGroceryList(client);
+  await user.click(await screen.findByRole("button", { name: "Add a line" }));
+
+  await user.keyboard("Birthday candles{Enter}");
+  await waitFor(() => expect(calls.some((call) => call.name === "add_grocery_line")).toBe(true));
+  notify("grocery");
+
+  const other = await screen.findByRole("region", { name: "Other" });
+  expect(within(other).getByRole("checkbox", { name: "Birthday candles" })).toBeTruthy();
+  expect(screen.queryByText("Nothing to buy for this Week.")).toBeNull();
+  const progress = screen.getByRole("progressbar").parentElement as HTMLElement;
+  expect(within(progress).getByText("1 to get")).toBeTruthy();
+  // The empty state's Add a line that opened the sheet is gone: the progress bar's takes the focus back.
+  await user.keyboard("{Escape}");
+  expect(document.activeElement).toBe(within(progress).getByRole("button", { name: "Add a line" }));
+});
+
+test("offline, a line added to a list built with nothing on it shows waiting to sync, with the progress", async () => {
+  const { client, goOffline } = fakeClient({ get_grocery_list: () => ({ ok: true, value: builtEmpty }) });
+  const user = await openGroceryList(client);
+  await screen.findByText("Nothing to buy for this Week.");
+  goOffline();
+
+  await user.click(screen.getByRole("button", { name: "Add a line" }));
+  await user.keyboard("Birthday candles{Enter}");
+
+  const waiting = screen.getByRole("region", { name: "Waiting to sync" });
+  expect(within(waiting).getByRole("checkbox", { name: "Birthday candles" })).toBeTruthy();
+  expect(screen.queryByText("Nothing to buy for this Week.")).toBeNull();
+  expect(screen.getByText("0 of 1")).toBeTruthy();
+});
+
+test("Next Week's list built with nothing on it says Next Week has nothing to buy", async () => {
+  const thisWeek = currentWeek(new Date(), household).startDate;
+  const { client } = fakeClient({
+    get_grocery_list: (input) => ({ ok: true, value: input.date === thisWeek ? list : builtEmpty }),
+  });
+  const user = await openGroceryList(client);
+  await screen.findByRole("checkbox", { name: "3 clove garlic" });
+
+  await user.click(screen.getByRole("button", { name: "Next Week" }));
+
+  expect(await screen.findByText("Nothing to buy for Next Week.")).toBeTruthy();
+  expect(screen.queryByText("Nothing to buy for this Week.")).toBeNull();
+});
+
 test("offline, a Week whose list wasn't kept on this device says which Week it is", async () => {
   const answers = { get_grocery_list: () => ({ ok: false, error: { code: "not_found", message: "" } }) as const };
   // Loaded once online, the Household is kept on this device, but neither Week's list is.
@@ -529,6 +614,36 @@ test("mid-shop, the progress leads with what's left to get, then how many of the
   expect(left.compareDocumentPosition(ticked) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(screen.queryByText(/in the basket/)).toBeNull();
   expect(screen.getByRole("progressbar", { name: "Lines ticked" })).toBeTruthy();
+});
+
+test("ticking the last line says nothing's left to get, and unticking one brings back what's left", async () => {
+  // Every line ticked but the garlic.
+  const oneLeft: GroceryList = {
+    ...list,
+    sections: list.sections.map((group) => ({
+      ...group,
+      lines: group.lines.map((line) => ({ ...line, have: line.id !== garlic.id })),
+    })),
+  };
+  const { client, goOffline } = fakeClient({ get_grocery_list: () => ({ ok: true, value: oneLeft }) });
+  const user = await openGroceryList(client);
+  const progress = (await screen.findByRole("progressbar")).parentElement as HTMLElement;
+  expect(within(progress).getByText("1 to get")).toBeTruthy();
+
+  // In a shop with no signal: the ticks wait to sync, and count as made.
+  goOffline();
+  await user.click(screen.getByRole("checkbox", { name: "3 clove garlic" }));
+
+  const done = within(progress).getByText("Nothing left to get");
+  const ticked = within(progress).getByText("4 of 4");
+  expect(done.compareDocumentPosition(ticked) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(within(progress).queryByText(/^\d+ to get$/)).toBeNull();
+
+  await user.click(screen.getByRole("checkbox", { name: "2–3 ml salt and some to taste" }));
+
+  expect(within(progress).getByText("1 to get")).toBeTruthy();
+  expect(within(progress).getByText("3 of 4")).toBeTruthy();
+  expect(within(progress).queryByText("Nothing left to get")).toBeNull();
 });
 
 test("a line added offline counts in the progress, ticked or not, while it waits to sync", async () => {

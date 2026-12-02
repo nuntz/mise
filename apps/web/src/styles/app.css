@@ -2245,6 +2245,20 @@ fieldset > .toggle-chip {
   font-weight: 600;
 }
 
+/* Every line ticked: a leaf check before "Nothing left to get", as tall as the words so the bar doesn't move. */
+.progress-done {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.progress-done .icon {
+  flex: none;
+  width: 1lh;
+  height: 1lh;
+  color: var(--leaf);
+}
+
 .bar {
   height: var(--space-2);
   overflow: hidden;
