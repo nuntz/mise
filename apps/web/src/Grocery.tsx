@@ -12,17 +12,24 @@ import {
   type StoreSection,
   type TickQueue,
 } from "@mise/domain";
-import { createEffect, createMemo, createSignal, createUniqueId, For, on, onCleanup, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, createUniqueId, For, type JSX, on, onCleanup, Show } from "solid-js";
 import type { MiseClient } from "./client";
 import { shortDate } from "./dates";
 import { keepFresh } from "./fresh";
 import { Icon } from "./icons";
-import { t } from "./messages";
+import { type MessageKey, t } from "./messages";
 import { NeedsConnection } from "./NeedsConnection";
 import { savedGroceryList } from "./offline";
 import { Sheet } from "./Sheet";
 
 type GroceryHousehold = HouseholdClock & Pick<Household, "locale" | "storeSections">;
+
+/** What This Week's messages say on Next Week. */
+const NEXT_WEEK = {
+  "grocery.notSaved": "grocery.notSavedNext",
+  "grocery.none": "grocery.noneNext",
+  "grocery.nothingToBuy": "grocery.nothingToBuyNext",
+} as const satisfies Partial<Record<MessageKey, MessageKey>>;
 
 /**
  * The Week's Grocery List, by Store Section in walking order, with Have Ticks, the Staples due to be
@@ -52,6 +59,8 @@ export function GroceryPage(props: {
   createEffect(() => props.onWeekShown?.(weekShown()));
   /** Waiting for the household's list, with none kept on this device to show meanwhile. */
   const loading = () => list() === undefined && props.online;
+  /** The message `key` as This Week says it, or as Next Week does. */
+  const weekMessage = (key: keyof typeof NEXT_WEEK) => t(next() ? NEXT_WEEK[key] : key);
 
   // The list says whether the plan, its Recipes or the Household's Store Sections changed under it.
   const refetch = keepFresh(
@@ -118,7 +127,7 @@ export function GroceryPage(props: {
   // the focus back to the one that opened it, and to this one if that is gone, as a first line added replaces
   // the empty state.
   let addLine: HTMLButtonElement | undefined;
-  const addLineShown = (button: HTMLButtonElement) => {
+  const setAddLine = (button: HTMLButtonElement) => {
     addLine = button;
   };
   const closeAdding = () => {
@@ -174,17 +183,12 @@ export function GroceryPage(props: {
         </p>
       </Show>
       <Show when={list() === undefined}>
-        <Show
-          when={loading()}
-          fallback={<p class="empty">{t(next() ? "grocery.notSavedNext" : "grocery.notSaved")}</p>}
-        >
+        <Show when={loading()} fallback={<p class="empty">{weekMessage("grocery.notSaved")}</p>}>
           <GroceryLoading />
         </Show>
       </Show>
       <Show when={list() === null}>
-        <div class="empty">
-          <Icon name="basket" />
-          <p class="empty-title">{t(next() ? "grocery.noneNext" : "grocery.none")}</p>
+        <NoLines title={weekMessage("grocery.none")} review={t("grocery.noneReview")} onWeek={props.onWeek}>
           <p>{t("grocery.emptyBody")}</p>
           <div class="control">
             <button
@@ -198,10 +202,7 @@ export function GroceryPage(props: {
             </button>
             <NeedsConnection id={reasonId} online={props.online} />
           </div>
-          <button type="button" class="button-link" onClick={() => props.onWeek()}>
-            {t("grocery.reviewWeek")}
-          </button>
-        </div>
+        </NoLines>
       </Show>
       <Show when={list()}>
         {(shown) => (
@@ -212,16 +213,15 @@ export function GroceryPage(props: {
             <div>
               {/* Built with nothing on it, and nothing added offline: laid out as a Week with no list. */}
               <Show when={counts(shown()).total === 0}>
-                <div class="empty">
-                  <Icon name="basket" />
-                  <p class="empty-title">{t(next() ? "grocery.nothingToBuyNext" : "grocery.nothingToBuy")}</p>
-                  <button type="button" class="button-primary" ref={addLineShown} onClick={() => setAdding(true)}>
+                <NoLines
+                  title={weekMessage("grocery.nothingToBuy")}
+                  review={t("grocery.nothingToBuyReview")}
+                  onWeek={props.onWeek}
+                >
+                  <button type="button" class="button-primary" ref={setAddLine} onClick={() => setAdding(true)}>
                     {t("grocery.addLine")}
                   </button>
-                  <button type="button" class="button-link" onClick={() => props.onWeek()}>
-                    {t("grocery.reviewTheWeek")}
-                  </button>
-                </div>
+                </NoLines>
               </Show>
               <For each={shown().sections}>
                 {(group) => (
@@ -285,11 +285,11 @@ export function GroceryPage(props: {
                 )}
               </Show>
             </div>
-            {/* With nothing on the list there are no aisles to order, and nothing to count. */}
+            {/* With nothing on the list there are no Store Sections to order, and nothing to count. */}
             <Show when={counts(shown()).total > 0}>
-              {/* Where the list ends, as the aisles do: the walking order opens in place under it. Opened from
-                  the foot of the list, it would open out of sight under the progress bar, so it is brought up
-                  into view with the button over it; the focus stays on the button. */}
+              {/* Where the list ends, after its Store Sections: the walking order opens in place under it.
+                  Opened from the foot of the list, it would open out of sight under the progress bar, so it is
+                  brought up into view with the button over it; the focus stays on the button. */}
               <button
                 type="button"
                 class="button-link walking-order-toggle"
@@ -310,7 +310,7 @@ export function GroceryPage(props: {
                   onFailed={setError}
                 />
               </Show>
-              <Progress count={counts(shown())} addRef={addLineShown} onAdd={() => setAdding(true)} />
+              <Progress count={counts(shown())} addRef={setAddLine} onAdd={() => setAdding(true)} />
             </Show>
             <Show when={adding()}>
               <AddLineSheet
@@ -409,22 +409,40 @@ function Progress(props: {
   );
 }
 
-/** A Store Section's lines left to get, counting ticks waiting to sync; a leaf check once none are. */
+/**
+ * A Store Section's lines left to get, counting ticks waiting to sync; once none are, a leaf check, named
+ * "Nothing left to get" for whoever can't see it.
+ */
 function LeftChip(props: { count: number }) {
   return (
-    <Show when={props.count > 0} fallback={<NothingLeft />}>
+    <Show
+      when={props.count > 0}
+      fallback={
+        <span class="chip chip-leaf">
+          <Icon name="check" size={16} />
+          <span class="visually-hidden">{t("grocery.nothingLeft")}</span>
+        </span>
+      }
+    >
       <span class="chip">{props.count}</span>
     </Show>
   );
 }
 
-/** Nothing left to get, as a leaf check named for whoever can't see it. */
-function NothingLeft() {
+/**
+ * A Week whose list shows no lines, built or not: a basket over what that means for the Week, the action
+ * that fills it (`children`), and the Week to review.
+ */
+function NoLines(props: { title: string; review: string; onWeek: () => void; children: JSX.Element }) {
   return (
-    <span class="chip chip-leaf">
-      <Icon name="check" size={16} />
-      <span class="visually-hidden">{t("grocery.nothingLeft")}</span>
-    </span>
+    <div class="empty">
+      <Icon name="basket" />
+      <p class="empty-title">{props.title}</p>
+      {props.children}
+      <button type="button" class="button-link" onClick={() => props.onWeek()}>
+        {props.review}
+      </button>
+    </div>
   );
 }
 
@@ -631,7 +649,7 @@ function AddLineSheet(props: {
     setText("");
   };
 
-  const said = () => {
+  const status = () => {
     const added = last();
     if (!added) return "";
     const section = props.addedTo(added.key);
@@ -664,7 +682,7 @@ function AddLineSheet(props: {
             maxLength={200}
           />
           <p class="meta" role="status">
-            {said()}
+            {status()}
           </p>
         </div>
         <button type="submit" class="button-primary">

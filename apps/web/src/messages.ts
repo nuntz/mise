@@ -290,10 +290,10 @@ const en = {
   "grocery.weekOf": "Week of {date}",
   "grocery.emptyBody":
     "Mise builds it from the Week's dinners, scaled to who is eating, plus the Staples that are due.",
-  "grocery.reviewWeek": "Review the Week first",
+  "grocery.noneReview": "Review the Week first",
   "grocery.nothingToBuy": "Nothing to buy for this Week.",
   "grocery.nothingToBuyNext": "Nothing to buy for Next Week.",
-  "grocery.reviewTheWeek": "Review the Week",
+  "grocery.nothingToBuyReview": "Review the Week",
   "grocery.loading": "Loading the Grocery List…",
   "grocery.progress": "{done} of {total}",
   "grocery.left": "{count} to get",
