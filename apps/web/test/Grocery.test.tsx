@@ -275,6 +275,52 @@ test("with the plan and the Staples both changed, one status says so, and its Re
   ]);
 });
 
+test("a line Mise couldn't scale is marked Unresolved, heard with its tick, and nothing asks to resolve it", async () => {
+  const { client } = fakeClient();
+  await openGroceryList(client);
+
+  const tortillas = await screen.findByRole("checkbox", { name: "8 corn tortillas" });
+  expect(description(tortillas)).toBe("For Dal and Tacos Unresolved");
+  expect(within(screen.getByRole("region", { name: "Produce" })).queryByText("Unresolved")).toBeNull();
+  expect(screen.queryByText(/Resolve the Ingredient/)).toBeNull();
+});
+
+test("Other says once, under its heading, what Unresolved means, however many lines it marks", async () => {
+  const shiso: GroceryLine = { ...garlic, id: 6, item: null, name: "10 shiso leaves", amounts: [] };
+  const twoUnresolved: GroceryList = {
+    ...list,
+    sections: list.sections.map((group) =>
+      group.section === "other" ? { ...group, lines: [...group.lines, shiso] } : group,
+    ),
+  };
+  const { client } = fakeClient({ get_grocery_list: () => ({ ok: true, value: twoUnresolved }) });
+  await openGroceryList(client);
+
+  const other = await screen.findByRole("region", { name: "Other" });
+  expect(within(other).getAllByText("Unresolved")).toHaveLength(2);
+  const note = screen.getByText("Lines marked Unresolved are as the Recipe writes them, not scaled to who's eating.");
+  expect(note.closest("section")).toBe(other);
+});
+
+test("Other with only lines added by hand says nothing of Unresolved", async () => {
+  const candles: GroceryLine = {
+    ...garlic,
+    id: 6,
+    origin: "manual",
+    item: null,
+    name: "Birthday candles",
+    amounts: [],
+    recipes: [],
+  };
+  const handOnly: GroceryList = { ...list, sections: [{ section: "other", lines: [candles] }] };
+  const { client } = fakeClient({ get_grocery_list: () => ({ ok: true, value: handOnly }) });
+  await openGroceryList(client);
+
+  const other = await screen.findByRole("region", { name: "Other" });
+  expect(within(other).getByRole("checkbox", { name: "Birthday candles" })).toBeTruthy();
+  expect(screen.queryByText(/Unresolved/)).toBeNull();
+});
+
 test("a Store Section counts down the lines left in it, to a check once none are, a tick waiting to sync too", async () => {
   const midShop: GroceryList = {
     ...list,
@@ -317,7 +363,7 @@ test("ticking a line sets its Have Tick, as of now", async () => {
   expect(Date.parse(String(tick?.at))).toBeGreaterThanOrEqual(before);
 });
 
-test("a line ticks from anywhere along it: what it's for, its note and its Staple chip too", async () => {
+test("a line ticks from anywhere along it: what it's for, its Unresolved chip and its Staple chip too", async () => {
   const withStaple: GroceryList = {
     ...list,
     sections: [
@@ -335,7 +381,7 @@ test("a line ticks from anywhere along it: what it's for, its note and its Stapl
 
   await user.click(within(await screen.findByRole("region", { name: "Produce" })).getByText("For Dal and Tacos"));
   await waitFor(() => expect(ticks()).toMatchObject([{ line: 1, have: true }]));
-  await user.click(within(screen.getByRole("region", { name: "Other" })).getByText(/^As the Recipe writes it/));
+  await user.click(within(screen.getByRole("region", { name: "Other" })).getByText("Unresolved"));
   await waitFor(() => expect(ticks()).toMatchObject([{ line: 1 }, { line: 4, have: true }]));
   await user.click(within(screen.getByRole("region", { name: "Pantry" })).getByText("Staple"));
   await waitFor(() => expect(ticks()).toMatchObject([{ line: 1 }, { line: 4 }, { line: 5, have: true }]));
