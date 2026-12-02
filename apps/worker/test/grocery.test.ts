@@ -243,6 +243,45 @@ describe("Have Ticks", () => {
   });
 });
 
+describe("removing a line added by hand", () => {
+  test("takes it off the list, a Rebuild doesn't bring it back, and a tick queued for it is refused", async () => {
+    const household = await setUpHousehold();
+    await plan(household, MONDAY, DAL);
+    await build(household);
+    const lemons = succeeded<GroceryLine>(
+      await household.callTool("add_grocery_line", { date: MONDAY, text: "2 lemnos" }),
+    );
+
+    expect(await household.callTool("remove_grocery_line", { line: lemons.id })).toEqual({ ok: true, value: lemons });
+
+    expect(lineNamed(await current(household), "2 lemnos")).toBeUndefined();
+    expect(lineNamed(await build(household), "2 lemnos")).toBeUndefined();
+    // As made on another phone offline, before the line was removed.
+    expect(
+      await household.callTool("set_have_tick", { line: lemons.id, have: true, at: "2026-10-24T10:00:00Z" }),
+    ).toMatchObject({ ok: false, error: { code: "not_found" } });
+  });
+
+  test("refuses a line built from the plan or for a Staple, which the next Rebuild would bring back, and one that isn't there", async () => {
+    const household = await setUpHousehold();
+    await plan(household, MONDAY, DAL);
+    succeeded(await household.callTool("record_staple_status", { item: "rice", status: "out" }));
+    const list = await build(household);
+
+    for (const name of ["garlic", "rice"]) {
+      expect(await household.callTool("remove_grocery_line", { line: lineNamed(list, name)?.id })).toMatchObject({
+        ok: false,
+        error: { code: "built_line" },
+      });
+    }
+    expect(await household.callTool("remove_grocery_line", { line: 99 })).toMatchObject({
+      ok: false,
+      error: { code: "not_found" },
+    });
+    expect(await current(household)).toEqual(list);
+  });
+});
+
 describe("Store Sections", () => {
   test("follow the Household's walking order, with lines without an Item last under 'other'", async () => {
     const household = await setUpHousehold();
