@@ -765,7 +765,7 @@ function screens(ids: Map<string, number>): Screen[] {
   // Add a line, the progress bar's "+", and its sheet.
   const openAddLine = (page: Page) => page.locator("main .progress .icon-button-primary").click();
   // A line added from Add a line's sheet; online, once Mise has answered it and the list under the sheet shows
-  // it, so the sheet says where it went. `removeAdded` takes it off this Week's list once taken.
+  // it, so the sheet says where it went. `removeByHand` takes it off this Week's list once taken.
   const addFromSheet = async (page: Page, text: string, { answered = true } = {}) => {
     await page.locator(".sheet form input").fill(text);
     await page.locator(".sheet form button[type='submit']").click();
@@ -773,23 +773,19 @@ function screens(ids: Map<string, number>): Screen[] {
     await page.waitForFunction(() => localStorage.getItem("mise.changes") === "[]");
     await page.locator("main .tick-row", { hasText: text }).waitFor();
   };
-  const removeAdded = (text: string) => () =>
+  // A line added by hand to this Week's list for one screen; and each line added by hand as `text`, by a screen
+  // or its sheet, taken off this Week's list again once the screen is taken.
+  const addByHand = (text: string) => () =>
+    withAgent(async (agent) => {
+      const { startDate } = (await call(agent, "get_week", {})) as Week;
+      await call(agent, "add_grocery_line", { date: startDate, text });
+    });
+  const removeByHand = (text: string) => () =>
     withAgent(async (agent) => {
       const { sections } = (await call(agent, "get_grocery_list", {})) as GroceryList;
       for (const line of sections.flatMap((group) => group.lines)) {
         if (addedByHand(line) && line.name === text) await call(agent, "remove_grocery_line", { line: line.id });
       }
-    });
-  // A line added by hand to this Week's list for one screen, and taken off again once it's taken.
-  const byHand = { line: 0 };
-  const addByHand = () =>
-    withAgent(async (agent) => {
-      const { startDate } = (await call(agent, "get_week", {})) as Week;
-      byHand.line = ((await call(agent, "add_grocery_line", { date: startDate, text: "2 lemons" })) as GroceryLine).id;
-    });
-  const removeByHand = () =>
-    withAgent(async (agent) => {
-      await call(agent, "remove_grocery_line", { line: byHand.line });
     });
   const lineByHand = (page: Page) => page.locator("main .tick-row:has(.line-remove)");
   // The Week's list with every line had, as the household answers once each is ticked. Ticked in the household
@@ -1298,7 +1294,7 @@ function screens(ids: Map<string, number>): Screen[] {
     {
       // A line just added: the sheet says which Store Section it went in.
       name: "grocery-add-line",
-      after: removeAdded("eggs"),
+      after: removeByHand("eggs"),
       open: async (page) => {
         await groceries(page);
         await openAddLine(page);
@@ -1417,8 +1413,8 @@ function screens(ids: Map<string, number>): Screen[] {
     {
       name: "grocery-line-by-hand",
       stage: "shopping",
-      before: () => addByHand(),
-      after: removeByHand,
+      before: addByHand("2 lemons"),
+      after: removeByHand("2 lemons"),
       open: groceries,
       focus: (page) => page.locator("main .store-section:has(.line-remove)"),
     },
@@ -1426,10 +1422,10 @@ function screens(ids: Map<string, number>): Screen[] {
       name: "grocery-line-by-hand-offline",
       stage: "shopping",
       before: async (page) => {
-        await addByHand();
+        await addByHand("2 lemons")();
         await answering({})(page);
       },
-      after: removeByHand,
+      after: removeByHand("2 lemons"),
       open: async (page) => {
         await groceries(page);
         await lineByHand(page).waitFor();
