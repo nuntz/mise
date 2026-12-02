@@ -284,10 +284,10 @@ const en = {
   "grocery.addedOffline": "Added “{text}”. It goes in its section when the connection comes back.",
   "grocery.remove": "Remove {text}",
   "grocery.walkingOrder": "Walking order",
+  "grocery.changeWalkingOrder": "Change the walking order",
   "grocery.walkingOrderHint": "The order you walk the store in. The list follows it.",
   "grocery.overline": "Mise · Groceries",
   "grocery.weekOf": "Week of {date}",
-  "grocery.counts": "{lines} lines · {sections} sections",
   "grocery.emptyBody":
     "Mise builds it from the Week's dinners, scaled to who is eating, plus the Staples that are due.",
   "grocery.reviewWeek": "Review the Week first",

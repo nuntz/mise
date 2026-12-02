@@ -143,6 +143,12 @@ test("the Grocery List's done check is a leaf check as tall as its words, so the
   expect(check).toMatch(/height:\s*1lh/);
 });
 
+test("the Grocery List's Change the walking order sits at its start, its words in line with the Store Sections' names", () => {
+  const toggle = declarations(".walking-order-toggle");
+  expect(toggle).toMatch(/align-self:\s*flex-start/);
+  expect(toggle).toMatch(/padding-inline-start:\s*0/);
+});
+
 test("Add a line's status sits close under its field, and takes no room until a line is added", () => {
   const field = declarations(".field-status");
   expect(field).toMatch(/flex-direction:\s*column/);

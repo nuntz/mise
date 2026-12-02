@@ -128,8 +128,9 @@ export function GroceryPage(props: {
     const group = list()?.sections.find((section) => section.lines.some((each) => each.id === line));
     return group && sectionName(group.section);
   };
+  // Whether the walking order is open, under Change the walking order where the list ends.
   const [reordering, setReordering] = createSignal(false);
-  // Why Rebuild, or Build on a Week with no list, can't work: shown under it while offline.
+  // Why Build, on a Week with no list, can't work: shown under it while offline.
   const reasonId = createUniqueId();
   const offlineReason = () => (props.online ? undefined : reasonId);
   /** Every line shown, as its ticks waiting to sync leave it, those added offline included. */
@@ -143,31 +144,12 @@ export function GroceryPage(props: {
 
   return (
     <section class="screen" aria-labelledby="grocery-title">
+      {/* Which Week's list this is, and nothing else, so the list starts high on the screen: the progress
+          bar counts the lines, and the list's other controls sit where they're used. */}
       <header class="page-header">
-        <div class="page-header-row">
-          <div class="page-heading">
-            <p class="overline">{t("grocery.overline")}</p>
-            <h1 id="grocery-title">{t("grocery.weekOf", { date: shortDate(weekShown(), props.household.locale) })}</h1>
-            <Show when={list()} fallback={<Show when={loading()}>{countsLoading()}</Show>}>
-              {(shown) => (
-                <p class="meta">
-                  {t("grocery.counts", {
-                    lines: String(counts(shown()).total),
-                    sections: String(shown().sections.length),
-                  })}
-                </p>
-              )}
-            </Show>
-          </div>
-          <button
-            type="button"
-            class="icon-button"
-            aria-label={t("grocery.walkingOrder")}
-            aria-expanded={reordering()}
-            onClick={() => setReordering(!reordering())}
-          >
-            <Icon name="sort" />
-          </button>
+        <div class="page-heading">
+          <p class="overline">{t("grocery.overline")}</p>
+          <h1 id="grocery-title">{t("grocery.weekOf", { date: shortDate(weekShown(), props.household.locale) })}</h1>
         </div>
         <div class="segmented">
           <button type="button" aria-pressed={!next()} onClick={() => show(false)}>
@@ -177,32 +159,7 @@ export function GroceryPage(props: {
             {t("week.next")}
           </button>
         </div>
-        <Show when={list()} fallback={<Show when={loading()}>{actionsLoading()}</Show>}>
-          <div class="actions">
-            <div class="control">
-              <button
-                type="button"
-                class="button-secondary"
-                disabled={busy() || !props.online}
-                aria-describedby={offlineReason()}
-                onClick={build}
-              >
-                <Icon name="refresh" />
-                {t("grocery.rebuild")}
-              </button>
-              <NeedsConnection id={reasonId} online={props.online} />
-            </div>
-          </div>
-        </Show>
       </header>
-      <Show when={reordering()}>
-        <WalkingOrder
-          client={props.client}
-          sections={props.household.storeSections}
-          online={props.online}
-          onFailed={setError}
-        />
-      </Show>
       <Show when={error()}>
         <p class="banner banner-warn" role="alert">
           {t("app.error")}
@@ -320,7 +277,31 @@ export function GroceryPage(props: {
                 )}
               </Show>
             </div>
+            {/* With nothing on the list there are no aisles to order, and nothing to count. */}
             <Show when={counts(shown()).total > 0}>
+              {/* Where the list ends, as the aisles do: the walking order opens in place under it. Opened from
+                  the foot of the list, it would open out of sight under the progress bar, so it is brought up
+                  into view with the button over it; the focus stays on the button. */}
+              <button
+                type="button"
+                class="button-link walking-order-toggle"
+                aria-expanded={reordering()}
+                onClick={(event) => {
+                  const open = !reordering();
+                  setReordering(open);
+                  if (open) event.currentTarget.scrollIntoView?.({ block: "start" });
+                }}
+              >
+                {t("grocery.changeWalkingOrder")}
+              </button>
+              <Show when={reordering()}>
+                <WalkingOrder
+                  client={props.client}
+                  sections={props.household.storeSections}
+                  online={props.online}
+                  onFailed={setError}
+                />
+              </Show>
               <Progress count={counts(shown())} addRef={addLineShown} onAdd={() => setAdding(true)} />
             </Show>
             <Show when={adding()}>
@@ -439,27 +420,10 @@ function NothingLeft() {
   );
 }
 
-/*
- * A list's header in still blocks while it loads, so the lines don't jump down when they land: its
- * counts' line, then Rebuild's pill. Each holds its own words, unseen, so it is as tall, and wraps as, it
- * will in kitchen mode or another language. A Week with no list still moves when it lands.
+/**
+ * The list's shape in still blocks while it loads, under a header that holds nothing that waits for the
+ * list: each line with what it's for under its name.
  */
-const countsLoading = () => (
-  <p class="meta" aria-hidden="true">
-    <span class="sk-words">{t("grocery.counts", { lines: "24", sections: "6" })}</span>
-  </p>
-);
-
-const actionsLoading = () => (
-  <div class="actions" aria-hidden="true">
-    <span class="skeleton sk-control sk-action">
-      <Icon name="refresh" />
-      {t("grocery.rebuild")}
-    </span>
-  </div>
-);
-
-/** The list's shape in still blocks while it loads: each line with what it's for under its name. */
 function GroceryLoading() {
   return (
     <div aria-busy="true">

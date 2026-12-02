@@ -11,7 +11,7 @@ import {
 } from "@mise/domain";
 import { cleanup, render, screen, waitFor, within } from "@solidjs/testing-library";
 import userEvent from "@testing-library/user-event";
-import { expect, test } from "vitest";
+import { expect, onTestFinished, test } from "vitest";
 import { App } from "../src/App";
 import type { MiseClient } from "../src/client";
 import { createFakeClient } from "./fakeClient";
@@ -134,29 +134,48 @@ test("a Week without a Grocery List offers to build one", async () => {
   expect(calls.find((call) => call.name === "build_grocery_list")?.input).toHaveProperty("date");
 });
 
-test("while the list loads, still blocks hold its counts and Rebuild's place, with nothing there to tap", async () => {
+/** The Grocery List's header, found by its title. */
+function groceryHeader(): HTMLElement {
+  const header = screen.getByRole("heading", { level: 1, name: /^Week of / }).closest<HTMLElement>("header");
+  if (!header) throw new Error("The Grocery List's title is not in a header");
+  return header;
+}
+
+test("the header holds the overline, the title and the This Week / Next Week switch, and nothing else", async () => {
+  const { client } = fakeClient();
+  await openGroceryList(client);
+  await screen.findByRole("checkbox", { name: "3 clove garlic" });
+
+  const header = groceryHeader();
+  const title = within(header).getByRole("heading", { level: 1 });
+  expect(
+    within(header)
+      .getAllByRole("button")
+      .map((button) => button.textContent),
+  ).toEqual(["This Week", "Next Week"]);
+  // Nothing else: the progress bar counts the lines, Add a line is its "+", and Rebuild is the notice's.
+  expect(header.textContent).toBe(`Mise · Groceries${title.textContent}This WeekNext Week`);
+});
+
+test("while the list loads, its header stands as it will, and still blocks hold the lines' place with nothing to tap", async () => {
   const waiting: ((result: ToolResult<unknown>) => void)[] = [];
   const { client } = fakeClient({ get_grocery_list: () => new Promise((resolve) => waiting.push(resolve)) });
   await openGroceryList(client);
 
   const page = await screen.findByRole("region", { name: /^Week of / });
   expect(within(page).getByText("Loading the Grocery List…")).toBeTruthy();
-  // The header's place is held in its own words, out of what is read aloud, as the still lines are.
-  for (const words of ["Rebuild", /^\d+ lines · \d+ sections$/]) {
-    expect(within(page).getByText(words).closest("[aria-hidden='true']")).toBeTruthy();
-  }
-  // Add a line waits with the progress bar it sits in, which holds no place in the header.
-  expect(within(page).queryByText("Add a line")).toBeNull();
+  const header = groceryHeader().textContent;
+  // Only the switch: the list's controls come with it, Add a line with the progress bar it sits in.
   const controls = within(page)
     .queryAllByRole("button", { hidden: true })
     .map((button) => button.getAttribute("aria-label") ?? button.textContent);
-  expect(controls).not.toContain("Add a line");
-  expect(controls).not.toContain("Rebuild");
+  expect(controls).toEqual(["This Week", "Next Week"]);
 
   for (const answer of waiting) answer({ ok: true, value: list });
   await screen.findByRole("checkbox", { name: "3 clove garlic" });
   expect(within(page).queryByText("Loading the Grocery List…")).toBeNull();
-  expect(within(page).getByText("4 lines · 3 sections").closest("[aria-hidden='true']")).toBeNull();
+  // The header waits for nothing, so the list lands under it as it stood.
+  expect(groceryHeader().textContent).toBe(header);
   expect(within(page).getByRole("button", { name: "Add a line" })).toBeTruthy();
 });
 
@@ -306,6 +325,42 @@ test("offline, a Week whose list wasn't kept on this device loads it when the co
   expect(await screen.findByRole("checkbox", { name: "3 clove garlic" })).toBeTruthy();
   expect(screen.queryByText(notKept)).toBeNull();
   expect(screen.queryByText(/Something went wrong/)).toBeNull();
+});
+
+test("Change the walking order shows only with a list: not while none is kept, while it loads, or with none built", async () => {
+  await keepOnlyTheHousehold();
+  const waiting: ((result: ToolResult<unknown>) => void)[] = [];
+  const { client, goOnline } = fakeClient(
+    { get_grocery_list: () => new Promise((resolve) => waiting.push(resolve)) },
+    { online: false },
+  );
+  await openGroceryList(client);
+  const change = () => screen.queryByRole("button", { name: "Change the walking order" });
+
+  await screen.findByText(/^This Week's list wasn't loaded on this device/);
+  expect(change()).toBeNull();
+
+  goOnline();
+  await screen.findByText("Loading the Grocery List…");
+  expect(change()).toBeNull();
+
+  for (const answer of waiting) answer({ ok: true, value: null });
+  await screen.findByText("No Grocery List for this Week yet.");
+  expect(change()).toBeNull();
+});
+
+test("Change the walking order doesn't show on a list built with nothing on it, and shows once a line is added", async () => {
+  const { client, goOffline } = fakeClient({ get_grocery_list: () => ({ ok: true, value: builtEmpty }) });
+  const user = await openGroceryList(client);
+  await screen.findByText("Nothing to buy for this Week.");
+  expect(screen.queryByRole("button", { name: "Change the walking order" })).toBeNull();
+
+  goOffline();
+  await user.click(screen.getByRole("button", { name: "Add a line" }));
+  await user.keyboard("Birthday candles{Enter}");
+  await user.keyboard("{Escape}");
+
+  expect(screen.getByRole("button", { name: "Change the walking order" })).toBeTruthy();
 });
 
 test("lines are grouped by Store Section, with what they're for, and say when the plan changed", async () => {
@@ -699,10 +754,8 @@ test("offline, ticks and added lines show at once, wait as changes to sync, and 
   const waiting = screen.getByRole("region", { name: "Waiting to sync" });
   await user.click(within(waiting).getByRole("checkbox", { name: "2 lemons" }));
   expect(screen.getByText("3 changes waiting to sync")).toBeTruthy();
-  // Rebuilding needs the household, so it waits for the connection, from the header and the notice alike.
-  for (const rebuild of screen.getAllByRole("button", { name: "Rebuild" })) {
-    expect((rebuild as HTMLButtonElement).disabled).toBe(true);
-  }
+  // Rebuilding needs the household, so the notice's Rebuild waits for the connection.
+  expect(screen.getByRole("button", { name: "Rebuild" })).toHaveProperty("disabled", true);
   const writes = () => calls.filter((call) => call.name === "set_have_tick" || call.name === "add_grocery_line");
   expect(writes()).toEqual([]);
 
@@ -722,31 +775,22 @@ function description(control: HTMLElement): string | null {
   return ids.map((id) => document.getElementById(id)?.textContent).join(" ") || null;
 }
 
-test("offline, Rebuild and the walking order's moves say they need a connection, and work again on reconnecting", async () => {
-  // Nothing changed under the list, so the header's Rebuild is its only one.
-  const { client, goOffline, goOnline } = fakeClient({
-    get_grocery_list: () => ({ ok: true, value: { ...list, planChanged: false } }),
-  });
+test("offline, the walking order's moves say they need a connection, and work again on reconnecting", async () => {
+  const { client, goOffline, goOnline } = fakeClient();
   const user = await openGroceryList(client);
-  const rebuild = await screen.findByRole("button", { name: "Rebuild" });
-  await user.click(screen.getByRole("button", { name: "Walking order" }));
+  await user.click(await screen.findByRole("button", { name: "Change the walking order" }));
   const moveDown = screen.getByRole("button", { name: "Move Bakery down" });
-  expect(description(rebuild)).toBeNull();
+  expect(description(moveDown)).toBeNull();
 
   goOffline();
 
-  await waitFor(() => expect(rebuild).toHaveProperty("disabled", true));
-  expect(description(rebuild)).toBe("Needs a connection.");
-  expect(moveDown).toHaveProperty("disabled", true);
+  await waitFor(() => expect(moveDown).toHaveProperty("disabled", true));
   expect(description(moveDown)).toBe("Needs a connection.");
-  // Adding a line and ticking work offline, so they name no reason.
-  expect(description(screen.getByRole("button", { name: "Add a line" }))).toBeNull();
 
   goOnline();
 
-  await waitFor(() => expect(rebuild).toHaveProperty("disabled", false));
-  expect(description(rebuild)).toBeNull();
-  expect(screen.queryByText("Needs a connection.")).toBeNull();
+  await waitFor(() => expect(moveDown).toHaveProperty("disabled", false));
+  expect(description(moveDown)).toBeNull();
 });
 
 test("offline, the notice's Rebuild says it needs a connection, and works again on reconnecting", async () => {
@@ -762,11 +806,14 @@ test("offline, the notice's Rebuild says it needs a connection, and works again 
   await waitFor(() => expect(rebuild).toHaveProperty("disabled", true));
   expect(description(rebuild)).toBe("Needs a connection.");
   expect(within(changeNotice(sentence)).getByText("Needs a connection.")).toBeTruthy();
+  // Adding a line and ticking work offline, so they name no reason.
+  expect(description(screen.getByRole("button", { name: "Add a line" }))).toBeNull();
 
   goOnline();
 
   await waitFor(() => expect(rebuild).toHaveProperty("disabled", false));
   expect(description(rebuild)).toBeNull();
+  expect(screen.queryByText("Needs a connection.")).toBeNull();
 });
 
 test("offline, a line added by hand says its remove needs a connection, ticked or not, and one waiting to sync has none", async () => {
@@ -960,11 +1007,68 @@ test("a Household and Week saved before week starts could change still open the 
   expect(await screen.findByRole("checkbox", { name: "3 clove garlic" })).toBeTruthy();
 });
 
+/** Whether `before` comes before `after` in the page. */
+function precedes(before: Node, after: Node): boolean {
+  return Boolean(before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING);
+}
+
+test("Change the walking order sits where the list ends, and opens and closes the walking order there", async () => {
+  const { client, goOffline } = fakeClient();
+  const user = await openGroceryList(client);
+  const change = await screen.findByRole("button", { name: "Change the walking order" });
+  expect(precedes(screen.getByRole("region", { name: "Other" }), change)).toBe(true);
+  expect(precedes(change, screen.getByRole("progressbar"))).toBe(true);
+  expect(change.getAttribute("aria-expanded")).toBe("false");
+
+  await user.click(change);
+
+  const editor = screen.getByRole("region", { name: "Walking order" });
+  expect(precedes(change, editor)).toBe(true);
+  expect(change.getAttribute("aria-expanded")).toBe("true");
+  expect(within(editor).getByText("The order you walk the store in. The list follows it.")).toBeTruthy();
+  expect(within(editor).getByRole("button", { name: "Move Produce down" })).toBeTruthy();
+
+  await user.click(change);
+
+  expect(screen.queryByRole("region", { name: "Walking order" })).toBeNull();
+  expect(change.getAttribute("aria-expanded")).toBe("false");
+
+  // A line added offline waits under the last Store Section, still above it.
+  goOffline();
+  await user.click(screen.getByRole("button", { name: "Add a line" }));
+  await user.type(screen.getByRole("textbox", { name: "Add a line" }), "Birthday candles");
+  await user.click(screen.getByRole("button", { name: "Add" }));
+  expect(precedes(screen.getByRole("region", { name: "Waiting to sync" }), change)).toBe(true);
+});
+
+test("opening the walking order from the foot of the list brings it into view, and closing it leaves the page be", async () => {
+  // jsdom has no scrolling of its own: what was scrolled to the top of the screen, by its words.
+  const scrolled: (string | null)[] = [];
+  Element.prototype.scrollIntoView = function (this: Element, options?: boolean | ScrollIntoViewOptions) {
+    scrolled.push(`${this.textContent} at ${typeof options === "object" ? options.block : options}`);
+  };
+  onTestFinished(() => {
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+  });
+  const { client } = fakeClient();
+  const user = await openGroceryList(client);
+  const change = await screen.findByRole("button", { name: "Change the walking order" });
+
+  await user.click(change);
+  expect(screen.getByRole("region", { name: "Walking order" })).toBeTruthy();
+  expect(scrolled).toEqual(["Change the walking order at start"]);
+  expect(document.activeElement).toBe(change);
+
+  await user.click(change);
+  expect(scrolled).toHaveLength(1);
+  expect(document.activeElement).toBe(change);
+});
+
 test("the Store Sections can be put in walking order", async () => {
   const { client, calls } = fakeClient();
   const user = await openGroceryList(client);
 
-  await user.click(await screen.findByRole("button", { name: "Walking order" }));
+  await user.click(await screen.findByRole("button", { name: "Change the walking order" }));
   await user.click(screen.getByRole("button", { name: "Move Bakery up" }));
 
   expect(calls.find((call) => call.name === "set_store_section_order")?.input).toEqual({
@@ -975,7 +1079,7 @@ test("the Store Sections can be put in walking order", async () => {
 test("a second move builds on the first, without waiting for the Household's order to catch up", async () => {
   const { client, calls } = fakeClient();
   const user = await openGroceryList(client);
-  await user.click(await screen.findByRole("button", { name: "Walking order" }));
+  await user.click(await screen.findByRole("button", { name: "Change the walking order" }));
 
   await user.click(screen.getByRole("button", { name: "Move Bakery up" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "Move Bakery up" })).toHaveProperty("disabled", true));
@@ -991,7 +1095,7 @@ test("a second move builds on the first, without waiting for the Household's ord
 test("a move keeps the focus on the section moved, on its other arrow once it can go no further", async () => {
   const { client } = fakeClient();
   const user = await openGroceryList(client);
-  await user.click(await screen.findByRole("button", { name: "Walking order" }));
+  await user.click(await screen.findByRole("button", { name: "Change the walking order" }));
   const focused = () => document.activeElement?.getAttribute("aria-label");
   const order = () =>
     within(screen.getByRole("region", { name: "Walking order" }))
@@ -1015,7 +1119,7 @@ test("a move the household refuses says something went wrong", async () => {
     set_store_section_order: () => ({ ok: false, error: { code: "invalid_input", message: "Refused" } }),
   });
   const user = await openGroceryList(client);
-  await user.click(await screen.findByRole("button", { name: "Walking order" }));
+  await user.click(await screen.findByRole("button", { name: "Change the walking order" }));
 
   await user.click(screen.getByRole("button", { name: "Move Bakery up" }));
 
