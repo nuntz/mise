@@ -134,6 +134,37 @@ test("a ticked Grocery List line keeps its height, so the lines under it never m
   expect(ticked).not.toMatch(/display:\s*none/);
 });
 
+test("a line added by hand has its remove at its end, over the line's tap area, with its name kept clear of it", () => {
+  // Positioned, and after the label, so it is drawn over the label's tap area, which a press would tick.
+  const remove = declarations(".line-remove");
+  expect(remove).toMatch(/position:\s*absolute/);
+  expect(remove).toMatch(/inset-inline-end:\s*0/);
+  expect(declarations(".tick-row:has(> .line-remove)")).toMatch(
+    /padding-inline-end:\s*calc\(var\(--touch-min\) \+ var\(--space-2\)\)/,
+  );
+});
+
+test("a line added by hand keeps its reason's room while online, so the lines under it don't move when the connection drops", () => {
+  // One line in the reason's type, where the reason goes.
+  const room = declarations(".tick-row:has(> .line-remove)::after");
+  expect(room).toMatch(/content:\s*"\\00a0"/);
+  expect(room).toMatch(/font:\s*var\(--type-meta\)/);
+  expect(declarations(".control-reason")).toMatch(/font:\s*var\(--type-meta\)/);
+});
+
+test("a ticked line added by hand still says why its remove can't work offline: only notes hide when ticked", () => {
+  // Its reason sits in the notes row, beside the notes, without being one.
+  const reasonRow = declarations(".tick-row:has(> .line-remove)::after, .tick-row > .control-reason");
+  expect(reasonRow).toMatch(/grid-row:\s*2/);
+  expect(declarations(".tick-row .tick-details")).toMatch(/grid-row:\s*2/);
+  const hidden = rules.filter(
+    (rule) => rule.selector.includes("input:checked") && /visibility:\s*hidden|display:\s*none/.test(rule.body),
+  );
+  expect(hidden.map((rule) => rule.selector).filter((selector) => selector.startsWith(".tick-row"))).toEqual([
+    ".tick-row:has(input:checked) .line-meta",
+  ]);
+});
+
 test("the Caller's own turn sits on the right and another Member's on the left, the own rule after so it wins", () => {
   const start = (selector: string) => rules.findIndex((rule) => rule.selector === selector);
   expect(declarations(".chat-turn-member")).toMatch(/align-self:\s*flex-start/);
