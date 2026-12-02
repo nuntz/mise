@@ -210,4 +210,5 @@ What a Week's Grocery List was built from: the Recipe of each of its Slots and h
 _Avoid_: Revision (the number change notices carry)
 
 **Have Tick**:
-A mark on a Grocery List line saying the Household already has it, so it is not bought.
+A mark on a Grocery List line saying the Household has it, already at home or now in the basket, so it isn't to buy.
+_Avoid_: In the basket (only half of what it marks)
