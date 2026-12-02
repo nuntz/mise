@@ -843,6 +843,16 @@ fieldset > .toggle-chip {
   gap: var(--space-3);
 }
 
+/* A control with its reason under it, such as the Grocery List's Rebuild offline, fills its column, and the
+ * buttons beside it keep their own height rather than stretching to the reason's. */
+.actions:has(> .control) {
+  align-items: start;
+}
+
+.actions > .control {
+  align-items: stretch;
+}
+
 .stack {
   display: flex;
   flex-direction: column;
@@ -1019,6 +1029,15 @@ fieldset > .toggle-chip {
   flex: none;
 }
 
+/* A loading primary or secondary, such as the Grocery List's Add a line and Rebuild: the control's height,
+ * in the button type, around its words. */
+.sk-action {
+  justify-content: center;
+  min-height: var(--control);
+  padding-inline: var(--space-4);
+  font: var(--type-button);
+}
+
 /* A loading Week's hint: a block over each line its unseen words will take. */
 .sk-words {
   border-radius: var(--radius-sm);
@@ -1055,6 +1074,14 @@ fieldset > .toggle-chip {
 .sk-item {
   height: 17px;
   width: 52%;
+}
+
+/* What a line is for, a line of its type under the name, as most lines have. */
+.sk-details {
+  grid-column: 3;
+  font: var(--type-strip);
+  height: 1lh;
+  width: 44%;
 }
 
 .tick-row:nth-child(even) .sk-item {
@@ -2013,17 +2040,21 @@ fieldset > .toggle-chip {
   margin-top: var(--space-2);
 }
 
-/* A section's lines share their columns, so quantities and names line up down the list. */
+/* A section's lines share their columns, so quantities and names line up down the list. The gap between
+ * columns is the list's: a row's own would take half of it out of the tracks either side, leaving the
+ * quantity narrower than --qty and the tick wider than its track. */
 .tick-list {
   display: grid;
   grid-template-columns: var(--space-8) var(--qty) minmax(0, 1fr);
+  column-gap: var(--space-3);
 }
 
 .tick-row {
+  position: relative;
   display: grid;
   grid-column: 1 / -1;
   grid-template-columns: subgrid;
-  gap: var(--space-1) var(--space-3);
+  row-gap: var(--space-1);
   align-items: center;
   min-height: calc(var(--control) + var(--space-2));
   padding: var(--space-2) 0;
@@ -2034,6 +2065,14 @@ fieldset > .toggle-chip {
   display: contents;
   font: inherit;
   color: inherit;
+}
+
+/* A line ticks from anywhere along it, as a checkbox's row does: its label holds what it's for and its
+ * chip, and its tap area stretches over the row, the gaps between its columns and its padding too. */
+.tick-row > label::before {
+  content: "";
+  position: absolute;
+  inset: 0;
 }
 
 .tick-row .tick-details {
@@ -2125,8 +2164,9 @@ fieldset > .toggle-chip {
   text-decoration: line-through;
 }
 
+/* A ticked line's notes are hidden but keep their room, so ticking never moves the lines under the thumb. */
 .tick-row:has(input:checked) .line-meta {
-  display: none;
+  visibility: hidden;
 }
 
 .line-meta {
@@ -2135,13 +2175,15 @@ fieldset > .toggle-chip {
   color: var(--ink-muted);
 }
 
+/* The bar bleeds to the page's edges, its foot padding too, so at the end of the list it still sits on the
+ * nav rather than lifting off it. */
 .progress {
   position: sticky;
   bottom: calc(var(--nav) + env(safe-area-inset-bottom, 0px));
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  margin: 0 calc(-1 * var(--space-4));
+  margin: 0 calc(-1 * var(--space-4)) calc(-1 * var(--space-6));
   padding: var(--space-3) var(--space-4);
   border-top: var(--hairline) solid var(--line);
   background: var(--surface-raised);

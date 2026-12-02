@@ -104,6 +104,36 @@ test("a bare button takes the row look, so it never reads as disabled", () => {
   expect(declarations('button:disabled, button[aria-disabled="true"]')).toMatch(/background:\s*transparent/);
 });
 
+test("a Grocery List line ticks from anywhere along it, the gaps between its columns and its padding too", () => {
+  expect(declarations(".tick-row")).toMatch(/position:\s*relative/);
+  const reach = declarations(".tick-row > label::before");
+  expect(reach).toMatch(/position:\s*absolute/);
+  expect(reach).toMatch(/inset:\s*0/);
+});
+
+test("the Grocery List's quantity column is as wide as its token: the gaps between columns are the list's own", () => {
+  // A subgrid with a column gap of its own takes half of each gap out of the tracks either side of it,
+  // so the gap belongs on the grid the rows share.
+  expect(declarations(".tick-list")).toMatch(/column-gap:\s*var\(--space-3\)/);
+  const row = declarations(".tick-row");
+  expect(row).not.toMatch(/(^|[^-])gap:/);
+  expect(row).not.toMatch(/column-gap:/);
+  expect(row).toMatch(/row-gap:\s*var\(--space-1\)/);
+});
+
+test("at the end of the Grocery List, its progress still sits on the nav, over the page's foot padding", () => {
+  expect(declarations(".page")).toMatch(/padding:\s*var\(--space-5\) var\(--space-4\) var\(--space-6\)/);
+  expect(declarations(".progress")).toMatch(
+    /margin:\s*0 calc\(-1 \* var\(--space-4\)\) calc\(-1 \* var\(--space-6\)\)/,
+  );
+});
+
+test("a ticked Grocery List line keeps its height, so the lines under it never move under the thumb", () => {
+  const ticked = declarations(".tick-row:has(input:checked) .line-meta");
+  expect(ticked).toMatch(/visibility:\s*hidden/);
+  expect(ticked).not.toMatch(/display:\s*none/);
+});
+
 test("the Caller's own turn sits on the right and another Member's on the left, the own rule after so it wins", () => {
   const start = (selector: string) => rules.findIndex((rule) => rule.selector === selector);
   expect(declarations(".chat-turn-member")).toMatch(/align-self:\s*flex-start/);

@@ -11,12 +11,13 @@ import {
   type StoreSection,
   type TickQueue,
 } from "@mise/domain";
-import { createEffect, createSignal, createUniqueId, For, Show } from "solid-js";
+import { createEffect, createSignal, createUniqueId, For, on, Show } from "solid-js";
 import type { MiseClient } from "./client";
 import { shortDate } from "./dates";
 import { keepFresh } from "./fresh";
 import { Icon } from "./icons";
 import { t } from "./messages";
+import { NeedsConnection } from "./NeedsConnection";
 import { savedGroceryList } from "./offline";
 
 type GroceryHousehold = HouseholdClock & Pick<Household, "locale" | "storeSections">;
@@ -47,6 +48,8 @@ export function GroceryPage(props: {
   // shows until the household answers, or for as long as it can't be reached.
   const [list, setList] = createSignal<GroceryList | null | undefined>(savedGroceryList(weekShown()));
   createEffect(() => props.onWeekShown?.(weekShown()));
+  /** Waiting for the household's list, with none kept on this device to show meanwhile. */
+  const loading = () => list() === undefined && props.online;
 
   // The list says whether the plan, its Recipes or the Household's Store Sections changed under it.
   const refetch = keepFresh(
@@ -82,8 +85,15 @@ export function GroceryPage(props: {
 
   const [adding, setAdding] = createSignal(false);
   const [reordering, setReordering] = createSignal(false);
+  // Why Rebuild, or Build on a Week with no list, can't work: shown under it while offline.
+  const reasonId = createUniqueId();
+  const offlineReason = () => (props.online ? undefined : reasonId);
+  /** Every line shown, as its ticks waiting to sync leave it, those added offline included. */
   const counts = (shown: GroceryList) => {
-    const lines = shown.sections.flatMap((group) => group.lines.map((line) => withPendingTick(line, props.pending)));
+    const lines = [
+      ...shown.sections.flatMap((group) => group.lines.map((line) => withPendingTick(line, props.pending))),
+      ...(addedOffline(props.pending, shown.startDate) || []),
+    ];
     return { total: lines.length, done: lines.filter((line) => line.have).length };
   };
 
@@ -94,7 +104,7 @@ export function GroceryPage(props: {
           <div class="page-heading">
             <p class="overline">{t("grocery.overline")}</p>
             <h1 id="grocery-title">{t("grocery.weekOf", { date: shortDate(weekShown(), props.household.locale) })}</h1>
-            <Show when={list()}>
+            <Show when={list()} fallback={<Show when={loading()}>{countsLoading()}</Show>}>
               {(shown) => (
                 <p class="meta">
                   {t("grocery.counts", {
@@ -123,21 +133,35 @@ export function GroceryPage(props: {
             {t("week.next")}
           </button>
         </div>
-        <Show when={list()}>
+        <Show when={list()} fallback={<Show when={loading()}>{actionsLoading()}</Show>}>
           <div class="actions">
             <button type="button" class="button-primary" aria-expanded={adding()} onClick={() => setAdding(!adding())}>
               <Icon name="plus" />
               {t("grocery.addLine")}
             </button>
-            <button type="button" class="button-secondary" disabled={busy() || !props.online} onClick={build}>
-              <Icon name="refresh" />
-              {t("grocery.rebuild")}
-            </button>
+            <div class="control">
+              <button
+                type="button"
+                class="button-secondary"
+                disabled={busy() || !props.online}
+                aria-describedby={offlineReason()}
+                onClick={build}
+              >
+                <Icon name="refresh" />
+                {t("grocery.rebuild")}
+              </button>
+              <NeedsConnection id={reasonId} online={props.online} />
+            </div>
           </div>
         </Show>
       </header>
       <Show when={reordering()}>
-        <WalkingOrder client={props.client} sections={props.household.storeSections} online={props.online} />
+        <WalkingOrder
+          client={props.client}
+          sections={props.household.storeSections}
+          online={props.online}
+          onFailed={setError}
+        />
       </Show>
       <Show when={error()}>
         <p class="banner banner-warn" role="alert">
@@ -146,7 +170,7 @@ export function GroceryPage(props: {
       </Show>
       <Show when={list() === undefined}>
         <Show
-          when={props.online}
+          when={loading()}
           fallback={<p class="empty">{t(next() ? "grocery.notSavedNext" : "grocery.notSaved")}</p>}
         >
           <GroceryLoading />
@@ -157,9 +181,18 @@ export function GroceryPage(props: {
           <Icon name="basket" />
           <p class="empty-title">{t(next() ? "grocery.noneNext" : "grocery.none")}</p>
           <p>{t("grocery.emptyBody")}</p>
-          <button type="button" class="button-primary" disabled={busy() || !props.online} onClick={build}>
-            {t("grocery.build")}
-          </button>
+          <div class="control">
+            <button
+              type="button"
+              class="button-primary"
+              disabled={busy() || !props.online}
+              aria-describedby={offlineReason()}
+              onClick={build}
+            >
+              {t("grocery.build")}
+            </button>
+            <NeedsConnection id={reasonId} online={props.online} />
+          </div>
           <button type="button" class="button-link" onClick={() => props.onWeek()}>
             {t("grocery.reviewWeek")}
           </button>
@@ -266,7 +299,32 @@ function Progress(props: { count: { done: number; total: number } }) {
   );
 }
 
-/** The list's shape in still blocks while it loads. */
+/*
+ * A list's header in still blocks while it loads, so the lines don't jump down when they land: its
+ * counts' line, then Add a line's and Rebuild's pills. Each holds its own words, unseen, so it is as
+ * tall, and wraps as, it will in kitchen mode or another language. A Week with no list still moves when
+ * it lands.
+ */
+const countsLoading = () => (
+  <p class="meta" aria-hidden="true">
+    <span class="sk-words">{t("grocery.counts", { lines: "24", sections: "6" })}</span>
+  </p>
+);
+
+const actionsLoading = () => (
+  <div class="actions" aria-hidden="true">
+    <span class="skeleton sk-control sk-action">
+      <Icon name="plus" />
+      {t("grocery.addLine")}
+    </span>
+    <span class="skeleton sk-control sk-action">
+      <Icon name="refresh" />
+      {t("grocery.rebuild")}
+    </span>
+  </div>
+);
+
+/** The list's shape in still blocks while it loads: each line with what it's for under its name. */
 function GroceryLoading() {
   return (
     <div aria-busy="true">
@@ -284,6 +342,7 @@ function GroceryLoading() {
                     <span class="skeleton sk-tick" />
                     <span class="skeleton sk-qty" />
                     <span class="skeleton sk-item" />
+                    <span class="skeleton sk-details" />
                   </div>
                 )}
               </For>
@@ -295,13 +354,24 @@ function GroceryLoading() {
   );
 }
 
+/**
+ * A line, ticked by a tap anywhere on it: its label holds what it's for and its chip too. The box is named
+ * by the quantity and name alone, and described by the rest.
+ */
 function LineView(props: { line: GroceryLine; pending: boolean; locale: string; onTick: (have: boolean) => void }) {
+  const qtyId = createUniqueId();
+  const nameId = createUniqueId();
+  const pendingId = createUniqueId();
   const detailsId = createUniqueId();
   const amounts = () => props.line.amounts.map((amount) => amountText(amount, props.locale)).join(" + ");
   const details = () =>
     [
       props.line.recipes.length > 0 &&
-        t("grocery.for", { recipes: props.line.recipes.map((recipe) => recipe.title).join(", ") }),
+        t("grocery.for", {
+          recipes: new Intl.ListFormat(props.locale, { type: "conjunction" }).format(
+            props.line.recipes.map((recipe) => recipe.title),
+          ),
+        }),
       props.line.origin === "recipe" && props.line.item === null && t("grocery.asWritten"),
     ].filter((detail): detail is string => typeof detail === "string");
   return (
@@ -311,28 +381,37 @@ function LineView(props: { line: GroceryLine; pending: boolean; locale: string; 
           <input
             type="checkbox"
             checked={props.line.have}
-            aria-describedby={detailsId}
+            aria-labelledby={`${qtyId} ${nameId}`}
+            aria-describedby={props.pending ? `${pendingId} ${detailsId}` : detailsId}
             // Set to what the box now shows; the queue stamps it with the time.
             onChange={(event) => props.onTick(event.currentTarget.checked)}
           />
           <Icon name="check" class="icon-check" />
           <Icon name="clock" class="icon-pending" />
+          {/* The clock's words, for whoever can't see it. */}
+          <Show when={props.pending}>
+            <span id={pendingId} class="visually-hidden">
+              {t("offline.waiting")}
+            </span>
+          </Show>
         </span>
-        <span class="qty">{amounts()}</span>{" "}
-        <span class="item-name">
+        <span class="qty" id={qtyId}>
+          {amounts()}
+        </span>{" "}
+        <span class="item-name" id={nameId}>
           {props.line.name}
           <Show when={props.line.unmeasured}>
             {" "}
             <span class="line-meta">{amounts() ? t("grocery.andSome") : t("grocery.some")}</span>
           </Show>
         </span>
+        <span class="tick-details" id={detailsId}>
+          <For each={details()}>{(detail) => <span class="line-meta">{detail}</span>}</For>
+          <Show when={props.line.origin === "staple"}>
+            <span class="chip">{t("grocery.staple")}</span>
+          </Show>
+        </span>
       </label>
-      <span class="tick-details" id={detailsId}>
-        <For each={details()}>{(detail) => <span class="line-meta">{detail}</span>}</For>
-        <Show when={props.line.origin === "staple"}>
-          <span class="chip">{t("grocery.staple")}</span>
-        </Show>
-      </span>
     </li>
   );
 }
@@ -395,28 +474,62 @@ function AddLine(props: { onAdd: (text: string) => void }) {
           maxLength={200}
         />
       </label>
-      <button type="submit" class="button-primary">
+      {/* The page's Add a line is its one primary; the form it opens adds with a secondary, as the Week's
+          Effort Budgets save. */}
+      <button type="submit" class="button-secondary">
         {t("grocery.add")}
       </button>
     </form>
   );
 }
 
-/** The Household's Store Sections in the order it walks its store, each movable up or down. */
-function WalkingOrder(props: { client: MiseClient; sections: StoreSection[]; online: boolean }) {
-  const move = (index: number, by: -1 | 1) => {
-    const sections = [...props.sections];
-    const [section] = sections.splice(index, 1) as [StoreSection];
-    sections.splice(index + by, 0, section);
-    void props.client.call("set_store_section_order", { sections });
+/**
+ * The Household's Store Sections in the order it walks its store, each movable up or down. A move shows
+ * the order the household answered with at once, so the next builds on it, and the moves wait while one
+ * is sent; `onFailed` is told whether it failed.
+ */
+function WalkingOrder(props: {
+  client: MiseClient;
+  sections: StoreSection[];
+  online: boolean;
+  onFailed: (failed: boolean) => void;
+}) {
+  // Moving a section needs the household: offline, one line under the hint says so for every move.
+  const reasonId = createUniqueId();
+  const [moving, setMoving] = createSignal(false);
+  // The order the last move answered with, until the Household's own changes and catches up with it.
+  const [moved, setMoved] = createSignal<StoreSection[]>();
+  createEffect(
+    on(
+      () => props.sections,
+      () => setMoved(undefined),
+      { defer: true },
+    ),
+  );
+  const sections = () => moved() ?? props.sections;
+  const move = async (index: number, by: -1 | 1) => {
+    const order = [...sections()];
+    const [section] = order.splice(index, 1) as [StoreSection];
+    order.splice(index + by, 0, section);
+    setMoving(true);
+    try {
+      const result = await props.client.call("set_store_section_order", { sections: order });
+      props.onFailed(!result.ok);
+      if (result.ok) setMoved(result.value);
+    } catch {
+      props.onFailed(true);
+    } finally {
+      setMoving(false);
+    }
   };
 
   return (
     <section class="slot-form stack" aria-labelledby="walking-order">
       <h2 id="walking-order">{t("grocery.walkingOrder")}</h2>
       <p class="meta">{t("grocery.walkingOrderHint")}</p>
+      <NeedsConnection id={reasonId} online={props.online} />
       <ol class="rows">
-        <For each={props.sections}>
+        <For each={sections()}>
           {(section, index) => (
             <li>
               <span class="row-body">
@@ -426,18 +539,20 @@ function WalkingOrder(props: { client: MiseClient; sections: StoreSection[]; onl
                 <button
                   type="button"
                   class="icon-button"
-                  disabled={index() === 0 || !props.online}
+                  disabled={index() === 0 || moving() || !props.online}
+                  aria-describedby={props.online ? undefined : reasonId}
                   aria-label={t("grocery.moveUp", { section: sectionName(section) })}
-                  onClick={() => move(index(), -1)}
+                  onClick={() => void move(index(), -1)}
                 >
                   <Icon name="arrowUp" />
                 </button>
                 <button
                   type="button"
                   class="icon-button"
-                  disabled={index() === props.sections.length - 1 || !props.online}
+                  disabled={index() === sections().length - 1 || moving() || !props.online}
+                  aria-describedby={props.online ? undefined : reasonId}
                   aria-label={t("grocery.moveDown", { section: sectionName(section) })}
-                  onClick={() => move(index(), 1)}
+                  onClick={() => void move(index(), 1)}
                 >
                   <Icon name="arrowDown" />
                 </button>
