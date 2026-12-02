@@ -2089,6 +2089,8 @@ fieldset > .toggle-chip {
   height: var(--space-8);
 }
 
+/* Mid-shop, the eye goes to what's left: a line still to get is ringed in muted ink, its strongest mark,
+ * and a ticked line's disc steps back to the soft leaf fill with a leaf check. */
 .tick input {
   appearance: none;
   position: absolute;
@@ -2096,7 +2098,7 @@ fieldset > .toggle-chip {
   width: 100%;
   height: 100%;
   margin: 0;
-  border: 2px solid var(--line-control);
+  border: 2px solid var(--ink-muted);
   border-radius: 50%;
   background: transparent;
   cursor: pointer;
@@ -2106,8 +2108,8 @@ fieldset > .toggle-chip {
 }
 
 .tick input:checked {
-  border-color: var(--leaf);
-  background: var(--leaf);
+  border-color: var(--leaf-soft);
+  background: var(--leaf-soft);
 }
 
 /* The tick draws its check with an icon, not the checkbox's own mark. */
@@ -2122,7 +2124,7 @@ fieldset > .toggle-chip {
   height: var(--icon-button);
   margin: auto;
   pointer-events: none;
-  color: var(--on-leaf);
+  color: var(--leaf);
   stroke-width: 3;
   visibility: hidden;
 }
