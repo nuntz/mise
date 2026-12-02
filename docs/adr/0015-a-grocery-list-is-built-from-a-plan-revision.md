@@ -13,3 +13,7 @@ A Have Tick is set to a value with the time it was made, never toggled. The late
 - Staples are not on the list yet. When they are, they join the build as lines of their own and the fingerprint does not change for them.
 - A list is not rebuilt when a Recipe is deleted. Its lines then stop naming that Recipe and the list says the plan changed.
 - Lines added by hand show what was typed. The Item it names, if any, only decides its section.
+
+## Amendment: removing a line added by hand (#222)
+
+A line added by hand stays through every Rebuild until it is removed (`remove_grocery_line`), so a line typed wrong no longer stays all Week or has to be ticked as had to get it out of the way. Only a line added by hand can be removed: a line built from the plan or for a Staple would come back on the next Rebuild, so it is refused (`built_line`), and changing the plan or the Staple is what takes it off. A remove needs the connection and is not queued offline (ADR 0018): a line added offline can be removed once it has synced. A tick queued on another phone for a line since removed is refused as one for a line a Rebuild dropped.

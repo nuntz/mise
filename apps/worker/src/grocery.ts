@@ -56,6 +56,7 @@ type GroceryTools =
   | "get_grocery_list"
   | "set_have_tick"
   | "add_grocery_line"
+  | "remove_grocery_line"
   | "set_store_section_order";
 
 /** The Grocery List tools, against the household's SQLite. */
@@ -169,6 +170,26 @@ export const groceryHandlers: Pick<Handlers, GroceryTools> = {
       )
       .one();
     return { ok: true, value: shownLine(sql, settings, start, id) };
+  },
+
+  remove_grocery_line: (sql, input) => {
+    const settings = readSettings(sql);
+    if (!settings) return notSetUp();
+    const [line] = readGroceryLines(sql, undefined, input.line);
+    if (!line) return lineNotFound(input.line);
+    // A built line would come back on the next Rebuild; only one added by hand stays gone.
+    if (line.origin !== "manual") {
+      return {
+        ok: false,
+        error: {
+          code: "built_line",
+          message: `Line ${line.id} was built from the plan or a Staple, not added by hand`,
+        },
+      };
+    }
+    const removed = shownLine(sql, settings, line.startDate, line.id);
+    sql.exec("DELETE FROM grocery_line WHERE id = ?", line.id);
+    return { ok: true, value: removed };
   },
 
   set_store_section_order: (sql, input) => {
