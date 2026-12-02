@@ -68,6 +68,7 @@ export function GroceryPage(props: {
   const show = (showNext: boolean) => {
     setNext(showNext);
     setList(savedGroceryList(weekShown()));
+    letFocusBe();
     void refetch();
   };
 
@@ -90,17 +91,23 @@ export function GroceryPage(props: {
   /** The lines shown, in order down the list. */
   const lines = () => list()?.sections.flatMap((group) => group.lines) ?? [];
   // A line removed from the keyboard takes the focus with it, so the line after it, or before it, takes it
-  // once the list shows the line gone. The list is drawn afresh then, so it is found by its id.
+  // once the list shows the line gone. The list is drawn afresh then, so it is found by its id. Answered
+  // late, the remove may find the person moved on: moving the focus, or the Week, lets the focus be.
   const [refocus, setRefocus] = createSignal<{ gone: number; to: number }>();
   const focusOn = createMemo(() => {
     const after = refocus();
     return after && !lines().some((line) => line.id === after.gone) ? after.to : undefined;
   });
+  // A line drawn afresh drops the focus to the page without moving it, so this hears only a move.
+  const letFocusBe = () => setRefocus(undefined);
+  document.addEventListener("focusin", letFocusBe);
+  onCleanup(() => document.removeEventListener("focusin", letFocusBe));
   const remove = async (line: GroceryLine, hadFocus: boolean) => {
     const at = lines().findIndex((each) => each.id === line.id);
     const next = lines()[at + 1] ?? lines()[at - 1];
+    if (hadFocus && next) setRefocus({ gone: line.id, to: next.id });
     const removed = await run(() => props.client.call("remove_grocery_line", { line: line.id }));
-    if (removed && hadFocus && next) setRefocus({ gone: line.id, to: next.id });
+    if (!removed && refocus()?.gone === line.id) letFocusBe();
     return removed;
   };
 

@@ -46,6 +46,17 @@ const garlic: GroceryLine = {
   haveAt: null,
 };
 
+/** A line added by hand. */
+const lemons: GroceryLine = {
+  ...garlic,
+  id: 3,
+  origin: "manual",
+  item: "lemon",
+  name: "2 lemons",
+  amounts: [],
+  recipes: [],
+};
+
 const list: GroceryList = {
   startDate: "2026-10-26",
   builtAt: "2026-10-24T10:00:00.000Z",
@@ -54,10 +65,7 @@ const list: GroceryList = {
   sections: [
     {
       section: "produce",
-      lines: [
-        garlic,
-        { ...garlic, id: 3, origin: "manual", item: "lemon", name: "2 lemons", amounts: [], recipes: [] },
-      ],
+      lines: [garlic, lemons],
     },
     {
       section: "spices",
@@ -720,22 +728,84 @@ test("a remove the household refuses says something went wrong", async () => {
   expect(error.closest("[role='alert']")).toBeTruthy();
 });
 
+/** `list` once its lemons, added by hand, are removed. */
+const lemonsRemoved: GroceryList = {
+  ...list,
+  sections: list.sections.map((group) => ({ ...group, lines: group.lines.filter((line) => line.id !== lemons.id) })),
+};
+
 test("removing a line from the keyboard gives the focus to the line after it once it's gone", async () => {
-  const removed: GroceryList = {
-    ...list,
-    sections: list.sections.map((group) => ({ ...group, lines: group.lines.filter((line) => line.id !== 3) })),
-  };
   let shown = list;
   const { client, notify } = fakeClient({ get_grocery_list: () => ({ ok: true, value: shown }) });
   const user = await openGroceryList(client);
 
   (await screen.findByRole("button", { name: "Remove 2 lemons" })).focus();
-  shown = removed;
+  shown = lemonsRemoved;
   await user.keyboard("{Enter}");
   notify("grocery");
 
   await waitFor(() => expect(screen.queryByRole("checkbox", { name: "2 lemons" })).toBeNull());
   expect(document.activeElement).toBe(screen.getByRole("checkbox", { name: "2–3 ml salt and some to taste" }));
+});
+
+/**
+ * A client whose removes wait to be answered, and whose list for this Week is `shown()`; Next Week has
+ * none. `answer` answers the removes sent so far, once there are `count`.
+ */
+function slowRemoves(shown: () => GroceryList) {
+  const thisWeek = currentWeek(new Date(), household).startDate;
+  const waiting: ((result: ToolResult<unknown>) => void)[] = [];
+  const fake = fakeClient({
+    get_grocery_list: (input) => ({ ok: true, value: input.date === thisWeek ? shown() : null }),
+    remove_grocery_line: () => new Promise((resolve) => waiting.push(resolve)),
+  });
+  const answer = async (count = 1) => {
+    await waitFor(() => expect(waiting).toHaveLength(count));
+    for (const resolve of waiting) resolve({ ok: true, value: lemons });
+  };
+  return { ...fake, answer };
+}
+
+test("a remove answered after the focus moved on leaves the focus where it went", async () => {
+  let shown = list;
+  const { client, notify, answer } = slowRemoves(() => shown);
+  const user = await openGroceryList(client);
+  (await screen.findByRole("button", { name: "Remove 2 lemons" })).focus();
+  await user.keyboard("{Enter}");
+
+  const add = screen.getByRole("button", { name: "Add a line" });
+  add.focus();
+  shown = lemonsRemoved;
+  await answer();
+  notify("grocery");
+
+  await waitFor(() => expect(screen.queryByRole("checkbox", { name: "2 lemons" })).toBeNull());
+  expect(document.activeElement).toBe(add);
+});
+
+test("a remove answered once the Week shown changed moves the focus neither there nor back on its Week", async () => {
+  for (const answeredOn of ["Next Week", "This Week"]) {
+    let shown = list;
+    const { client, notify, answer } = slowRemoves(() => shown);
+    const user = await openGroceryList(client);
+    (await screen.findByRole("button", { name: "Remove 2 lemons" })).focus();
+    await user.keyboard("{Enter}");
+    shown = lemonsRemoved;
+    // Answered on This Week, its list hasn't shown the line gone yet.
+    if (answeredOn === "This Week") await answer();
+
+    // Tapped, as Safari does, which leaves the focus where it was.
+    screen.getByRole("button", { name: "Next Week" }).click();
+    await screen.findByText("No Grocery List for Next Week yet.");
+    if (answeredOn === "Next Week") await answer();
+    notify("grocery");
+    screen.getByRole("button", { name: "This Week" }).click();
+
+    await waitFor(() => expect(screen.queryByRole("checkbox", { name: "2 lemons" })).toBeNull());
+    expect(screen.getByRole("checkbox", { name: "2–3 ml salt and some to taste" })).toBeTruthy();
+    expect(document.activeElement).toBe(document.body);
+    cleanup();
+  }
 });
 
 test("offline, ticks and added lines show at once, wait as changes to sync, and are sent on reconnect", async () => {
