@@ -22,7 +22,6 @@ colors:
   amber-soft: "#fff3d6"
   leaf: "#2e6b33"
   leaf-soft: "#e3f2e4"
-  on-leaf: "#ffffff"
   photo-placeholder: "#c8a98a"
   on-photo: "#ffffff"
   scrim: "#000000c7"
@@ -286,7 +285,8 @@ families. Every screen colours by token, never by hex.
   skeleton blocks and the AI-drafted note.
 - **Char** (`ink`): text, the secondary button's outline, and the fill of anything selected that is not
   an action (the current segment, a ticked toggle chip, the current row button).
-- **Smoked Ink** (`ink-muted`): metadata, overlines, quiet buttons, inactive nav items and disabled text.
+- **Smoked Ink** (`ink-muted`): metadata, overlines, quiet buttons, inactive nav items and disabled text,
+  and the ring of a Grocery List line still to get.
 - **Ruled Line** (`line`): the hairline between rows and days, and the nav's top edge.
 - **Control Edge** (`line-control`): what a control is drawn in, at 3:1 or more on the page: field and
   row-button borders and unchecked boxes.
@@ -302,7 +302,8 @@ families. Every screen colours by token, never by hex.
 Each status family is a soft ground with a strong ink of the same hue, used together on chips and
 banners:
 
-- **Bay Leaf** (`leaf`, `leaf-soft`, `on-leaf`): done, stocked, cooked.
+- **Bay Leaf** (`leaf`, `leaf-soft`): done, stocked, cooked. A ticked Grocery List line's disc is the
+  soft ground with a check in the ink, so it steps back from the lines still to get.
 - **Burnt Honey** (`amber`, `amber-soft`): caution without danger, or unknown, such as a voice refusal.
   Of the errors, each of the app shell's and the chat's where nothing was lost or it will be tried again:
   a failed refresh that keeps what was last loaded, Ran out failing to list or record a Staple, a turn

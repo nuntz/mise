@@ -242,6 +242,35 @@ test("with the plan and the Staples both changed, one status says so, and its Re
   ]);
 });
 
+test("a Store Section counts down the lines left in it, to a check once none are, a tick waiting to sync too", async () => {
+  const midShop: GroceryList = {
+    ...list,
+    sections: [
+      {
+        section: "produce",
+        lines: [
+          garlic,
+          { ...garlic, id: 3, item: "lemon", name: "2 lemons", amounts: [], recipes: [], have: true },
+          { ...garlic, id: 5, item: "basil", name: "basil", amounts: [], recipes: [], have: true },
+        ],
+      },
+      ...list.sections.slice(1),
+    ],
+  };
+  const { client, goOffline } = fakeClient({ get_grocery_list: () => ({ ok: true, value: midShop }) });
+  const user = await openGroceryList(client);
+  const section = await screen.findByRole("region", { name: "Produce" });
+  expect(within(section).getByText("1")).toBeTruthy();
+  expect(within(section).queryByText("Nothing left to get")).toBeNull();
+
+  goOffline();
+  await user.click(within(section).getByRole("checkbox", { name: "3 clove garlic" }));
+
+  expect(screen.getByText("1 change waiting to sync")).toBeTruthy();
+  expect(within(section).queryByText("1")).toBeNull();
+  expect(within(section).getByText("Nothing left to get")).toBeTruthy();
+});
+
 test("ticking a line sets its Have Tick, as of now", async () => {
   const { client, calls } = fakeClient();
   const user = await openGroceryList(client);
@@ -417,21 +446,33 @@ test("a tick waiting to sync says so to a screen reader, as its clock shows it, 
   await waitFor(() => expect(description(garlicBox)).toBe("For Dal and Tacos"));
 });
 
+test("mid-shop, the progress leads with what's left to get, then how many of the lines are ticked", async () => {
+  const { client } = fakeClient();
+  await openGroceryList(client);
+
+  // Salt is ticked already: a Have Tick may mark what's at home, so nothing says it's in the basket.
+  const left = await screen.findByText("3 to get");
+  const ticked = screen.getByText("1 of 4");
+  expect(left.compareDocumentPosition(ticked) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(screen.queryByText(/in the basket/)).toBeNull();
+  expect(screen.getByRole("progressbar", { name: "Lines ticked" })).toBeTruthy();
+});
+
 test("a line added offline counts in the progress, ticked or not, while it waits to sync", async () => {
   const { client, goOffline } = fakeClient();
   const user = await openGroceryList(client);
   // Salt is ticked already.
-  expect(await screen.findByText("1 of 4 in the basket")).toBeTruthy();
+  expect(await screen.findByText("1 of 4")).toBeTruthy();
 
   goOffline();
   await user.click(screen.getByRole("button", { name: "Add a line" }));
   await user.type(screen.getByLabelText("Add a line"), "Birthday candles");
   await user.click(screen.getByRole("button", { name: "Add" }));
 
-  expect(screen.getByText("1 of 5 in the basket")).toBeTruthy();
+  expect(screen.getByText("1 of 5")).toBeTruthy();
   const waiting = screen.getByRole("region", { name: "Waiting to sync" });
   await user.click(within(waiting).getByRole("checkbox", { name: "Birthday candles" }));
-  expect(screen.getByText("2 of 5 in the basket")).toBeTruthy();
+  expect(screen.getByText("2 of 5")).toBeTruthy();
   expect(screen.getByText("3 to get")).toBeTruthy();
 });
 
