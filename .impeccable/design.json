@@ -321,7 +321,7 @@
       "kind": "button",
       "refersTo": "button-primary",
       "description": "The one plum action on a screen or sheet, low and within reach.",
-      "html": "<button class=\"ds-btn-primary\"><svg viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 5v14M5 12h14\"/></svg>Add a line</button>",
+      "html": "<button class=\"ds-btn-primary\">Build the Grocery List</button>",
       "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2, 8px); min-height: var(--control, 52px); padding: var(--space-2, 8px) var(--space-4, 16px); border: var(--hairline, 1px) solid var(--plum, #7a1f3d); border-radius: 9999px; background: var(--plum, #7a1f3d); color: var(--on-plum, #fff); font: var(--type-button, 700 15px/20px Inter, system-ui, sans-serif); cursor: pointer; transition: background-color 120ms cubic-bezier(0.2, 0, 0, 1), color 120ms cubic-bezier(0.2, 0, 0, 1); } .ds-btn-primary:hover { background: var(--plum-ink, #6a1534); } .ds-btn-primary:focus-visible { outline: none; box-shadow: var(--focus-ring, 0 0 0 2px #fffdf9, 0 0 0 4px #7a1f3d); }"
     },
     {
@@ -329,7 +329,7 @@
       "kind": "button",
       "refersTo": "button-secondary",
       "description": "A full-size action beside the primary, in a 2px Char outline.",
-      "html": "<button class=\"ds-btn-secondary\"><svg viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5\"/></svg>Rebuild</button>",
+      "html": "<button class=\"ds-btn-secondary\"><svg viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01\"/></svg>Ingredients</button>",
       "css": ".ds-btn-secondary { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2, 8px); min-height: var(--control, 52px); padding: var(--space-2, 8px) var(--space-4, 16px); border: 2px solid var(--ink, #1a1714); border-radius: 9999px; background: transparent; color: var(--ink, #1a1714); font: var(--type-button, 700 15px/20px Inter, system-ui, sans-serif); cursor: pointer; transition: background-color 120ms cubic-bezier(0.2, 0, 0, 1); } .ds-btn-secondary:hover { background: var(--surface-raised, #f4efe7); } .ds-btn-secondary:focus-visible { outline: none; box-shadow: var(--focus-ring, 0 0 0 2px #fffdf9, 0 0 0 4px #7a1f3d); }"
     },
     {

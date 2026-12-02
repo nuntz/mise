@@ -416,10 +416,11 @@ depth gets a tint or a hairline box, never a shadow.
 ## Shapes
 
 Round where you touch, gently curved where you look. Every button, chip and toggle is a full pill
-(`radius-full`); fields, banners, segmented tracks and photo squares are softly rounded (`radius-md`,
-12px); sheets, photos and grouped blocks take the larger curve (`radius-lg`, 16px), a sheet only on its
-top corners; checkboxes are small rounded squares (`radius-sm`, 6px), and the Grocery List's ticks are
-circles. Lines are 1px hairlines (2px in Kitchen mode); controls are outlined at 2px. A dashed outline
+(`radius-full`), bar the remove at the end of a Grocery List line, a small rounded square so its corners
+don't tick the line (see Buttons); fields, banners, segmented tracks and photo squares are softly rounded
+(`radius-md`, 12px); sheets, photos and grouped blocks take the larger curve (`radius-lg`, 16px), a sheet
+only on its top corners; checkboxes and that remove are small rounded squares (`radius-sm`, 6px), and the
+Grocery List's ticks are circles. Lines are 1px hairlines (2px in Kitchen mode); controls are outlined at 2px. A dashed outline
 always means absence: a disabled control or a Nothing planned dinner.
 
 Icons are the app's own set: a 24px box, 2px stroke, round caps and joins, drawn in the text colour.
@@ -431,23 +432,30 @@ They are always decorative; a button with only an icon carries a label.
 
 Sure-footed and plain: an obvious pill with a clear verb, and only one of them in plum.
 
-- **Shape:** a full pill (`radius-full`), never under 44px.
+- **Shape:** a full pill (`radius-full`), never under 44px; a remove on a line is the one square.
 - **Primary:** a Damson fill with white text in button type, 52px tall, padded 16px across. One per
   screen or sheet.
-- **Secondary:** a 2px Char outline on the page, the same size as primary (Rebuild, Ingredients).
+- **Secondary:** a 2px Char outline on the page, the same size as primary (Ingredients, a form's
+  Cancel).
 - **Row:** the hairline pill in Control Edge, strip type, 44px. A bare button takes it. When it marks
   the current page it fills Char.
 - **Quiet / Link:** no outline; quiet in Smoked Ink, link in Damson.
 - **Danger:** a Chili hairline and text in button type, the same size as primary, never a Chili fill.
 - **In a banner:** a 2px outline in the banner's own ink (Damson Skin, Burnt Honey or Chili) on its
   ground, in button type, 44px tall. Never the primary's fill, so a banner's action never counts as its
-  screen's one primary.
+  screen's one primary: the Grocery List's Rebuild, in its amber notice of what changed.
 - **Icon button:** a 44px circle on Menu Card Shade with a Control Edge hairline; Char-filled while it
-  holds something open. The Week card's Cook is the plum-filled variant.
+  holds something open. Its plum-filled variant is a primary drawn as an icon: the Week card's Cook, and
+  the Grocery List's Add a line, the "+" at the end of its progress bar and that screen's one primary.
+- **Remove on a line:** a line added by hand on the Grocery List ends in a quiet icon button, its × in
+  Smoked Ink on no ground or outline, and square at 6px corners (`radius-sm`) rather than round. It sits
+  over the line's tap area: a circle would leave its corners to the line under them, so a press there
+  would tick the line instead of removing it. The square removes anywhere in its 44px.
 - **Disabled:** a dashed Control Edge outline in Smoked Ink, never a fill or faded opacity. Its reason
   is written under it; offline, the app header's Ran out and Ask Mise take theirs from the offline
   banner above them, which they name as their description. In the chat, offline, one line under the
   composer is the reason for its Send and mic and for the example question in the conversation above.
+  A Grocery List line's remove, at the line's end, has its reason in the line's notes row, under its name.
 - **States:** background and colour change over 120ms (`duration-control`); focus shows the focus ring.
 
 ### Chips
