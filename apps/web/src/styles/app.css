@@ -843,16 +843,6 @@ fieldset > .toggle-chip {
   gap: var(--space-3);
 }
 
-/* A control with its reason under it, such as the Grocery List's Rebuild offline, fills its column, and the
- * buttons beside it keep their own height rather than stretching to the reason's. */
-.actions:has(> .control) {
-  align-items: start;
-}
-
-.actions > .control {
-  align-items: stretch;
-}
-
 .stack {
   display: flex;
   flex-direction: column;
@@ -1027,15 +1017,6 @@ fieldset > .toggle-chip {
   width: var(--icon-button);
   height: var(--icon-button);
   flex: none;
-}
-
-/* A loading primary or secondary, such as the Grocery List's Rebuild: the control's height, in the button
- * type, around its words. */
-.sk-action {
-  justify-content: center;
-  min-height: var(--control);
-  padding-inline: var(--space-4);
-  font: var(--type-button);
 }
 
 /* A loading Week's hint: a block over each line its unseen words will take. */
@@ -2208,6 +2189,14 @@ fieldset > .toggle-chip {
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--ink-muted);
+}
+
+/* Change the walking order, where the list ends: its words at the page's edge, in line with the Store
+ * Sections' names above it. Brought to the top to open the walking order, it keeps a gap over it. */
+.walking-order-toggle {
+  align-self: flex-start;
+  padding-inline-start: 0;
+  scroll-margin-top: var(--space-4);
 }
 
 /* The bar bleeds to the page's edges, its foot padding too, so at the end of the list it still sits on the

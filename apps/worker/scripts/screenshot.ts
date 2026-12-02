@@ -752,12 +752,14 @@ function screens(ids: Map<string, number>): Screen[] {
   });
   // The Grocery List's first line, ticked as had.
   const tickFirst = (page: Page) => page.locator(".tick-row input[type='checkbox']").first().click();
-  // The Grocery List, from the nav; its This Week and Next Week tabs by place; and its walking order.
+  // The Grocery List, from the nav; its This Week and Next Week tabs by place; and its walking order, opened
+  // where the list ends.
   const groceries = nav(2);
   const groceryTab = (index: number) => (page: Page) => page.locator("main .segmented button").nth(index).click();
+  const walkingOrderToggle = (page: Page) => page.locator("main .walking-order-toggle");
   const openWalkingOrder = async (page: Page) => {
     await groceries(page);
-    await page.locator("main .page-header-row .icon-button").click();
+    await walkingOrderToggle(page).click();
   };
   // Add a line, the progress bar's "+", and its sheet.
   const openAddLine = (page: Page) => page.locator("main .progress .icon-button-primary").click();
@@ -1275,7 +1277,7 @@ function screens(ids: Map<string, number>): Screen[] {
     {
       name: "grocery-walking-order",
       open: openWalkingOrder,
-      focus: (page) => page.locator("main .page-header"),
+      focus: walkingOrderToggle,
     },
     {
       name: "grocery-walking-order-offline",
@@ -1284,7 +1286,7 @@ function screens(ids: Map<string, number>): Screen[] {
         await openWalkingOrder(page);
         await cutOff(page);
       },
-      focus: (page) => page.locator("main .page-header"),
+      focus: walkingOrderToggle,
     },
     {
       name: "grocery-loading",
@@ -1339,8 +1341,8 @@ function screens(ids: Map<string, number>): Screen[] {
       name: "grocery-offline-shopping",
       stage: "shopping",
       // Offline mid-shop: a line ticked and one unticked beside the synced ticks, one ticked in the
-      // last Store Section, and a line added, each waiting to sync; Rebuild disabled. The one line of a
-      // Store Section ticked too, so its chip shows nothing left to get.
+      // last Store Section, and a line added, each waiting to sync. The one line of a Store Section
+      // ticked too, so its chip shows nothing left to get.
       before: answering({}),
       open: async (page) => {
         await groceries(page);

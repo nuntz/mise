@@ -136,6 +136,12 @@ test("the Grocery List's Add a line sits at the progress bar's right end, beside
   expect(add).toMatch(/grid-row:\s*1 \/ span 2/);
 });
 
+test("the Grocery List's Change the walking order sits at its start, its words in line with the Store Sections' names", () => {
+  const toggle = declarations(".walking-order-toggle");
+  expect(toggle).toMatch(/align-self:\s*flex-start/);
+  expect(toggle).toMatch(/padding-inline-start:\s*0/);
+});
+
 test("a ticked Grocery List line keeps its height, so the lines under it never move under the thumb", () => {
   const ticked = declarations(".tick-row:has(input:checked) .line-meta");
   expect(ticked).toMatch(/visibility:\s*hidden/);
