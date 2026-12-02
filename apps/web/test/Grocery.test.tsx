@@ -786,6 +786,20 @@ test("removing a line from the keyboard gives the focus to the line after it onc
   expect(document.activeElement).toBe(screen.getByRole("checkbox", { name: "2–3 ml salt and some to taste" }));
 });
 
+test("removing the only line from the keyboard gives the focus to the Add a line that takes its place", async () => {
+  let shown: GroceryList = { ...builtEmpty, sections: [{ section: "produce", lines: [lemons] }] };
+  const { client, notify } = fakeClient({ get_grocery_list: () => ({ ok: true, value: shown }) });
+  const user = await openGroceryList(client);
+
+  (await screen.findByRole("button", { name: "Remove 2 lemons" })).focus();
+  shown = builtEmpty;
+  await user.keyboard("{Enter}");
+  notify("grocery");
+
+  await screen.findByText("Nothing to buy for this Week.");
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Add a line" })));
+});
+
 /**
  * A client whose removes wait to be answered, and whose list for this Week is `shown()`; Next Week has
  * none. `answer` answers the removes sent so far, once there are `count`.
@@ -1220,6 +1234,30 @@ test("a move keeps the focus on the section moved, on its other arrow once it ca
   await user.keyboard("{Enter}");
   await waitFor(() => expect(focused()).toBe("Move Bakery down"));
   expect(screen.getByRole("button", { name: "Move Bakery up" })).toHaveProperty("disabled", true);
+});
+
+test("a move answered after the focus moved on leaves the focus where it went", async () => {
+  const waiting: (() => void)[] = [];
+  const { client } = fakeClient({
+    set_store_section_order: (input) =>
+      new Promise((resolve) => waiting.push(() => resolve({ ok: true, value: input.sections }))),
+  });
+  const user = await openGroceryList(client);
+  await user.click(await screen.findByRole("button", { name: "Change the walking order" }));
+  const order = () =>
+    within(screen.getByRole("region", { name: "Walking order" }))
+      .getAllByRole("listitem")
+      .map((row) => row.textContent);
+  screen.getByRole("button", { name: "Move Meat down" }).focus();
+  await user.keyboard("{Enter}");
+
+  const add = screen.getByRole("button", { name: "Add a line" });
+  add.focus();
+  await waitFor(() => expect(waiting).toHaveLength(1));
+  for (const answer of waiting) answer();
+
+  await waitFor(() => expect(order().indexOf("Meat")).toBeGreaterThan(order().indexOf("Seafood")));
+  expect(document.activeElement).toBe(add);
 });
 
 test("a move the household refuses says something went wrong", async () => {

@@ -101,9 +101,10 @@ export function GroceryPage(props: {
   /** The lines shown, in order down the list. */
   const lines = () => list()?.sections.flatMap((group) => group.lines) ?? [];
   // A line removed from the keyboard takes the focus with it, so the line after it, or before it, takes it
-  // once the list shows the line gone. The list is drawn afresh then, so it is found by its id. Answered
-  // late, the remove may find the person moved on: moving the focus, or the Week, lets the focus be.
-  const [refocus, setRefocus] = createSignal<{ gone: number; to: number }>();
+  // once the list shows the line gone. The list is drawn afresh then, so it is found by its id; with no line
+  // left, the Add a line drawn in its place takes it. Answered late, the remove may find the person moved
+  // on: moving the focus, or the Week, lets the focus be.
+  const [refocus, setRefocus] = createSignal<{ gone: number; to?: number }>();
   const focusOn = createMemo(() => {
     const after = refocus();
     return after && !lines().some((line) => line.id === after.gone) ? after.to : undefined;
@@ -115,7 +116,7 @@ export function GroceryPage(props: {
   const remove = async (line: GroceryLine, hadFocus: boolean) => {
     const at = lines().findIndex((each) => each.id === line.id);
     const next = lines()[at + 1] ?? lines()[at - 1];
-    if (hadFocus && next) setRefocus({ gone: line.id, to: next.id });
+    if (hadFocus) setRefocus({ gone: line.id, to: next?.id });
     const removed = await run(() => props.client.call("remove_grocery_line", { line: line.id }));
     if (!removed && refocus()?.gone === line.id) letFocusBe();
     return removed;
@@ -134,6 +135,13 @@ export function GroceryPage(props: {
     setAdding(false);
     if (document.activeElement === document.body && addLine?.isConnected) addLine.focus();
   };
+  // The only line removed from the keyboard, gone from the list: no line is left to take the focus.
+  createEffect(() => {
+    const after = refocus();
+    if (!after || after.to !== undefined || lines().some((line) => line.id === after.gone)) return;
+    setRefocus(undefined);
+    if (addLine?.isConnected) addLine.focus();
+  });
   // Read again whenever the queue changes, as it does when Mise answers an add.
   const [queueChanged, setQueueChanged] = createSignal(undefined, { equals: false });
   onCleanup(props.queue.subscribe(() => setQueueChanged()));
@@ -733,6 +741,13 @@ function WalkingOrder(props: {
     const order = [...sections()];
     const [section] = order.splice(index, 1) as [StoreSection];
     order.splice(index + by, 0, section);
+    // Answered late, the move may find the person moved on: moving the focus meanwhile lets it be. The rows
+    // drawn in the new order drop the focus to the page without moving it, so this hears only a move.
+    let movedOn = false;
+    const moveOn = () => {
+      movedOn = true;
+    };
+    document.addEventListener("focusin", moveOn);
     setMoving(true);
     try {
       const result = await props.client.call("set_store_section_order", { sections: order });
@@ -742,8 +757,9 @@ function WalkingOrder(props: {
       props.onFailed(true);
     } finally {
       setMoving(false);
+      document.removeEventListener("focusin", moveOn);
     }
-    if (!hadFocus) return;
+    if (!hadFocus || movedOn) return;
     const [up, down] = arrows.get(section) ?? [];
     const [pressed, other] = by < 0 ? [up, down] : [down, up];
     (pressed?.disabled ? other : pressed)?.focus();
