@@ -487,6 +487,28 @@ test("a second move builds on the first, without waiting for the Household's ord
   ]);
 });
 
+test("a move keeps the focus on the section moved, on its other arrow once it can go no further", async () => {
+  const { client } = fakeClient();
+  const user = await openGroceryList(client);
+  await user.click(await screen.findByRole("button", { name: "Walking order" }));
+  const focused = () => document.activeElement?.getAttribute("aria-label");
+  const order = () =>
+    within(screen.getByRole("region", { name: "Walking order" }))
+      .getAllByRole("listitem")
+      .map((row) => row.textContent);
+
+  screen.getByRole("button", { name: "Move Meat down" }).focus();
+  await user.keyboard("{Enter}");
+  await waitFor(() => expect(order().indexOf("Meat")).toBeGreaterThan(order().indexOf("Seafood")));
+  expect(focused()).toBe("Move Meat down");
+
+  // Bakery, second, moved up to the top: its up arrow can go no further, so the focus takes its down.
+  screen.getByRole("button", { name: "Move Bakery up" }).focus();
+  await user.keyboard("{Enter}");
+  await waitFor(() => expect(focused()).toBe("Move Bakery down"));
+  expect(screen.getByRole("button", { name: "Move Bakery up" })).toHaveProperty("disabled", true);
+});
+
 test("a move the household refuses says something went wrong", async () => {
   const { client } = fakeClient({
     set_store_section_order: () => ({ ok: false, error: { code: "invalid_input", message: "Refused" } }),

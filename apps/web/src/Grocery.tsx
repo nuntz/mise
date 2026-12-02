@@ -485,8 +485,10 @@ function AddLine(props: { onAdd: (text: string) => void }) {
 
 /**
  * The Household's Store Sections in the order it walks its store, each movable up or down. A move shows
- * the order the household answered with at once, so the next builds on it, and the moves wait while one
- * is sent; `onFailed` is told whether it failed.
+ * the order the household answered with at once, so the next builds on it, and a press while one is sent
+ * does nothing; `onFailed` is told whether it failed. Moving a row drops the focus to the page, so an
+ * arrow that had it gives it back to the section moved: the same arrow, or the other once that one can go
+ * no further.
  */
 function WalkingOrder(props: {
   client: MiseClient;
@@ -507,7 +509,17 @@ function WalkingOrder(props: {
     ),
   );
   const sections = () => moved() ?? props.sections;
-  const move = async (index: number, by: -1 | 1) => {
+  // Each section's arrows, up then down, to give the focus back to after a move.
+  const arrows = new Map<StoreSection, HTMLButtonElement[]>();
+  const arrow = (section: StoreSection, which: 0 | 1) => (button: HTMLButtonElement) => {
+    const pair = arrows.get(section) ?? [];
+    pair[which] = button;
+    arrows.set(section, pair);
+  };
+  const move = async (event: MouseEvent & { currentTarget: HTMLButtonElement }, index: number, by: -1 | 1) => {
+    // Not disabled while a move is sent, which would drop the focus as soon as it was pressed.
+    if (moving()) return;
+    const hadFocus = event.currentTarget === document.activeElement;
     const order = [...sections()];
     const [section] = order.splice(index, 1) as [StoreSection];
     order.splice(index + by, 0, section);
@@ -521,6 +533,10 @@ function WalkingOrder(props: {
     } finally {
       setMoving(false);
     }
+    if (!hadFocus) return;
+    const [up, down] = arrows.get(section) ?? [];
+    const [pressed, other] = by < 0 ? [up, down] : [down, up];
+    (pressed?.disabled ? other : pressed)?.focus();
   };
 
   return (
@@ -537,22 +553,24 @@ function WalkingOrder(props: {
               </span>
               <div class="row-end">
                 <button
+                  ref={arrow(section, 0)}
                   type="button"
                   class="icon-button"
-                  disabled={index() === 0 || moving() || !props.online}
+                  disabled={index() === 0 || !props.online}
                   aria-describedby={props.online ? undefined : reasonId}
                   aria-label={t("grocery.moveUp", { section: sectionName(section) })}
-                  onClick={() => void move(index(), -1)}
+                  onClick={(event) => void move(event, index(), -1)}
                 >
                   <Icon name="arrowUp" />
                 </button>
                 <button
+                  ref={arrow(section, 1)}
                   type="button"
                   class="icon-button"
-                  disabled={index() === sections().length - 1 || moving() || !props.online}
+                  disabled={index() === sections().length - 1 || !props.online}
                   aria-describedby={props.online ? undefined : reasonId}
                   aria-label={t("grocery.moveDown", { section: sectionName(section) })}
-                  onClick={() => void move(index(), 1)}
+                  onClick={(event) => void move(event, index(), 1)}
                 >
                   <Icon name="arrowDown" />
                 </button>
