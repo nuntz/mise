@@ -91,34 +91,51 @@ type Answer = (input: Record<string, unknown>) => ToolResult<unknown> | Promise<
 /**
  * A client with `list` as this Week's Grocery List, unless `answers` say otherwise; it records every
  * call that reaches the household. `goOnline` and `goOffline` stand in for the connection; offline,
- * every call fails. `notify` announces a change, as the household does once a write succeeds.
+ * every call fails. `notify` announces a change, as the household does once a write succeeds. A remove
+ * is answered as the household answers it, from the lines of the lists answered so far.
  */
 function fakeClient(answers: Record<string, Answer> = {}, { online = true } = {}) {
   const calls: { name: string; input: Record<string, unknown> }[] = [];
+  // Every line of the lists answered, by its id, as the household keeps them.
+  const lines = new Map<number, GroceryLine>();
+  // What the household answers a call that `answers` leave alone.
+  const householdAnswer = (name: string, input: Record<string, unknown>): ToolResult<unknown> => {
+    switch (name) {
+      case "get_household":
+        return { ok: true, value: household };
+      case "get_week":
+        return { ok: false, error: { code: "not_found", message: "" } };
+      case "list_items":
+        return { ok: true, value: [] };
+      case "get_grocery_list":
+      case "build_grocery_list":
+        return { ok: true, value: list };
+      case "set_have_tick":
+      case "add_grocery_line":
+        return { ok: true, value: garlic };
+      case "remove_grocery_line": {
+        // The line as it was, and only one added by hand: a built line would come back on the next Rebuild.
+        const line = lines.get(Number(input.line));
+        if (!line) return { ok: false, error: { code: "not_found", message: "" } };
+        if (line.origin !== "manual") return { ok: false, error: { code: "built_line", message: "" } };
+        lines.delete(line.id);
+        return { ok: true, value: line };
+      }
+      case "set_store_section_order":
+        return { ok: true, value: input.sections };
+      default:
+        throw new Error(`Unexpected tool ${name}`);
+    }
+  };
   const fake = createFakeClient(
     async (name: string, input: Record<string, unknown>) => {
       calls.push({ name, input });
-      const answer = answers[name]?.(input);
-      if (answer) return answer;
-      switch (name) {
-        case "get_household":
-          return { ok: true, value: household };
-        case "get_week":
-          return { ok: false, error: { code: "not_found", message: "" } };
-        case "list_items":
-          return { ok: true, value: [] };
-        case "get_grocery_list":
-        case "build_grocery_list":
-          return { ok: true, value: list };
-        case "set_have_tick":
-        case "add_grocery_line":
-        case "remove_grocery_line":
-          return { ok: true, value: garlic };
-        case "set_store_section_order":
-          return { ok: true, value: input.sections };
-        default:
-          throw new Error(`Unexpected tool ${name}`);
+      const result = (await answers[name]?.(input)) ?? householdAnswer(name, input);
+      if ((name === "get_grocery_list" || name === "build_grocery_list") && result.ok) {
+        const shown = result.value as GroceryList | null;
+        for (const line of shown?.sections.flatMap((group) => group.lines) ?? []) lines.set(line.id, line);
       }
+      return result;
     },
     { online },
   );
