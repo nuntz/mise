@@ -127,8 +127,8 @@ button .icon {
  * primary, secondary and danger the control's height. Disabled is none of them: a dashed outline in
  * muted text, never a fill. A screen or sheet has one primary, with one exception: on the Week, beside
  * its own, each dinner card's Cook is its card's primary, an icon in the same fill
- * (`.icon-button-primary`). A banner's button is an outline in the banner's ink (see Banners) and
- * never counts as the screen's primary. */
+ * (`.icon-button-primary`), as the Grocery List's own primary, Add a line, is. A banner's button is an
+ * outline in the banner's ink (see Banners) and never counts as the screen's primary. */
 
 button:disabled,
 button[aria-disabled="true"] {
@@ -1029,8 +1029,8 @@ fieldset > .toggle-chip {
   flex: none;
 }
 
-/* A loading primary or secondary, such as the Grocery List's Add a line and Rebuild: the control's height,
- * in the button type, around its words. */
+/* A loading primary or secondary, such as the Grocery List's Rebuild: the control's height, in the button
+ * type, around its words. */
 .sk-action {
   justify-content: center;
   min-height: var(--control);
@@ -2176,17 +2176,24 @@ fieldset > .toggle-chip {
 }
 
 /* The bar bleeds to the page's edges, its foot padding too, so at the end of the list it still sits on the
- * nav rather than lifting off it. */
+ * nav rather than lifting off it. Its words sit over its bar, and Add a line at its right end beside both,
+ * under the thumb. */
 .progress {
   position: sticky;
   bottom: calc(var(--nav) + env(safe-area-inset-bottom, 0px));
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
   margin: 0 calc(-1 * var(--space-4)) calc(-1 * var(--space-6));
   padding: var(--space-3) var(--space-4);
   border-top: var(--hairline) solid var(--line);
   background: var(--surface-raised);
+}
+
+.progress > .icon-button {
+  grid-column: 2;
+  grid-row: 1 / span 2;
 }
 
 .progress-label {

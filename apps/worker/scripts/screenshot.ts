@@ -756,6 +756,8 @@ function screens(ids: Map<string, number>): Screen[] {
     await groceries(page);
     await page.locator("main .page-header-row .icon-button").click();
   };
+  // Add a line, the progress bar's "+", and its sheet.
+  const openAddLine = (page: Page) => page.locator("main .progress .icon-button-primary").click();
   // A newer build taking over the open page: the first claim is the first install, the second a newer build.
   const newerBuild = (page: Page) =>
     page.evaluate(() => {
@@ -1251,9 +1253,9 @@ function screens(ids: Map<string, number>): Screen[] {
       name: "grocery-add-line",
       open: async (page) => {
         await groceries(page);
-        await page.locator("main .page-header .actions .button-primary").click();
+        await openAddLine(page);
       },
-      focus: pageTop,
+      overlay: true,
     },
     {
       name: "grocery-walking-order",
@@ -1332,9 +1334,10 @@ function screens(ids: Map<string, number>): Screen[] {
         await ticks.nth(3).click();
         await ticks.nth(1).click();
         await page.locator("main .store-section").last().locator("input[type='checkbox']").first().click();
-        await page.locator("main .page-header .actions .button-primary").click();
-        await page.locator("main form.slot-form input").fill("Birthday candles and a card for Grandma");
-        await page.locator("main form.slot-form button[type='submit']").click();
+        await openAddLine(page);
+        await page.locator(".sheet form input").fill("Birthday candles and a card for Grandma");
+        await page.locator(".sheet form button[type='submit']").click();
+        await page.locator(".sheet .sheet-header .icon-button").click();
       },
     },
     // Both notices at once, then Next Week's, whose list has only the Staples' (`changeUnderList`).
