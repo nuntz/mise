@@ -11,7 +11,7 @@ import {
   type StoreSection,
   type TickQueue,
 } from "@mise/domain";
-import { createEffect, createMemo, createSignal, createUniqueId, For, on, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, createUniqueId, For, on, onCleanup, Show } from "solid-js";
 import type { MiseClient } from "./client";
 import { shortDate } from "./dates";
 import { keepFresh } from "./fresh";
@@ -116,6 +116,17 @@ export function GroceryPage(props: {
   const closeAdding = () => {
     setAdding(false);
     if (document.activeElement === document.body && addLine?.isConnected) addLine.focus();
+  };
+  // Read again whenever the queue changes, as it does when Mise answers an add.
+  const [queueChanged, setQueueChanged] = createSignal(undefined, { equals: false });
+  onCleanup(props.queue.subscribe(() => setQueueChanged()));
+  /** The Store Section the line added under `key` is in, as the list names it, once Mise has answered the add. */
+  const addedTo = (key: string) => {
+    queueChanged();
+    const line = props.queue.added(key);
+    if (line === undefined) return undefined;
+    const group = list()?.sections.find((section) => section.lines.some((each) => each.id === line));
+    return group && sectionName(group.section);
   };
   const [reordering, setReordering] = createSignal(false);
   // Why Rebuild, or Build on a Week with no list, can't work: shown under it while offline.
@@ -313,7 +324,12 @@ export function GroceryPage(props: {
               <Progress count={counts(shown())} addRef={addLineShown} onAdd={() => setAdding(true)} />
             </Show>
             <Show when={adding()}>
-              <AddLineSheet onAdd={(text) => props.queue.add(shown().startDate, text)} onClose={closeAdding} />
+              <AddLineSheet
+                online={props.online}
+                onAdd={(text) => props.queue.add(shown().startDate, text)}
+                addedTo={addedTo}
+                onClose={closeAdding}
+              />
             </Show>
           </>
         )}
@@ -618,19 +634,37 @@ function sectionName(section: StoreSection | "other"): string {
 /**
  * Add a line: a sheet that adds one line after another, each queued like a tick, so it can be added offline.
  * Its title names its field. Adding empties the field and keeps the focus in it for the next; Close or
- * Escape closes it, and the sheet gives the focus back to the "+" that opened it.
+ * Escape closes it, and the sheet gives the focus back to the "+" that opened it. Under the field, a status
+ * says what became of the last line added: added, then the Store Section it went in once Mise answers, or
+ * offline that it goes in one when the connection comes back. `onAdd` returns the key it is queued under,
+ * and `addedTo` the section the line added under a key is in, once Mise has answered.
  */
-function AddLineSheet(props: { onAdd: (text: string) => void; onClose: () => void }) {
+function AddLineSheet(props: {
+  online: boolean;
+  onAdd: (text: string) => string;
+  addedTo: (key: string) => string | undefined;
+  onClose: () => void;
+}) {
   const [text, setText] = createSignal("");
+  const [last, setLast] = createSignal<{ text: string; key: string }>();
   let field: HTMLInputElement | undefined;
 
   const add = (event: SubmitEvent) => {
     event.preventDefault();
     // Pressing Add takes the focus; the next line is typed in the field.
     field?.focus();
-    if (!text().trim()) return;
-    props.onAdd(text().trim());
+    const line = text().trim();
+    if (!line) return;
+    setLast({ text: line, key: props.onAdd(line) });
     setText("");
+  };
+
+  const said = () => {
+    const added = last();
+    if (!added) return "";
+    const section = props.addedTo(added.key);
+    if (section) return t("grocery.addedTo", { text: added.text, section });
+    return t(props.online ? "grocery.added" : "grocery.addedOffline", { text: added.text });
   };
 
   const titleId = createUniqueId();
@@ -647,15 +681,20 @@ function AddLineSheet(props: { onAdd: (text: string) => void; onClose: () => voi
         </button>
       </div>
       <form class="sheet-body" onSubmit={add}>
-        {/* Focused on opening, on a touch screen too: typing a line is all the sheet is for. */}
-        <input
-          ref={field}
-          autofocus
-          aria-labelledby={titleId}
-          value={text()}
-          onInput={(event) => setText(event.currentTarget.value)}
-          maxLength={200}
-        />
+        <div class="field-status">
+          {/* Focused on opening, on a touch screen too: typing a line is all the sheet is for. */}
+          <input
+            ref={field}
+            autofocus
+            aria-labelledby={titleId}
+            value={text()}
+            onInput={(event) => setText(event.currentTarget.value)}
+            maxLength={200}
+          />
+          <p class="meta" role="status">
+            {said()}
+          </p>
+        </div>
         <button type="submit" class="button-primary">
           {t("grocery.add")}
         </button>
