@@ -8,8 +8,11 @@
  * The steps are read from the `ci` script in package.json, so the two can't drift apart. Like `&&`,
  * it stops at the first failing step. A step whose every failure is a test timing out says so, with the
  * machine's load and the files to rerun alone: on a busy machine that is load, not the change.
+ * The steps keep their temporary files on disk in the checkout (see `tmpDir`).
  */
+import { mkdir } from "node:fs/promises";
 import { availableParallelism, loadavg } from "node:os";
+import { join } from "node:path";
 
 const LOG = ".ci.log";
 /** Lines from a failing step worth showing: compiler, linter and test-runner errors. */
@@ -44,7 +47,18 @@ export function timedOutFiles(output: string): string[] | undefined {
   return files.size > 0 && errors > 0 ? [...files] : undefined;
 }
 
+/**
+ * Where CI keeps temporary files: TMPDIR when set, else `node_modules/.cache/tmp` on disk. `/tmp` is
+ * often a RAM disk that other projects fill too, and the worker tests' SQLite stores then fail with
+ * SQLITE_FULL, worst when several worktrees run CI at once.
+ */
+export function tmpDir(env: Record<string, string | undefined>): string {
+  return env.TMPDIR || join(import.meta.dir, "..", "node_modules", ".cache", "tmp");
+}
+
 async function main() {
+  const tmp = tmpDir(process.env);
+  await mkdir(tmp, { recursive: true });
   const pkg = (await Bun.file("package.json").json()) as { scripts: Record<string, string> };
   const ci = pkg.scripts.ci;
   if (!ci) {
@@ -61,7 +75,7 @@ async function main() {
     const started = performance.now();
     const proc = Bun.spawn(["sh", "-c", `${step} 2>&1`], {
       stdout: "pipe",
-      env: { ...process.env, FORCE_COLOR: "0", NO_COLOR: "1" },
+      env: { ...process.env, TMPDIR: tmp, FORCE_COLOR: "0", NO_COLOR: "1" },
     });
     const output = stripAnsi(await new Response(proc.stdout).text());
     const code = await proc.exited;

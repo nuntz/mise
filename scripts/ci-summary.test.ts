@@ -1,5 +1,11 @@
 import { expect, test } from "bun:test";
-import { timedOutFiles } from "./ci-summary";
+import { timedOutFiles, tmpDir } from "./ci-summary";
+
+test("CI keeps its temporary files on disk in the checkout, unless TMPDIR names a place", () => {
+  expect(tmpDir({})).toEndWith("/node_modules/.cache/tmp");
+  expect(tmpDir({ TMPDIR: "" })).toEndWith("/node_modules/.cache/tmp");
+  expect(tmpDir({ TMPDIR: "/var/tmp" })).toBe("/var/tmp");
+});
 
 // vitest's report of a failing run, as `bun run --filter` prefixes it.
 const report = (...failures: string[][]) =>

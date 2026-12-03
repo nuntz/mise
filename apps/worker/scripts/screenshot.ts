@@ -21,7 +21,6 @@
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   addDays,
@@ -1689,7 +1688,11 @@ if (process.argv.includes("--check")) {
   process.exit(0);
 }
 
-const store = await mkdtemp(join(tmpdir(), "mise-screenshot-"));
+// The store and wrangler's temporary files go on disk unless TMPDIR is set, as in `ci:summary`: a
+// RAM-disk /tmp fills when several worktrees take screens at once.
+const tmp = process.env.TMPDIR || join(repo, "node_modules", ".cache", "tmp");
+await mkdir(tmp, { recursive: true });
+const store = await mkdtemp(join(tmp, "mise-screenshot-"));
 await run(["bun", "run", "--filter", "@mise/web", "build"], repo);
 const worker = Bun.spawn(
   [
@@ -1705,7 +1708,7 @@ const worker = Bun.spawn(
     "--var",
     "DEV_CALLER_EMAIL:cook@example.com",
   ],
-  { cwd: join(import.meta.dir, ".."), stdout: "ignore", stderr: "pipe" },
+  { cwd: join(import.meta.dir, ".."), env: { ...process.env, TMPDIR: tmp }, stdout: "ignore", stderr: "pipe" },
 );
 void passOnErrors(worker.stderr);
 let failures: string[] = [];
