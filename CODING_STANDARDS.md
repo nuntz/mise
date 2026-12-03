@@ -60,11 +60,21 @@ ask before replacing any dinner, while the brief said a pencilled one is planned
 
 ## A late answer acts only on what asked for it
 
-A save, fetch or navigation that finishes after the person has moved on touches only the row, form
-or page it started from, and only if that is still the one in view. Shared "which row is being
+A save, fetch or navigation that finishes after the person has moved on touches only the row, form,
+page or focus it started from, and only if that is still the one in view. Shared "which row is being
 edited" state closed on completion closes whatever is open by then and throws away its input (#78);
-a one-off target kept after its opening sends a later visit to a stale place (#77). Each change looks
-right alone; check what else can be current when the promise or the history entry resolves.
+a one-off target kept after its opening sends a later visit to a stale place (#77); a walking-order
+move that refocused its arrow when answered pulled the focus back from where the person had taken it
+meanwhile (#228). Each change looks right alone; check what else can be current when the promise or
+the history entry resolves.
+
+## Focus has somewhere to go
+
+When a keyboard action takes away the focused element (a remove, a move, a refetch that redraws a
+`<For>`), the code says where the focus goes, and a test asserts `document.activeElement` in each
+case: a neighbour is left, none is (the last line removed, #228), and the answer comes after the
+person moved the focus themselves, which it leaves alone. A dropped focus lands on the page, where a
+keyboard or screen-reader user has lost their place (#229).
 
 ## A partial refresh owes what the last one missed
 

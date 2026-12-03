@@ -33,6 +33,10 @@ Drawing a screen's or the app icon's directions on a Claude Design canvas, build
 
 Reviewing one surface's UX/UI against the screen rules, fixing its defects and filing its decisions: see `docs/agents/design-pass.md`.
 
+### Parallel builds
+
+Building a spec's tickets at once in worktrees (`/implement-spec`): see `docs/agents/parallel-build.md`.
+
 ### Pi Durable
 
 Changing how the agent uses Pi's harness, its live state or reports, or upgrading Pi: see `docs/research/pi-durable-examples.md`.
