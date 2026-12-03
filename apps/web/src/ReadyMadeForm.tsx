@@ -30,6 +30,8 @@ export function ReadyMadeForm(props: { client: MiseClient; onSaved: (recipe: Rec
     return name.trim() ? itemNamed(items().values(), name) : undefined;
   };
   const productHint = createUniqueId();
+  const heatingHint = createUniqueId();
+  const effortHint = createUniqueId();
 
   const save = async (event: SubmitEvent) => {
     event.preventDefault();
@@ -125,14 +127,25 @@ export function ReadyMadeForm(props: { client: MiseClient; onSaved: (recipe: Rec
       </Show>
       <label>
         {t("readyMade.heating")}
-        <textarea rows={3} value={heating()} onInput={(e) => setHeating(e.currentTarget.value)} />
+        <textarea
+          rows={3}
+          aria-describedby={heatingHint}
+          value={heating()}
+          onInput={(e) => setHeating(e.currentTarget.value)}
+        />
       </label>
-      <small>{t("readyMade.heatingHint")}</small>
+      <small id={heatingHint}>{t("readyMade.heatingHint")}</small>
       <label>
         {t("readyMade.effortMinutes")}
-        <input type="number" min={0} value={effortMinutes()} onInput={(e) => setEffortMinutes(e.currentTarget.value)} />
+        <input
+          type="number"
+          min={0}
+          aria-describedby={effortHint}
+          value={effortMinutes()}
+          onInput={(e) => setEffortMinutes(e.currentTarget.value)}
+        />
       </label>
-      <small>{t("readyMade.effortHint")}</small>
+      <small id={effortHint}>{t("readyMade.effortHint")}</small>
       <label>
         <input
           type="checkbox"

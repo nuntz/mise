@@ -98,6 +98,15 @@ export function RecipeForm(props: {
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal<string>();
   const update = <K extends keyof RecipeDraft>(key: K, value: RecipeDraft[K]) => setDraft({ ...draft(), [key]: value });
+  // Each hint under a field describes it, so a screen reader hears it with the field.
+  const hint = createUniqueId();
+  const hints = {
+    ingredients: `${hint}-ingredients`,
+    steps: `${hint}-steps`,
+    tags: `${hint}-tags`,
+    effort: `${hint}-effort`,
+    course: `${hint}-course`,
+  };
 
   const save = async (event: SubmitEvent) => {
     event.preventDefault();
@@ -136,30 +145,45 @@ export function RecipeForm(props: {
       </label>
       <label>
         {t("recipeForm.ingredients")}
-        <textarea rows={8} value={draft().ingredients} onInput={(e) => update("ingredients", e.currentTarget.value)} />
+        <textarea
+          rows={8}
+          aria-describedby={hints.ingredients}
+          value={draft().ingredients}
+          onInput={(e) => update("ingredients", e.currentTarget.value)}
+        />
       </label>
-      <small>{t("recipeForm.ingredientsHint")}</small>
+      <small id={hints.ingredients}>{t("recipeForm.ingredientsHint")}</small>
       <Show when={props.recipe}>{(recipe) => <LineItems client={props.client} recipe={recipe()} />}</Show>
       <label>
         {t("recipeForm.steps")}
-        <textarea rows={8} value={draft().steps} onInput={(e) => update("steps", e.currentTarget.value)} />
+        <textarea
+          rows={8}
+          aria-describedby={hints.steps}
+          value={draft().steps}
+          onInput={(e) => update("steps", e.currentTarget.value)}
+        />
       </label>
-      <small>{t("recipeForm.stepsHint")}</small>
+      <small id={hints.steps}>{t("recipeForm.stepsHint")}</small>
       <label>
         {t("recipeForm.tags")}
-        <input value={draft().tags} onInput={(e) => update("tags", e.currentTarget.value)} />
+        <input
+          aria-describedby={hints.tags}
+          value={draft().tags}
+          onInput={(e) => update("tags", e.currentTarget.value)}
+        />
       </label>
-      <small>{t("recipeForm.tagsHint")}</small>
+      <small id={hints.tags}>{t("recipeForm.tagsHint")}</small>
       <label>
         {t("recipeForm.effortMinutes")}
         <input
           type="number"
           min={0}
+          aria-describedby={hints.effort}
           value={draft().effortMinutes}
           onInput={(e) => update("effortMinutes", e.currentTarget.value)}
         />
       </label>
-      <small>{t("recipeForm.effortHint")}</small>
+      <small id={hints.effort}>{t("recipeForm.effortHint")}</small>
       <label>
         {t("recipeForm.cuisine")}
         <input maxLength={100} value={draft().cuisine} onInput={(e) => update("cuisine", e.currentTarget.value)} />
@@ -175,6 +199,7 @@ export function RecipeForm(props: {
       <label>
         {t("recipeForm.course")}
         <select
+          aria-describedby={hints.course}
           value={draft().course}
           onChange={(e) => update("course", e.currentTarget.value as RecipeDraft["course"])}
         >
@@ -182,7 +207,7 @@ export function RecipeForm(props: {
           <For each={COURSES}>{(course) => <option value={course}>{t(`course.${course}`)}</option>}</For>
         </select>
       </label>
-      <small>{t("recipeForm.courseHint")}</small>
+      <small id={hints.course}>{t("recipeForm.courseHint")}</small>
       <label>
         {t("recipeForm.recurring")}
         <select

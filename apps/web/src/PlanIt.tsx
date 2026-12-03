@@ -39,9 +39,13 @@ import {
 /** This Week and Next Week. */
 export type PlanWeeks = readonly [Week, Week];
 
-/** This Week and Next Week as the household has them, kept fresh; undefined until both have loaded. */
-export function createPlanWeeks(client: MiseClient): Accessor<PlanWeeks | undefined> {
+/**
+ * This Week and Next Week as the household has them, kept fresh; undefined until both have loaded. With
+ * them, whether the last load failed while none had loaded, so Plan it can say why it waits.
+ */
+export function createPlanWeeks(client: MiseClient): [Accessor<PlanWeeks | undefined>, Accessor<boolean>] {
   const [weeks, setWeeks] = createSignal<PlanWeeks>();
+  const [failed, setFailed] = createSignal(false);
   // Slots show their Recipes' titles, and the Household's week start says where Next Week starts.
   keepFresh(
     client,
@@ -52,9 +56,13 @@ export function createPlanWeeks(client: MiseClient): Accessor<PlanWeeks | undefi
       const nextWeek = await client.call("get_week", { date: nextWeekStart(thisWeek.value) });
       return nextWeek.ok ? [thisWeek.value, nextWeek.value] : undefined;
     },
-    (loaded) => loaded && setWeeks(loaded),
+    (loaded) => {
+      if (loaded) setWeeks(loaded);
+      setFailed(!loaded);
+    },
+    () => setFailed(true),
   );
-  return weeks;
+  return [weeks, () => failed() && !weeks()];
 }
 
 /**
@@ -86,7 +94,7 @@ export function OnThePlan(props: {
   return (
     <Show when={planned()[0]}>
       {(first) => (
-        <div class="banner banner-plum" role="status">
+        <div class="banner banner-plum banner-nowrap" role="status">
           <p>{text()}</p>
           <button type="button" onClick={() => props.onWeek(first().date >= props.weeks[1].startDate)}>
             {t("plan.showWeek")}
@@ -107,22 +115,31 @@ export function PlanIt(props: {
   online: boolean;
   recipe: Recipe;
   weeks: PlanWeeks | undefined;
+  /** The Weeks failed to load, so there's no day to pick. */
+  weeksFailed?: boolean;
 }) {
   const [open, setOpen] = createSignal(false);
   const reasonId = createUniqueId();
+  // Offline says so first; online, a failed load says why Plan it waits.
+  const why = () => !props.online || (!props.weeks && props.weeksFailed);
   return (
     <>
       <button
         type="button"
         class="button-secondary"
         disabled={!props.online || !props.weeks}
-        aria-describedby={props.online ? undefined : reasonId}
+        aria-describedby={why() ? reasonId : undefined}
         onClick={() => setOpen(true)}
       >
         <Icon name="calendarPlus" />
         {t("plan.planIt")}
       </button>
       <NeedsConnection id={reasonId} online={props.online} />
+      <Show when={props.online && !props.weeks && props.weeksFailed}>
+        <p id={reasonId} class="control-reason">
+          {t("plan.weeksFailed")}
+        </p>
+      </Show>
       <Show when={open() && props.weeks}>
         {(weeks) => (
           <PlanSheet

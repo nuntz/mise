@@ -422,3 +422,37 @@ test("the listening indicator's mic is icon-sized, so it grows with kitchen mode
 test("End voice keeps its width beside the listening indicator, so in a longer language its words wrap, not End voice", () => {
   expect(declarations(".voice-listening button")).toMatch(/flex:\s*none/);
 });
+
+test("a Recipe page's Edit and photo buttons start at the page's edge, with no thumb to start in from", () => {
+  const actions = declarations(".recipe-actions");
+  expect(actions).toMatch(/flex-wrap:\s*wrap/);
+  expect(actions).not.toMatch(/padding/);
+});
+
+test("an Ingredient's Unresolved chip is centred on its line, and stays beside it in kitchen mode's larger type", () => {
+  const line = declarations(".ingredients li:has(> .chip-button)");
+  expect(line).toMatch(/align-items:\s*center/);
+  expect(line).toMatch(/flex-wrap:\s*nowrap/);
+  expect(declarations(".ingredients li:has(> .chip-button) > :not(.chip-button)")).toMatch(/min-width:\s*0/);
+  expect(declarations(".ingredients li > .chip-button")).toMatch(/flex:\s*none/);
+});
+
+test("a Recipe page's Allergens unknown and On the plan banners keep their button beside the sentence in kitchen mode, as in daylight", () => {
+  const recipes = components.find(({ file }) => file === "Recipes.tsx")?.source ?? "";
+  const planIt = components.find(({ file }) => file === "PlanIt.tsx")?.source ?? "";
+  expect(recipes).toMatch(/class="banner banner-amber banner-nowrap">\s*<p>\{allergensText/);
+  expect(planIt).toMatch(/class="banner banner-plum banner-nowrap" role="status">\s*<p>\{text\(\)\}/);
+  expect(declarations(".banner-nowrap")).toMatch(/flex-wrap:\s*nowrap/);
+});
+
+test("a loading Recipe row's lines take their own type's height, so they grow with kitchen mode as the row does", () => {
+  expect(declarations(".sk-row-title")).toMatch(/font:\s*var\(--type-title-sm\)/);
+  expect(declarations(".sk-row-meta")).toMatch(/font:\s*var\(--type-meta\)/);
+  expect(declarations(".sk-page-title")).toMatch(/font:\s*var\(--type-display\)/);
+});
+
+test("a field's placeholder is muted ink at full strength, never the browser's faint grey", () => {
+  const placeholder = declarations("input::placeholder, textarea::placeholder");
+  expect(placeholder).toMatch(/color:\s*var\(--ink-muted\)/);
+  expect(placeholder).toMatch(/opacity:\s*1/);
+});

@@ -616,6 +616,12 @@ const en = {
   "recipes.searchPlaceholder": "Title, tag or Ingredient",
   "recipes.none": "No Recipes yet.",
   "recipes.noMatch": "No Recipes match.",
+  "recipes.loading": "Loading the Recipes…",
+  "recipes.notSaved":
+    "The Recipes weren't loaded on this device before going offline. They load when the connection comes back.",
+  "recipe.loading": "Loading the Recipe…",
+  "recipe.notSaved":
+    "This Recipe wasn't kept on this device before going offline. It loads when the connection comes back.",
   "recipes.new": "New Recipe",
   "recipes.newReadyMade": "Add a Ready-made dish",
   "recipe.back": "All Recipes",
@@ -667,6 +673,7 @@ const en = {
   "recipe.importedDoc": "Read by AI from a Google Doc in the Drive folder: {url}.",
   "recipe.draft": "That Recipe is a Draft: accept it on the Review screen to plan it.",
 
+  "plan.weeksFailed": "The Weeks couldn't be loaded, so there's no day to pick yet.",
   "plan.planIt": "Plan it",
   "plan.title": "Which day?",
   "plan.today": "Today · {day}",

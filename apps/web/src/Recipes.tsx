@@ -164,7 +164,17 @@ function RecipeList(props: {
           </button>
         )}
       </Show>
-      <Show when={recipes()}>
+      {/* Offline nothing loads, so no placeholder waits for it: the gap says why instead. */}
+      <Show
+        when={recipes()}
+        fallback={
+          <Show when={props.online} fallback={<p class="empty">{t("recipes.notSaved")}</p>}>
+            <Show when={!failed()}>
+              <RecipesLoading />
+            </Show>
+          </Show>
+        }
+      >
         {(found) => (
           <Show
             when={found().length > 0}
@@ -183,6 +193,44 @@ function RecipeList(props: {
         )}
       </Show>
     </>
+  );
+}
+
+/** The list's shape in still blocks while it loads: each Recipe's thumb, its title and two lines under it. */
+function RecipesLoading() {
+  return (
+    <div aria-busy="true">
+      <p class="visually-hidden">{t("recipes.loading")}</p>
+      <ul class="rows" aria-hidden="true">
+        <For each={[1, 2, 3, 4, 5, 6]}>
+          {() => (
+            <li>
+              <span class="row-lead skeleton thumb" />
+              <span class="row-body">
+                <span class="skeleton sk-row-title" />
+                <span class="skeleton sk-row-meta" />
+                <span class="skeleton sk-row-meta" />
+              </span>
+            </li>
+          )}
+        </For>
+      </ul>
+    </div>
+  );
+}
+
+/** A Recipe's page head in still blocks while it loads: its photo, then its title and the line under it. */
+function RecipeLoading() {
+  return (
+    <div class="screen" aria-busy="true">
+      <p class="visually-hidden">{t("recipe.loading")}</p>
+      <div class="photo skeleton" aria-hidden="true" />
+      <div class="page-heading" aria-hidden="true">
+        <span class="skeleton sk-label" />
+        <span class="skeleton sk-page-title" />
+        <span class="skeleton sk-row-meta" />
+      </div>
+    </div>
   );
 }
 
@@ -324,7 +372,7 @@ function RecipeDetail(props: {
   const [error, setError] = createSignal<string>();
   const [busy, setBusy] = createSignal(false);
   // Where it's planned, and what each day it could go on holds now.
-  const weeks = createPlanWeeks(props.client);
+  const [weeks, weeksFailed] = createPlanWeeks(props.client);
 
   keepFresh(
     props.client,
@@ -363,7 +411,16 @@ function RecipeDetail(props: {
           {error()}
         </p>
       </Show>
-      <Show when={recipe()}>
+      <Show
+        when={recipe()}
+        fallback={
+          <Show when={props.online} fallback={<p class="empty">{t("recipe.notSaved")}</p>}>
+            <Show when={!error()}>
+              <RecipeLoading />
+            </Show>
+          </Show>
+        }
+      >
         {(current) => (
           <article class="screen" aria-labelledby="recipe-title">
             <div class="photo">
@@ -390,10 +447,13 @@ function RecipeDetail(props: {
                   .join(" · ")}
               </p>
             </div>
-            <div class="chips">
-              <RecipeChips recipe={current()} />
-              <For each={current().tags}>{(tag) => <span class="chip">{nameText(tag)}</span>}</For>
-            </div>
+            {/* None at all, no row: an empty one would double the gap under the title. */}
+            <Show when={recipeChips(current()).length + current().tags.length > 0}>
+              <div class="chips">
+                <RecipeChips recipe={current()} />
+                <For each={current().tags}>{(tag) => <span class="chip">{nameText(tag)}</span>}</For>
+              </div>
+            </Show>
             <Show when={current().prepAhead}>
               {(note) => <p class="banner banner-plum">{t("recipe.prepAhead", { note: note() })}</p>}
             </Show>
@@ -401,7 +461,7 @@ function RecipeDetail(props: {
               when={current().allergens.kind === "unknown"}
               fallback={<p class="meta">{allergensText(current().allergens)}</p>}
             >
-              <div class="banner banner-amber">
+              <div class="banner banner-amber banner-nowrap">
                 <p>{allergensText(current().allergens)}</p>
                 <button type="button" onClick={() => props.onResolve()}>
                   {t("recipe.resolveThem")}
@@ -432,42 +492,48 @@ function RecipeDetail(props: {
                 online={props.online}
                 recipe={current()}
                 weeks={weeks()}
+                weeksFailed={weeksFailed()}
               />
             </Show>
 
-            <section class="stack" aria-labelledby="ingredients">
-              <h2 id="ingredients">{t("recipe.ingredients")}</h2>
-              <ul class="ingredients" aria-labelledby="ingredients">
-                <For each={current().ingredients}>
-                  {(ingredient) => {
-                    const line = createUniqueId();
-                    return (
-                      <li>
-                        <span id={line}>{ingredient.raw}</span>
-                        {/* An Unresolved line leads to where it's resolved; its Item shows only in edit. */}
-                        <Show when={ingredient.item === null}>
-                          <button
-                            type="button"
-                            class="chip-button"
-                            aria-describedby={line}
-                            onClick={() => props.onResolve(normaliseItemName(ingredient.name))}
-                          >
-                            <span class="chip chip-amber">{t("recipe.unresolved")}</span>
-                          </button>
-                        </Show>
-                      </li>
-                    );
-                  }}
-                </For>
-              </ul>
-            </section>
+            {/* A section with nothing in it is left out, so no head stands over nothing, nor two in a row. */}
+            <Show when={current().ingredients.length > 0}>
+              <section class="stack" aria-labelledby="ingredients">
+                <h2 id="ingredients">{t("recipe.ingredients")}</h2>
+                <ul class="ingredients" aria-labelledby="ingredients">
+                  <For each={current().ingredients}>
+                    {(ingredient) => {
+                      const line = createUniqueId();
+                      return (
+                        <li>
+                          <span id={line}>{ingredient.raw}</span>
+                          {/* An Unresolved line leads to where it's resolved; its Item shows only in edit. */}
+                          <Show when={ingredient.item === null}>
+                            <button
+                              type="button"
+                              class="chip-button"
+                              aria-describedby={line}
+                              onClick={() => props.onResolve(normaliseItemName(ingredient.name))}
+                            >
+                              <span class="chip chip-amber">{t("recipe.unresolved")}</span>
+                            </button>
+                          </Show>
+                        </li>
+                      );
+                    }}
+                  </For>
+                </ul>
+              </section>
+            </Show>
 
-            <section class="stack" aria-labelledby="steps">
-              <h2 id="steps">{t("recipe.steps")}</h2>
-              <ol class="steps">
-                <For each={current().steps}>{(step) => <li>{step}</li>}</For>
-              </ol>
-            </section>
+            <Show when={current().steps.length > 0}>
+              <section class="stack" aria-labelledby="steps">
+                <h2 id="steps">{t("recipe.steps")}</h2>
+                <ol class="steps">
+                  <For each={current().steps}>{(step) => <li>{step}</li>}</For>
+                </ol>
+              </section>
+            </Show>
 
             <Show when={current().notes}>
               {(notes) => (
@@ -479,7 +545,7 @@ function RecipeDetail(props: {
             </Show>
             <Show when={sourceText(current())}>{(text) => <p class="meta">{text()}</p>}</Show>
 
-            <div class="slot-actions">
+            <div class="recipe-actions">
               <button type="button" class="button-row" onClick={() => props.onEdit(current())}>
                 {t("recipe.edit")}
               </button>
@@ -493,15 +559,15 @@ function RecipeDetail(props: {
                   {t("recipe.photoRemove")}
                 </button>
               </Show>
+              <FilePicker
+                label={t("recipe.photoUpload")}
+                accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+                disabled={busy()}
+                onPick={([file]) => {
+                  if (file) void changePhoto(() => props.client.uploadPhoto(current().id, file));
+                }}
+              />
             </div>
-            <FilePicker
-              label={t("recipe.photoUpload")}
-              accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
-              disabled={busy()}
-              onPick={([file]) => {
-                if (file) void changePhoto(() => props.client.uploadPhoto(current().id, file));
-              }}
-            />
           </article>
         )}
       </Show>
