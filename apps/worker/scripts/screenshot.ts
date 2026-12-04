@@ -1297,6 +1297,20 @@ function screens(ids: Map<string, number>): Screen[] {
       },
       overlay: true,
     },
+    // Its Save pressed with Serves and Time out of range: Mise says each range under its field, and Serves
+    // takes the focus.
+    {
+      name: "recipe-new-range",
+      open: async (page) => {
+        await newRecipe(page);
+        // By place, not name: the pseudo variant renames every field. Serves, then Time.
+        await page.locator("form input").first().fill("Dal");
+        await page.locator('form input[type="number"]').nth(0).fill("101");
+        await page.locator('form input[type="number"]').nth(1).fill("-5");
+        await page.locator('form button[type="submit"]').click();
+      },
+      overlay: true,
+    },
     // The edit view of a Recipe with Unresolved lines, a screenful at a time down to its Items and Delete.
     { name: "recipe-edit", path: `/?recipe=${ids.get("Shiso Rice Bowls")}`, open: editRecipe },
     {
@@ -1808,6 +1822,18 @@ function screens(ids: Map<string, number>): Screen[] {
         await nav(4)(page);
         await page.locator("button.row-open").nth(SETTINGS.indexOf("review")).click();
         await page.locator(".draft-actions .button-secondary").first().click();
+      },
+    },
+    {
+      // Review offline: each Draft's Accept, Edit and Discard disabled, one line under them saying why.
+      name: "household-review-offline",
+      before: answering({}),
+      open: async (page: Page) => {
+        await nav(4)(page);
+        await page.locator("button.row-open").nth(SETTINGS.indexOf("review")).click();
+        await page.locator(".draft-actions button:enabled").first().waitFor();
+        await cutOff(page);
+        await page.locator(".draft-actions button:disabled").first().waitFor();
       },
     },
     {
