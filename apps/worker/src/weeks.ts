@@ -30,6 +30,7 @@ import {
   type RecipeAllergens,
   type RecipeId,
   type RefusedConflict,
+  recipeAllergens,
   rerollWeek,
   Slot,
   SlotRating,
@@ -666,8 +667,7 @@ function conflictRefused<T>(sql: SqlStorage, conflicts: RefusedConflict[]): Tool
   const described = conflicts.map((conflict) => {
     const slot = readSlot(sql, conflict.date, conflict.meal);
     const recipe = slot.recipe?.title ?? "The Recipe";
-    const held = heldRecipe(slot);
-    const allergens = held === null ? undefined : readRecipeAllergens(sql, [held]).get(held);
+    const allergens = (slot.recipe ?? slot.leftoversOf?.recipe)?.allergens;
     const who = conflict.who === "guests" ? "the Guests" : (names.get(conflict.who) ?? `Member ${conflict.who}`);
     const has = `${who} ${conflict.who === "guests" ? "have" : "has"} a ${conflict.allergen} ${conflict.constraint}`;
     const why =
@@ -908,6 +908,13 @@ export function readSlots(sql: SqlStorage, from?: LocalDate, to?: LocalDate): Sl
     .toArray();
   const members = readMembers(sql);
   const defaults = members.map((member) => member.id);
+  // Every Recipe the Slots show, their own or their Leftovers', with its Allergens: their Conflicts are
+  // checked against them, and say by them why they're unknown (ADR 0034).
+  const allergens = readRecipeAllergens(
+    sql,
+    rows.flatMap((row) => [row.recipe_id, row.of_recipe_id].filter((id) => id !== null)),
+  );
+  const allergensOf = (id: RecipeId) => allergens.get(id) ?? recipeAllergens([]);
   // Each row's Recipe and Leftovers link, shaped as the Slot carries them, and the Recipe it holds.
   const shaped = rows.map((row) => {
     const recipe =
@@ -919,6 +926,7 @@ export function readSlots(sql: SqlStorage, from?: LocalDate, to?: LocalDate): Sl
             baseServings: row.base_servings,
             photoKey: row.photo_key,
             readyMade: row.ready_made === 1,
+            allergens: allergensOf(row.recipe_id),
           };
     const leftoversOf =
       row.leftovers_of_date === null
@@ -935,14 +943,11 @@ export function readSlots(sql: SqlStorage, from?: LocalDate, to?: LocalDate): Sl
                     baseServings: row.of_base_servings,
                     photoKey: row.of_photo_key,
                     readyMade: row.of_ready_made === 1,
+                    allergens: allergensOf(row.of_recipe_id),
                   },
           };
     return { row, recipe, leftoversOf, held: heldRecipe({ recipe, leftoversOf }) };
   });
-  const allergens = readRecipeAllergens(
-    sql,
-    shaped.flatMap(({ held }) => (held === null ? [] : [held])),
-  );
   const of = <T extends SlotKey>(all: T[], row: SlotKey) =>
     all.filter((other) => other.date === row.date && other.meal === row.meal);
 

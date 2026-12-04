@@ -86,7 +86,14 @@ const summaryOf = (recipe: Recipe): RecipeSummary => ({
   photoKey: recipe.photoKey,
 });
 
-const dish = (id: number, title: string) => ({ id, title, baseServings: 4, photoKey: null, readyMade: false });
+const dish = (id: number, title: string) => ({
+  id,
+  title,
+  baseServings: 4,
+  photoKey: null,
+  readyMade: false,
+  allergens: { kind: "known" as const, allergens: [] },
+});
 const pencil: Slot["reason"] = { kind: "chosen", candidates: 12, factors: [] };
 
 /**

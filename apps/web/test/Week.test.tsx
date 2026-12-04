@@ -1103,6 +1103,35 @@ test("each Slot shows its Conflicts: blocking ones as warnings, overridden ones 
   );
 });
 
+/**
+ * This Week with Tuesday's dinner Soup, a Recipe with no Ingredients, its Allergens as the household
+ * derives them from none (ADR 0034), and `conflicts`.
+ */
+function soupTuesday(conflicts: Slot["conflicts"] = []) {
+  const week = emptyWeek("2026-10-26");
+  Object.assign(week.slots[5] as Slot, {
+    kind: "recipe",
+    recipe: { id: 5, title: "Soup", baseServings: 4, photoKey: null, readyMade: false, allergens: recipeAllergens([]) },
+    guests: 1,
+    conflicts,
+  });
+  return week;
+}
+const guestsMilkUnknown = { who: "guests", allergen: "milk", constraint: "intolerance", cause: "unknown" } as const;
+
+test("a dinner's Conflict on a Recipe with no Ingredients says it has none yet, not that some are Unresolved", async () => {
+  const { client } = fakeClient({
+    get_week: (input) =>
+      input.date ? undefined : { ok: true, value: soupTuesday([{ ...guestsMilkUnknown, override: null }]) },
+  });
+  render(() => <App client={client} />);
+
+  const tuesday = await screen.findByRole("region", { name: "Tuesday, October 27" });
+  expect(within(tuesday).getByRole("alert").textContent).toBe(
+    "Maybe not safe for the Guests (Milk, Intolerance): Soup has no Ingredients yet, so its Allergens are unknown.",
+  );
+});
+
 test("a dinner's Overrides are one note under its card, each sentence in its own words, and no chip", async () => {
   const { client } = fakeClient({
     get_week: (input) => {
@@ -1443,6 +1472,36 @@ test("a Recipe chosen with no Ingredients is refused saying it has none yet, not
   );
 });
 
+test("a dinner kept with no Ingredients is refused saying it has none yet, when only its Note changes", async () => {
+  const { client } = fakeClient({
+    get_week: (input) => (input.date ? undefined : { ok: true, value: soupTuesday() }),
+    get_recipe: () => ({ ok: true, value: { ...pastaRecipe, id: 5, title: "Soup", ingredients: [] } }),
+    set_slot: () => ({
+      ok: false,
+      error: {
+        code: "constraint_conflict",
+        message: "Refused",
+        conflicts: [{ date: "2026-10-27", meal: "dinner", ...guestsMilkUnknown }],
+      },
+    }),
+  });
+  const user = userEvent.setup();
+  render(() => <App client={client} />);
+  const tuesday = await screen.findByRole("region", { name: "Tuesday, October 27" });
+  await user.click(within(tuesday).getByRole("button", { name: "Soup" }));
+  await user.click(
+    within(await screen.findByRole("dialog", { name: "Soup" })).getByRole("button", { name: "Edit dinner" }),
+  );
+  const form = within(tuesday).getByRole("form", { name: "Dinner" });
+  await user.type(within(form).getByRole("textbox", { name: "Note" }), "Extra bread");
+  await user.click(within(form).getByRole("button", { name: "Save" }));
+
+  const sheet = await screen.findByRole("dialog", { name: "The Guests may not be able to eat this" });
+  expect(within(sheet).getByRole("alert").textContent).toContain(
+    "Maybe not safe for the Guests (Milk, Intolerance): Soup has no Ingredients yet, so its Allergens are unknown.",
+  );
+});
+
 test("who's eating for a day is refused and overridden the same way", async () => {
   const { client, calls } = fakeClient({
     set_diners: (input) =>
@@ -1492,6 +1551,34 @@ test("who's eating for a day is refused and overridden the same way", async () =
         overrides: [{ who: 1, allergen: "peanut", reason: "No sauce" }],
       },
     }),
+  );
+});
+
+test("who's eating refused for a dinner with no Ingredients says it has none yet, not that some are Unresolved", async () => {
+  const { client } = fakeClient({
+    get_week: (input) => (input.date ? undefined : { ok: true, value: soupTuesday() }),
+    set_diners: () => ({
+      ok: false,
+      error: {
+        code: "constraint_conflict",
+        message: "Refused",
+        conflicts: [{ date: "2026-10-27", meal: "dinner", ...robinsPeanut, cause: "unknown" }],
+      },
+    }),
+  });
+  const user = userEvent.setup();
+  render(() => <App client={client} />);
+  const tuesday = await screen.findByRole("region", { name: "Tuesday, October 27" });
+
+  await user.click(within(tuesday).getByRole("button", { name: "3 eating" }));
+  const form = screen.getByRole("dialog", { name: "Who's eating" });
+  await user.click(within(form).getByRole("checkbox", { name: "Everyone" }));
+  await user.click(within(form).getByRole("checkbox", { name: "Alex" }));
+  await user.click(within(form).getByRole("button", { name: "Save" }));
+
+  const sheet = await within(form).findByRole("dialog", { name: "Robin may not be able to eat this" });
+  expect(within(sheet).getByRole("alert").textContent).toContain(
+    "Dinner: Maybe not safe for Robin (Peanut, Allergy): Soup has no Ingredients yet, so its Allergens are unknown.",
   );
 });
 

@@ -120,6 +120,18 @@ describe("putting a Recipe in a Slot", () => {
       },
     });
     expect(refused.ok || refused.error.message).toContain("Mystery soup has no Ingredients yet");
+
+    // Planned anyway, its Slot carries those Allergens, for the Week to say why its Conflicts are unknown.
+    await household.callTool("set_slot", {
+      ...dinner,
+      kind: "recipe",
+      recipeId: created.value.id,
+      overrides: [
+        { ...robinsOverride, reason: "We'll check the pot" },
+        { who: 2, allergen: "milk", reason: "We'll check the pot" },
+      ],
+    });
+    expect((await slotNow(household)).recipe?.allergens).toEqual({ kind: "unknown", atLeast: [], unresolved: 0 });
   });
 
   test("a Recipe with two Diners' Conflicts is refused naming both, and an Override for one leaves only the other", async () => {

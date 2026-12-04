@@ -834,7 +834,7 @@ function SlotConflicts(props: { household: Household; slot: Slot }) {
       <For each={blocking()}>
         {(conflict) => (
           <p class="banner banner-warn" role="alert">
-            {conflictText(conflict, props.household, slotTitle(props.slot))}
+            {conflictText(conflict, props.household, slotTitle(props.slot), slotAllergens(props.slot))}
           </p>
         )}
       </For>
@@ -1447,7 +1447,7 @@ function SlotForm(props: {
                 conflict,
                 props.household,
                 recipeTitle(),
-                kind() === "leftovers" ? undefined : recipe()?.allergens,
+                kind() === "leftovers" ? chosenLink()?.recipe?.allergens : recipe()?.allergens,
               )
             }
             reasons={reasons()}
@@ -1480,11 +1480,8 @@ function SlotForm(props: {
   );
 }
 
-/**
- * The Recipe the Slot form has chosen, as the Slot holds it or as Choose a Recipe found it: only the
- * latter has its Allergens.
- */
-type ChosenRecipe = Pick<SlotRecipe, "id" | "title" | "photoKey"> & { allergens?: RecipeAllergens };
+/** The Recipe the Slot form has chosen, as the Slot holds it or as Choose a Recipe found it. */
+type ChosenRecipe = Pick<SlotRecipe, "id" | "title" | "photoKey" | "allergens">;
 
 /**
  * Who is eating every meal of a day, as a sheet that names the day; it starts from who is eating dinner.
@@ -1536,7 +1533,7 @@ function DayDinersForm(props: {
     const slot = props.slots.find((other) => other.meal === conflict.meal);
     return t("conflict.inMeal", {
       meal: t(`meal.${conflict.meal}`),
-      conflict: conflictText(conflict, props.household, slot ? slotTitle(slot) : ""),
+      conflict: conflictText(conflict, props.household, slot ? slotTitle(slot) : "", slot && slotAllergens(slot)),
     });
   };
 
@@ -1762,6 +1759,11 @@ function dinersOf(draft: DinersDraft, members: Member[]): MemberId[] | null {
 function dinersChanged(diners: MemberId[] | null, slot: Slot): boolean {
   if (diners === null) return !slot.dinersAreDefault;
   return slot.dinersAreDefault || diners.join() !== slot.diners.join();
+}
+
+/** The Allergens of the Recipe the Slot holds, its own or the one its Leftovers were cooked from. */
+function slotAllergens(slot: Slot): RecipeAllergens | undefined {
+  return (slot.recipe ?? slot.leftoversOf?.recipe)?.allergens;
 }
 
 export function slotTitle(slot: Slot): string {
