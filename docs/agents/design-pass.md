@@ -3,7 +3,7 @@
 A design pass reviews one surface's UX/UI, fixes what breaks a written rule, and files what needs a
 decision. Each pass's brief names its surface: its files, what's in and out of scope, and what
 earlier reviews decided. This doc holds what every pass shares. Read `git log` for the passes
-before it (the Week was pass 1, the app shell pass 2) and leave other surfaces alone.
+before it and leave other surfaces alone.
 
 ## Skills
 
@@ -45,7 +45,9 @@ or issue.
 2. Add the missing screens; take every screen of the surface in all three variants.
 3. Critique each screen against the rules, then for what a person meets: what each control says it
    is, where focus lands, how states are told apart, what a refusal says would make it work, tap
-   targets against `--touch-min`, contrast in both themes, wrapping in the pseudo-locale.
+   targets against `--touch-min`, contrast in both themes, wrapping in the pseudo-locale, and each
+   label and sentence against `GLOSSARY.md`: the term it names, as defined there, and none of an
+   _Avoid_ list's words.
 4. Sort every finding, each with the screen it shows in (or "read, not seen"), the rule or reason it
    breaks, and the smallest change that fixes it:
    - **Defect**: breaks a written rule or is plainly broken (clipping, a target under 44px,
@@ -76,5 +78,9 @@ The screens added and the states only read; each defect fixed with its screen an
 decision filed with its link; which other surfaces' screens were retaken because a shared file
 changed; what was judged fine that a later pass might question; what could not be seen.
 
-After the report, the decisions are grilled with the user (`/grill-with-docs`) and recorded as each
-issue's `## Agent Brief`, labelled `ready-for-agent`, to be built one PR each.
+After the report, the decisions are grilled with the user (`/grill-with-docs`), which records the
+words they settle in `GLOSSARY.md` and the ADRs, and each issue's decision as its `## Agent Brief`,
+labelled `ready-for-agent`. `/to-spec` then writes the pass's spec issue ("Spec: the {surface}'s
+design pass N, the decided findings", as #225 and #247 are), with the tickets as its sub-issues, their
+blockers as native blocking links, and each brief's summary ending "Part of #N (stories …)". The pass's
+branch is pushed, and `/implement-spec` builds the spec from it (`docs/agents/parallel-build.md`).

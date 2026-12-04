@@ -738,8 +738,10 @@ function screens(ids: Map<string, number>): Screen[] {
   // `holdAnswers`, as `setOffline` alone leaves an open WebSocket working.
   const held = { on: false };
   const sockets: WebSocketRoute[] = [];
-  // Each screen's page is new, so the sockets of the screen before, closed with its page, are let go.
+  // Each screen's page is new, so the sockets of the screen before, closed with its page, are let go. Its
+  // answers flow until the screen sets `held.on`, whatever the screen before left held.
   const holdAnswers = (page: Page) => {
+    held.on = false;
     sockets.length = 0;
     return page.routeWebSocket(/./, (ws) => {
       sockets.push(ws);
@@ -1238,10 +1240,7 @@ function screens(ids: Map<string, number>): Screen[] {
     {
       name: "recipes-loading",
       // The list opened with the household's answers held back: what shows before the Recipes land.
-      before: (page) => {
-        held.on = false;
-        return holdAnswers(page);
-      },
+      before: holdAnswers,
       open: async (page) => {
         await page.locator(".week-screen section.day").first().waitFor();
         held.on = true;
@@ -1252,10 +1251,7 @@ function screens(ids: Map<string, number>): Screen[] {
       name: "recipe-loading",
       // A Recipe opened from the list with the household's answers held back, once the list has shown:
       // Tomato Soup, planned nowhere, so this device keeps no copy of it to show at once.
-      before: (page) => {
-        held.on = false;
-        return holdAnswers(page);
-      },
+      before: holdAnswers,
       open: async (page) => {
         await nav(1)(page);
         await page.locator(".recipe-row").first().waitFor();
@@ -1439,11 +1435,7 @@ function screens(ids: Map<string, number>): Screen[] {
     {
       name: "week-loading",
       // Next Week opened with the household's answers held back: the still blocks it shows while it loads.
-      // This Week loads first, whatever the screen before left held.
-      before: (page) => {
-        held.on = false;
-        return holdAnswers(page);
-      },
+      before: holdAnswers,
       open: async (page) => {
         held.on = true;
         await nextTab(page);
@@ -1455,10 +1447,7 @@ function screens(ids: Map<string, number>): Screen[] {
       // Offline before next Week was ever kept on this device: This Week, with Next Week's tab
       // disabled. The Weeks' keeper saves both on loading, so next Week is taken out of what this
       // device keeps, once no answer can save it again and before the connection drops.
-      before: (page) => {
-        held.on = false;
-        return holdAnswers(page);
-      },
+      before: holdAnswers,
       open: async (page) => {
         // Cut off once This Week has shown, or the page has no Week to switch from.
         await page.locator(".week-screen section.day").first().waitFor();
@@ -1592,10 +1581,7 @@ function screens(ids: Map<string, number>): Screen[] {
     {
       name: "grocery-loading",
       // Groceries opened with no list kept on this device, while nothing the household says reaches the page.
-      before: (page) => {
-        held.on = false;
-        return holdAnswers(page);
-      },
+      before: holdAnswers,
       open: async (page) => {
         await page.locator(".week-screen section.day").first().waitFor();
         held.on = true;
@@ -1608,10 +1594,7 @@ function screens(ids: Map<string, number>): Screen[] {
       name: "grocery-offline-not-kept",
       // Offline before this device kept either Week's list: taken out of what it keeps once no answer can
       // save it again, and before the connection drops.
-      before: (page) => {
-        held.on = false;
-        return holdAnswers(page);
-      },
+      before: holdAnswers,
       open: async (page) => {
         await page.locator(".week-screen section.day").first().waitFor();
         held.on = true;
@@ -1857,6 +1840,10 @@ async function screenshotEveryScreen(browser: Browser): Promise<string[]> {
       .map(stageOf),
   );
   const last = Math.max(-1, ...[...stagesWanted].map((stage) => STAGES.indexOf(stage)));
+  // One line per screen as it's taken, so a long run shows where it is and a failure shows when it happens.
+  const total = screens(ids).filter((screen) => wanted(screen.name)).length * variants.length;
+  let done = 0;
+  const progress = (key: string, outcome = "") => console.log(`[${++done}/${total}] ${key}${outcome}`);
   for (const stage of STAGES.slice(0, last + 1)) {
     if (stage !== "setup") await withAgent((agent) => SEED_TO[stage](agent, ids));
     if (!stagesWanted.has(stage)) continue;
@@ -1870,6 +1857,7 @@ async function screenshotEveryScreen(browser: Browser): Promise<string[]> {
         const failure = failed.get(screen.name);
         if (failure !== undefined) {
           taken[key] = failure;
+          progress(key, " skipped: failed in an earlier variant");
           continue;
         }
         const context = await phone(browser, variant);
@@ -1879,11 +1867,13 @@ async function screenshotEveryScreen(browser: Browser): Promise<string[]> {
           await removeEarlier(dir, screen.name);
           saved.push(...(await capture(page, screen, variant.query, base)));
           taken[key] = source;
+          progress(key);
         } catch (error) {
           // Its first line: a Playwright error goes on with its call log.
           taken[key] = `${FAILED}${String(error).split("\n")[0]}`;
           failed.set(screen.name, taken[key]);
           failures.push(`${key}: ${error}`);
+          progress(key, ` failed: ${taken[key].slice(FAILED.length)}`);
         } finally {
           await context.close();
           await screen.after?.();
