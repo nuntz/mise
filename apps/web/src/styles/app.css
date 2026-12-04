@@ -1224,6 +1224,17 @@ fieldset > .toggle-chip {
   flex-basis: 100%;
 }
 
+/* Delete Recipe, at the edit view's end: a section's space and a rule set it apart from the held foot,
+   so a thumb going for Cancel lands nowhere near it. */
+.form-end {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin-top: calc(var(--space-6) - var(--space-4));
+  padding-top: var(--space-6);
+  border-top: var(--hairline) solid var(--line);
+}
+
 /* A field focused under the held foot, as the keyboard's Tab or a refusal brings it, scrolls into view
    clear of the foot and the nav, as high as `FormFoot` measures it. */
 html:has(.form-foot) {
