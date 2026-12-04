@@ -72,18 +72,18 @@ const Tags = z
   .max(30)
   .transform((tags) => [...new Set(tags)]);
 
+/** The whole numbers a Recipe's Base Servings may be, as its forms say them. */
+export const BASE_SERVINGS_RANGE = { min: 1, max: 100 } as const;
+/** The whole numbers of minutes a Recipe's Effort may be, up to a day. */
+export const EFFORT_MINUTES_RANGE = { min: 0, max: 24 * 60 } as const;
+
 export const RecipeFields = {
   title: Title,
-  baseServings: z.number().int().min(1).max(100),
+  baseServings: z.number().int().min(BASE_SERVINGS_RANGE.min).max(BASE_SERVINGS_RANGE.max),
   steps: Steps,
   tags: Tags,
   /** Cooking time in minutes, or null when unknown. */
-  effortMinutes: z
-    .number()
-    .int()
-    .min(0)
-    .max(24 * 60)
-    .nullable(),
+  effortMinutes: z.number().int().min(EFFORT_MINUTES_RANGE.min).max(EFFORT_MINUTES_RANGE.max).nullable(),
   cuisine: Label.nullable(),
   mainProtein: Label.nullable(),
   /** What it is served as, or null when unknown. */

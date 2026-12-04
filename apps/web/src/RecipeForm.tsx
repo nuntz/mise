@@ -1,8 +1,25 @@
-import { COURSES, type Course, type Recipe, type ToolInput, WEEKDAYS, type Weekday } from "@mise/domain";
+import {
+  BASE_SERVINGS_RANGE,
+  COURSES,
+  type Course,
+  EFFORT_MINUTES_RANGE,
+  type Recipe,
+  RecipeFields,
+  type ToolInput,
+  WEEKDAYS,
+  type Weekday,
+} from "@mise/domain";
 import { createSignal, createUniqueId, For, Match, Show, Switch } from "solid-js";
 import type { MiseClient } from "./client";
 import { errorText } from "./errors";
-import { describedBy, FieldMissing, focusFirstMissing } from "./FieldMissing";
+import {
+  describedBy,
+  effortRangeText,
+  FieldMissing,
+  focusFirstMissing,
+  outOfRange,
+  servesRangeText,
+} from "./FieldMissing";
 import { createItems } from "./items";
 import { t } from "./messages";
 import { NeedsConnection } from "./NeedsConnection";
@@ -107,6 +124,8 @@ export function RecipeForm(props: {
   const hints = {
     titleMissing: `${hint}-title-missing`,
     servesMissing: `${hint}-serves-missing`,
+    servesRange: `${hint}-serves-range`,
+    effortRange: `${hint}-effort-range`,
     ingredients: `${hint}-ingredients`,
     steps: `${hint}-steps`,
     tags: `${hint}-tags`,
@@ -114,14 +133,20 @@ export function RecipeForm(props: {
     course: `${hint}-course`,
   };
   const saveReasonId = `${hint}-save`;
-  // Set at the first Save: from then on, each needed field left empty says so under it.
+  // Set at the first Save: from then on, each needed field left empty, and each number out of range, says
+  // so under it.
   const [checked, setChecked] = createSignal(false);
   const missing = {
     title: () => checked() && draft().title.trim() === "",
     serves: () => checked() && draft().baseServings.trim() === "",
   };
+  const outside = {
+    serves: () => checked() && outOfRange(draft().baseServings, RecipeFields.baseServings),
+    effort: () => checked() && outOfRange(draft().effortMinutes, RecipeFields.effortMinutes),
+  };
   let titleField: HTMLInputElement | undefined;
   let servesField: HTMLInputElement | undefined;
+  let effortField: HTMLInputElement | undefined;
 
   const save = async (event: SubmitEvent) => {
     event.preventDefault();
@@ -129,7 +154,8 @@ export function RecipeForm(props: {
     if (
       focusFirstMissing([
         [missing.title(), titleField],
-        [missing.serves(), servesField],
+        [missing.serves() || outside.serves(), servesField],
+        [outside.effort(), effortField],
       ])
     )
       return;
@@ -172,16 +198,19 @@ export function RecipeForm(props: {
           ref={servesField}
           type="number"
           required
-          min={1}
-          max={100}
-          aria-invalid={missing.serves() || undefined}
-          aria-describedby={describedBy(missing.serves() && hints.servesMissing)}
+          min={BASE_SERVINGS_RANGE.min}
+          max={BASE_SERVINGS_RANGE.max}
+          aria-invalid={missing.serves() || outside.serves() || undefined}
+          aria-describedby={describedBy(missing.serves() && hints.servesMissing, outside.serves() && hints.servesRange)}
           value={draft().baseServings}
           onInput={(e) => update("baseServings", e.currentTarget.value)}
         />
       </label>
       <FieldMissing id={hints.servesMissing} when={missing.serves()}>
         {t("recipeForm.servesMissing")}
+      </FieldMissing>
+      <FieldMissing id={hints.servesRange} when={outside.serves()}>
+        {servesRangeText()}
       </FieldMissing>
       <label>
         {t("recipeForm.ingredients")}
@@ -216,13 +245,19 @@ export function RecipeForm(props: {
       <label>
         {t("recipeForm.effortMinutes")}
         <input
+          ref={effortField}
           type="number"
-          min={0}
-          aria-describedby={hints.effort}
+          min={EFFORT_MINUTES_RANGE.min}
+          max={EFFORT_MINUTES_RANGE.max}
+          aria-invalid={outside.effort() || undefined}
+          aria-describedby={describedBy(outside.effort() && hints.effortRange, hints.effort)}
           value={draft().effortMinutes}
           onInput={(e) => update("effortMinutes", e.currentTarget.value)}
         />
       </label>
+      <FieldMissing id={hints.effortRange} when={outside.effort()}>
+        {effortRangeText()}
+      </FieldMissing>
       <small id={hints.effort}>{t("recipeForm.effortHint")}</small>
       <label>
         {t("recipeForm.cuisine")}

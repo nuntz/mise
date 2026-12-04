@@ -688,6 +688,50 @@ test("a Recipe saved with Serves empty says so under it, with the focus moved th
   expect(calls.map((call) => call.name)).not.toContain("create_recipe");
 });
 
+test("a Recipe saved with Serves or Time out of range says so under each, in Mise's words, with the focus on the first", async () => {
+  const user = userEvent.setup();
+  const { client, calls } = fakeClient([]);
+  await openRecipes(client);
+
+  await user.click(await screen.findByRole("button", { name: "New Recipe" }));
+  await user.type(screen.getByRole("textbox", { name: "Title" }), "Dal");
+  await user.clear(screen.getByRole("spinbutton", { name: "Serves" }));
+  await user.type(screen.getByRole("spinbutton", { name: "Serves" }), "101");
+  // Pasted whole: typed, the browser drops a lone "-".
+  await user.click(screen.getByRole("spinbutton", { name: "Time (minutes)" }));
+  await user.paste("-5");
+  await user.click(screen.getByRole("button", { name: "Save Recipe" }));
+
+  const serves = screen.getByRole("spinbutton", { name: "Serves", description: "Serves 1 to 100." });
+  expect(serves.getAttribute("aria-invalid")).toBe("true");
+  expect(document.activeElement).toBe(serves);
+  const time = screen.getByRole("spinbutton", { name: "Time (minutes)" });
+  expect(description(time)).toBe(
+    "0 to 1440 minutes, or leave it empty. From starting to eating. Leave empty if unknown.",
+  );
+  expect(time.getAttribute("aria-invalid")).toBe("true");
+  // Under each field, before its hint; nothing reached the household, so the foot has no refusal.
+  expect(time.compareDocumentPosition(screen.getByText("0 to 1440 minutes, or leave it empty."))).toBe(
+    Node.DOCUMENT_POSITION_FOLLOWING,
+  );
+  expect(screen.queryByRole("alert")).toBeNull();
+
+  // A whole number in range clears each; a fraction of a serving is out of range too.
+  await user.clear(serves);
+  await user.paste("2.5");
+  await user.clear(time);
+  await user.click(screen.getByRole("button", { name: "Save Recipe" }));
+  expect(screen.queryByText("0 to 1440 minutes, or leave it empty.")).toBeNull();
+  expect(document.activeElement).toBe(serves);
+  expect(calls.map((call) => call.name)).not.toContain("create_recipe");
+
+  await user.clear(serves);
+  await user.type(serves, "6");
+  expect(screen.queryByText("Serves 1 to 100.")).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Save Recipe" }));
+  await waitFor(() => expect(calls.map((call) => call.name)).toContain("create_recipe"));
+});
+
 test("a Ready-made saved with a needed field empty says so under each, with the focus moved to the first", async () => {
   const user = userEvent.setup();
   const { client, calls } = fakeClient([]);
@@ -714,6 +758,37 @@ test("a Ready-made saved with a needed field empty says so under each, with the 
   await user.type(product, "Kirkland lasagna");
   await user.click(screen.getByRole("button", { name: "Add dish" }));
   expect(document.activeElement).toBe(serves);
+  expect(calls.map((call) => call.name)).not.toContain("create_ready_made_recipe");
+});
+
+test("a Ready-made saved with Serves or Hands-on time out of range says so under each, with the focus on the first", async () => {
+  const user = userEvent.setup();
+  const { client, calls } = fakeClient([]);
+  await openRecipes(client);
+
+  await user.click(await screen.findByRole("button", { name: "Add a Ready-made dish" }));
+  await user.type(screen.getByRole("textbox", { name: "Title" }), "Costco lasagna");
+  await user.type(screen.getByRole("textbox", { name: "Product" }), "Kirkland lasagna");
+  await user.click(screen.getByRole("checkbox", { name: "Contains none of these" }));
+  await user.clear(screen.getByRole("spinbutton", { name: "Serves" }));
+  await user.type(screen.getByRole("spinbutton", { name: "Serves" }), "0");
+  await user.type(screen.getByRole("spinbutton", { name: "Hands-on time (minutes)" }), "2000");
+  await user.click(screen.getByRole("button", { name: "Add dish" }));
+
+  const serves = screen.getByRole("spinbutton", { name: "Serves", description: "Serves 1 to 100." });
+  expect(serves.getAttribute("aria-invalid")).toBe("true");
+  expect(document.activeElement).toBe(serves);
+  const time = screen.getByRole("spinbutton", { name: "Hands-on time (minutes)" });
+  expect(time.getAttribute("aria-invalid")).toBe("true");
+  expect(description(time)).toBe(
+    "0 to 1440 minutes, or leave it empty. The minutes someone spends on it, not the oven's. Leave empty if unknown.",
+  );
+  expect(screen.queryByRole("alert")).toBeNull();
+
+  await user.clear(serves);
+  await user.type(serves, "4");
+  await user.click(screen.getByRole("button", { name: "Add dish" }));
+  expect(document.activeElement).toBe(time);
   expect(calls.map((call) => call.name)).not.toContain("create_ready_made_recipe");
 });
 

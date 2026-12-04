@@ -727,6 +727,9 @@ const en = {
   // Under a needed field left empty at Save, as its description.
   "recipeForm.titleMissing": "Give it a title.",
   "recipeForm.servesMissing": "Say how many it serves.",
+  // Under a number outside what the household takes, at Save, as its description.
+  "recipeForm.servesRange": "Serves {min} to {max}.",
+  "recipeForm.effortRange": "{min} to {max} minutes, or leave it empty.",
 
   "readyMade.intro":
     "A Ready-made dish is bought finished and only heated, such as a lasagna from Costco. Mise plans, shops and checks it like any Recipe.",
