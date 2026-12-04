@@ -423,16 +423,17 @@ function RecipeDetail(props: {
       >
         {(current) => (
           <article class="screen" aria-labelledby="recipe-title">
-            <div class="photo">
-              <Show when={current().photoKey} fallback={<PlateGlyph size={72} />}>
-                {(key) => (
+            {/* No photo, no block: its title and Allergens start under All Recipes. */}
+            <Show when={current().photoKey}>
+              {(key) => (
+                <div class="photo">
                   <img
                     src={props.client.photoUrl(current().id, key())}
                     alt={t("recipe.photoAlt", { title: current().title })}
                   />
-                )}
-              </Show>
-            </div>
+                </div>
+              )}
+            </Show>
             <div class="page-heading">
               <p class="overline">{t("recipe.overline")}</p>
               <h1 id="recipe-title">{current().title}</h1>
@@ -447,16 +448,7 @@ function RecipeDetail(props: {
                   .join(" · ")}
               </p>
             </div>
-            {/* None at all, no row: an empty one would double the gap under the title. */}
-            <Show when={recipeChips(current()).length + current().tags.length > 0}>
-              <div class="chips">
-                <RecipeChips recipe={current()} />
-                <For each={current().tags}>{(tag) => <span class="chip">{nameText(tag)}</span>}</For>
-              </div>
-            </Show>
-            <Show when={current().prepAhead}>
-              {(note) => <p class="banner banner-plum">{t("recipe.prepAhead", { note: note() })}</p>}
-            </Show>
+            {/* Its Allergens straight under the title, before anything else is read: whether it's safe comes first. */}
             <Show
               when={current().allergens.kind === "unknown"}
               fallback={<p class="meta">{allergensText(current().allergens)}</p>}
@@ -467,6 +459,16 @@ function RecipeDetail(props: {
                   {t("recipe.resolveThem")}
                 </button>
               </div>
+            </Show>
+            {/* None at all, no row: an empty one would double the gap under the Allergens. */}
+            <Show when={recipeChips(current()).length + current().tags.length > 0}>
+              <div class="chips">
+                <RecipeChips recipe={current()} />
+                <For each={current().tags}>{(tag) => <span class="chip">{nameText(tag)}</span>}</For>
+              </div>
+            </Show>
+            <Show when={current().prepAhead}>
+              {(note) => <p class="banner banner-plum">{t("recipe.prepAhead", { note: note() })}</p>}
             </Show>
             {/* A Draft is never planned: a person accepts it first. */}
             <Show when={!current().draft && weeks()}>

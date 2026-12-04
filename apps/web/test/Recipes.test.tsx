@@ -824,6 +824,47 @@ test("a Recipe with no chips and no tags goes from its title straight to its All
   expect(heading?.nextElementSibling?.textContent).toBe("No Allergens.");
 });
 
+test("a Recipe's Allergens come straight after its title's meta line, before its chips", async () => {
+  const user = userEvent.setup();
+  const tagged: Recipe = { ...rice, tags: ["weeknight"], recurring: "weekly" };
+  await openRecipes(fakeClient([toast, tagged]).client);
+  const follows = (later: Node, earlier: Node) =>
+    Boolean(earlier.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+  await user.click(await screen.findByRole("button", { name: "Toast" }));
+  await screen.findByRole("heading", { name: "Toast" });
+  const unknown = screen.getByText("Allergens unknown: 1 Ingredient is Unresolved. Contains at least: Milk.");
+  expect(follows(unknown, screen.getByText("Serves 2 · 5 minutes"))).toBe(true);
+  expect(follows(screen.getByText("Breakfast"), unknown)).toBe(true);
+  expect(follows(screen.getByText("Every week"), unknown)).toBe(true);
+
+  await user.click(screen.getByRole("button", { name: "All Recipes" }));
+  await user.click(await screen.findByRole("button", { name: "Rice" }));
+  await screen.findByRole("heading", { name: "Rice" });
+  const known = screen.getByText("No Allergens.");
+  expect(follows(known, screen.getByText("Serves 2 · 5 minutes"))).toBe(true);
+  expect(follows(screen.getByText("Weeknight"), known)).toBe(true);
+  expect(follows(screen.getByText("Every week"), known)).toBe(true);
+});
+
+test("a Recipe with no photo starts at its overline, with no empty photo block over it", async () => {
+  const user = userEvent.setup();
+  const photographed: Recipe = { ...rice, id: 3, title: "Toast", photoKey: "p1" };
+  await openRecipes(fakeClient([rice, photographed]).client);
+
+  await user.click(await screen.findByRole("button", { name: "Rice" }));
+  const page = await screen.findByRole("article", { name: "Rice" });
+  expect(page.firstElementChild?.contains(within(page).getByText("Recipe"))).toBe(true);
+  expect(within(page).queryByRole("img")).toBeNull();
+
+  await user.click(screen.getByRole("button", { name: "All Recipes" }));
+  await user.click(await screen.findByRole("button", { name: "Toast" }));
+  const withPhoto = await screen.findByRole("article", { name: "Toast" });
+  expect(withPhoto.firstElementChild?.contains(within(withPhoto).getByRole("img", { name: "Photo of Toast" }))).toBe(
+    true,
+  );
+});
+
 test("a Recipe's photo picker sits in one row with Edit Recipe and Remove photo", async () => {
   const photographed: Recipe = { ...rice, photoKey: "p1" };
   await openRecipes(fakeClient([photographed]).client);
