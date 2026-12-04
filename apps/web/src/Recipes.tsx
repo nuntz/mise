@@ -44,6 +44,8 @@ export function RecipesPage(props: {
   onResolve: (text?: string) => void;
   /** Opens Review at the Draft `draft`, where it is accepted. */
   onReview: (draft: RecipeId) => void;
+  /** Opens Household → Import. */
+  onImport: () => void;
   /** Opens This Week, or Next Week when `next`. */
   onWeek: (next: boolean) => void;
   /** Told the Recipe whose page shows, or none, as that changes: the chat says it was opened there. */
@@ -69,6 +71,7 @@ export function RecipesPage(props: {
             onOpen={show}
             onNew={() => setView({ kind: "new" })}
             onNewReadyMade={() => setView({ kind: "readyMade" })}
+            onImport={props.onImport}
           />
         </Match>
         <Match when={view().kind === "readyMade"}>
@@ -125,6 +128,7 @@ function RecipeList(props: {
   onOpen: (recipe: { id: RecipeId }) => void;
   onNew: () => void;
   onNewReadyMade: () => void;
+  onImport: () => void;
 }) {
   const [query, setQuery] = createSignal("");
   const [recipes, setRecipes] = createSignal<RecipeSummary[]>();
@@ -141,6 +145,13 @@ function RecipeList(props: {
     () => setFailed(true),
   );
   createEffect(on(query, refetch, { defer: true }));
+
+  let search!: HTMLInputElement;
+  // The button goes with the list it cleared, so the focus goes back to the search, ready for another.
+  const clearSearch = () => {
+    setQuery("");
+    search.focus();
+  };
 
   return (
     <>
@@ -164,6 +175,7 @@ function RecipeList(props: {
       <label>
         {t("recipes.search")}
         <input
+          ref={search}
           type="search"
           placeholder={t("recipes.searchPlaceholder")}
           value={query()}
@@ -197,7 +209,16 @@ function RecipeList(props: {
         {(found) => (
           <Show
             when={found().length > 0}
-            fallback={<p class="empty">{query().trim() ? t("recipes.noMatch") : t("recipes.none")}</p>}
+            fallback={
+              <Show when={query().trim()} fallback={<NoRecipes onImport={props.onImport} />}>
+                <div class="empty">
+                  <p>{t("recipes.noMatch")}</p>
+                  <button type="button" class="button-link" onClick={clearSearch}>
+                    {t("recipes.clearSearch")}
+                  </button>
+                </div>
+              </Show>
+            }
           >
             <ul class="rows">
               <For each={found()}>
@@ -212,6 +233,22 @@ function RecipeList(props: {
         )}
       </Show>
     </>
+  );
+}
+
+/**
+ * No Recipes at all: where they mostly come from, and Import, the screen's one primary. New Recipe and Add a
+ * Ready-made dish stay above the search as its secondaries.
+ */
+function NoRecipes(props: { onImport: () => void }) {
+  return (
+    <div class="empty">
+      <Icon name="recipes" />
+      <p>{t("recipes.noneImport")}</p>
+      <button type="button" class="button-primary" onClick={() => props.onImport()}>
+        {t("nav.import")}
+      </button>
+    </div>
   );
 }
 
@@ -369,14 +406,17 @@ function RecipeEdit(props: {
         onSaved={props.onSaved}
         onCancel={() => props.onSaved(props.recipe)}
       />
-      <Show when={error()}>
-        <p class="banner banner-warn" role="alert">
-          {error()}
-        </p>
-      </Show>
-      <button type="button" class="button-danger" disabled={busy()} onClick={() => void remove()}>
-        {t("recipe.delete")}
-      </button>
+      {/* Set apart after the last field and the held foot, never in it, so a thumb going for Cancel lands nowhere near it. */}
+      <div class="form-end">
+        <Show when={error()}>
+          <p class="banner banner-warn" role="alert">
+            {error()}
+          </p>
+        </Show>
+        <button type="button" class="button-danger" disabled={busy()} onClick={() => void remove()}>
+          {t("recipe.delete")}
+        </button>
+      </div>
       <confirm.ConfirmSheet />
     </>
   );
@@ -447,16 +487,17 @@ function RecipeDetail(props: {
       >
         {(current) => (
           <article class="screen" aria-labelledby="recipe-title">
-            <div class="photo">
-              <Show when={current().photoKey} fallback={<PlateGlyph size={72} />}>
-                {(key) => (
+            {/* No photo, no block: its title and Allergens start under All Recipes. */}
+            <Show when={current().photoKey}>
+              {(key) => (
+                <div class="photo">
                   <img
                     src={props.client.photoUrl(current().id, key())}
                     alt={t("recipe.photoAlt", { title: current().title })}
                   />
-                )}
-              </Show>
-            </div>
+                </div>
+              )}
+            </Show>
             <div class="page-heading">
               <p class="overline">{t(current().draft ? "recipe.overlineDraft" : "recipe.overline")}</p>
               <h1 id="recipe-title">{current().title}</h1>
@@ -471,7 +512,7 @@ function RecipeDetail(props: {
                   .join(" · ")}
               </p>
             </div>
-            {/* Why a Draft has no Plan it, and where it is accepted. */}
+            {/* Why a Draft has no Plan it, and where it is accepted: what the page is, before what it holds. */}
             <Show when={current().draft}>
               <div class="banner banner-plum banner-nowrap">
                 <p>{t("recipe.draft")}</p>
@@ -480,16 +521,7 @@ function RecipeDetail(props: {
                 </button>
               </div>
             </Show>
-            {/* None at all, no row: an empty one would double the gap under the title. */}
-            <Show when={recipeChips(current()).length + current().tags.length > 0}>
-              <div class="chips">
-                <RecipeChips recipe={current()} />
-                <For each={current().tags}>{(tag) => <span class="chip">{nameText(tag)}</span>}</For>
-              </div>
-            </Show>
-            <Show when={current().prepAhead}>
-              {(note) => <p class="banner banner-plum">{t("recipe.prepAhead", { note: note() })}</p>}
-            </Show>
+            {/* Its Allergens straight under the title, before anything else is read: whether it's safe comes first. */}
             <Show
               when={current().allergens.kind === "unknown"}
               fallback={<p class="meta">{allergensText(current().allergens)}</p>}
@@ -513,6 +545,16 @@ function RecipeDetail(props: {
                   </button>
                 </Show>
               </div>
+            </Show>
+            {/* None at all, no row: an empty one would double the gap under the Allergens. */}
+            <Show when={recipeChips(current()).length + current().tags.length > 0}>
+              <div class="chips">
+                <RecipeChips recipe={current()} />
+                <For each={current().tags}>{(tag) => <span class="chip">{nameText(tag)}</span>}</For>
+              </div>
+            </Show>
+            <Show when={current().prepAhead}>
+              {(note) => <p class="banner banner-plum">{t("recipe.prepAhead", { note: note() })}</p>}
             </Show>
             {/* A Draft is never planned: a person accepts it first. */}
             <Show when={!current().draft && weeks()}>

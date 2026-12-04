@@ -2,6 +2,7 @@ import {
   DEFAULT_EFFORT_BUDGETS,
   type Household,
   ITEMS,
+  type Item,
   normaliseItemName,
   type Recipe,
   type RecipeSummary,
@@ -124,7 +125,10 @@ function unresolvedGroups(recipes: Recipe[]): UnresolvedGroup[] {
  * A client over a fixed set of Recipes that records every tool call made and every photo uploaded;
  * offline, every call fails.
  */
-function fakeClient(stored: Recipe[], { online = true, home = household, held = [] as string[] } = {}) {
+function fakeClient(
+  stored: Recipe[],
+  { online = true, home = household, held = [] as string[], items = ITEMS as readonly Item[] } = {},
+) {
   let recipes = stored;
   const calls: { name: string; input: unknown }[] = [];
   const photos: { recipeId: number; photo: Blob }[] = [];
@@ -154,7 +158,7 @@ function fakeClient(stored: Recipe[], { online = true, home = household, held = 
           return recipe ? { ok: true, value: recipe } : { ok: false, error: { code: "not_found", message: "" } };
         }
         case "list_items":
-          return { ok: true, value: ITEMS };
+          return { ok: true, value: items };
         case "list_unresolved_ingredients":
           return { ok: true, value: unresolvedGroups(recipes) };
         case "list_drafts":
@@ -164,6 +168,7 @@ function fakeClient(stored: Recipe[], { online = true, home = household, held = 
           };
         case "list_suggestions":
         case "list_import_flags":
+        case "list_import_runs":
         case "list_untagged_recipes":
           return { ok: true, value: [] };
         case "create_recipe":
@@ -221,6 +226,36 @@ test("the two ways to add a Recipe come before the search, and the Recipes follo
     .sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))
     .map((element) => (element === search ? "search" : element === list ? "list" : element.textContent));
   expect(order).toEqual(["New Recipe", "Add a Ready-made dish", "search", "list"]);
+});
+
+test("with no Recipes, the list says where they come from and its one primary, Import, opens Import", async () => {
+  const user = userEvent.setup();
+  const { client } = fakeClient([]);
+  await openRecipes(client);
+
+  expect(await screen.findByText("No Recipes yet. Import them, or add one.")).toBeTruthy();
+  expect(primaries()).toEqual(["Import"]);
+
+  await user.click(screen.getByRole("button", { name: "Import" }));
+
+  expect(await screen.findByText("Household · Import")).toBeTruthy();
+});
+
+test("a search that matches nothing can be cleared, which lists the Recipes again with the focus back in the search", async () => {
+  const user = userEvent.setup();
+  const { client } = fakeClient([toast, rice]);
+  await openRecipes(client);
+  await screen.findByRole("button", { name: "Toast" });
+  const search = screen.getByRole("searchbox", { name: "Search Recipes" });
+
+  await user.type(search, "saffron");
+  expect(await screen.findByText("No Recipes match.")).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "Clear search" }));
+
+  expect(search).toHaveProperty("value", "");
+  expect(await screen.findByRole("button", { name: "Toast" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Rice" })).toBeTruthy();
+  expect(document.activeElement).toBe(search);
 });
 
 test("the Recipes list loads its photos only as they scroll into view", async () => {
@@ -620,14 +655,38 @@ test("a Ready-made product naming a weighed Item is a caution, in amber, not war
 
 test("a Ready-made product that is already an Item names its Allergens, in a sentence the Item doesn't open", async () => {
   const user = userEvent.setup();
+  const bagels: Item = {
+    id: "household:1",
+    name: "bagels",
+    aliases: [],
+    section: "bakery",
+    allergens: ["wheat"],
+    unitFamily: "count",
+  };
+  await openRecipes(fakeClient([], { items: [...ITEMS, bagels] }).client);
+
+  await user.click(await screen.findByRole("button", { name: "Add a Ready-made dish" }));
+  await user.type(screen.getByRole("textbox", { name: "Product" }), "bagels");
+
+  // The Household's own Item: its Allergens are the ones it was given, so nothing asks to check them.
+  const sentence = await screen.findByText("This is your Item bagels, so the dish contains its Allergens: Wheat.");
+  const banner = sentence.closest(".banner") as HTMLElement;
+  expect(within(banner).queryByText("AI-drafted")).toBeNull();
+  expect(banner.textContent).not.toContain("Check the label.");
+});
+
+test("a Ready-made product naming an Item Mise ships says its Allergens are AI-drafted and to check the label", async () => {
+  const user = userEvent.setup();
   await openRecipes(fakeClient([]).client);
 
   await user.click(await screen.findByRole("button", { name: "Add a Ready-made dish" }));
   await user.type(screen.getByRole("textbox", { name: "Product" }), "evaporated milk");
 
-  expect(
-    await screen.findByText("This is your Item evaporated milk, so the dish contains its Allergens: Milk."),
-  ).toBeTruthy();
+  const sentence = await screen.findByText(
+    "This is your Item evaporated milk, so the dish contains its Allergens: Milk. Check the label.",
+  );
+  const banner = sentence.closest(".banner") as HTMLElement;
+  expect(within(banner).getByText("AI-drafted").classList.contains("chip-plum")).toBe(true);
 });
 
 test("an imported Recipe shows its notes and where it came from", async () => {
@@ -778,6 +837,26 @@ test("deleting a Recipe is a danger action in its edit view, asked in Mise's own
   await waitForGone(() => screen.queryByRole("button", { name: "Toast" }));
 });
 
+test("Delete Recipe is never in the held foot: it is set apart as the edit view's last control", async () => {
+  const user = userEvent.setup();
+  const { client } = fakeClient([toast]);
+  await openRecipes(client);
+  await user.click(await screen.findByRole("button", { name: "Toast" }));
+  await user.click(await screen.findByRole("button", { name: "Edit Recipe" }));
+
+  const remove = screen.getByRole("button", { name: "Delete Recipe" });
+  const form = screen.getByRole("button", { name: "Save Recipe" }).closest("form") as HTMLFormElement;
+  expect(remove.closest(".form-foot")).toBeNull();
+  expect(form.contains(remove)).toBe(false);
+  // Its own section, apart from the form's column of buttons, so the form's 12px gap is not its gap.
+  expect(remove.closest("form, .form-end")?.classList.contains("form-end")).toBe(true);
+  const main = screen.getByRole("main");
+  const after = ["button", "link", "textbox", "combobox", "checkbox", "spinbutton"]
+    .flatMap((role) => within(main).queryAllByRole(role))
+    .filter((control) => remove.compareDocumentPosition(control) & Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(after).toEqual([]);
+});
+
 test("a Recipe shows its Course, which the form corrects or leaves unknown", async () => {
   const user = userEvent.setup();
   const { client, calls } = fakeClient([{ ...toast, course: "dessert" }, rice]);
@@ -868,7 +947,7 @@ test("while the Recipes load, still rows hold their place with nothing to tap, a
       .getAllByRole("button")
       .map((button) => button.textContent),
   ).toEqual(["New Recipe", "Add a Ready-made dish"]);
-  expect(screen.queryByText("No Recipes yet.")).toBeNull();
+  expect(screen.queryByText("No Recipes yet. Import them, or add one.")).toBeNull();
 
   release();
   expect(await screen.findByRole("button", { name: "Toast" })).toBeTruthy();
@@ -974,6 +1053,47 @@ test("a Recipe with no chips and no tags goes from its title straight to its All
   const title = await screen.findByRole("heading", { name: "Rice", level: 1 });
   const heading = title.parentElement;
   expect(heading?.nextElementSibling?.textContent).toBe("No Allergens.");
+});
+
+test("a Recipe's Allergens come straight after its title's meta line, before its chips", async () => {
+  const user = userEvent.setup();
+  const tagged: Recipe = { ...rice, tags: ["weeknight"], recurring: "weekly" };
+  await openRecipes(fakeClient([toast, tagged]).client);
+  const follows = (later: Node, earlier: Node) =>
+    Boolean(earlier.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+  await user.click(await screen.findByRole("button", { name: "Toast" }));
+  await screen.findByRole("heading", { name: "Toast" });
+  const unknown = screen.getByText("Allergens unknown: 1 Ingredient is Unresolved. Contains at least: Milk.");
+  expect(follows(unknown, screen.getByText("Serves 2 · 5 minutes"))).toBe(true);
+  expect(follows(screen.getByText("Breakfast"), unknown)).toBe(true);
+  expect(follows(screen.getByText("Every week"), unknown)).toBe(true);
+
+  await user.click(screen.getByRole("button", { name: "All Recipes" }));
+  await user.click(await screen.findByRole("button", { name: "Rice" }));
+  await screen.findByRole("heading", { name: "Rice" });
+  const known = screen.getByText("No Allergens.");
+  expect(follows(known, screen.getByText("Serves 2 · 5 minutes"))).toBe(true);
+  expect(follows(screen.getByText("Weeknight"), known)).toBe(true);
+  expect(follows(screen.getByText("Every week"), known)).toBe(true);
+});
+
+test("a Recipe with no photo starts at its overline, with no empty photo block over it", async () => {
+  const user = userEvent.setup();
+  const photographed: Recipe = { ...rice, id: 3, title: "Toast", photoKey: "p1" };
+  await openRecipes(fakeClient([rice, photographed]).client);
+
+  await user.click(await screen.findByRole("button", { name: "Rice" }));
+  const page = await screen.findByRole("article", { name: "Rice" });
+  expect(page.firstElementChild?.contains(within(page).getByText("Recipe"))).toBe(true);
+  expect(within(page).queryByRole("img")).toBeNull();
+
+  await user.click(screen.getByRole("button", { name: "All Recipes" }));
+  await user.click(await screen.findByRole("button", { name: "Toast" }));
+  const withPhoto = await screen.findByRole("article", { name: "Toast" });
+  expect(withPhoto.firstElementChild?.contains(within(withPhoto).getByRole("img", { name: "Photo of Toast" }))).toBe(
+    true,
+  );
 });
 
 test("a Recipe's photo picker sits in one row with Edit Recipe and Remove photo", async () => {
