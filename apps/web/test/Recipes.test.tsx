@@ -688,6 +688,26 @@ test("deleting a Recipe is a danger action in its edit view, asked in Mise's own
   await waitForGone(() => screen.queryByRole("button", { name: "Toast" }));
 });
 
+test("Delete Recipe is never in the held foot: it is set apart as the edit view's last control", async () => {
+  const user = userEvent.setup();
+  const { client } = fakeClient([toast]);
+  await openRecipes(client);
+  await user.click(await screen.findByRole("button", { name: "Toast" }));
+  await user.click(await screen.findByRole("button", { name: "Edit Recipe" }));
+
+  const remove = screen.getByRole("button", { name: "Delete Recipe" });
+  const form = screen.getByRole("button", { name: "Save Recipe" }).closest("form") as HTMLFormElement;
+  expect(remove.closest(".form-foot")).toBeNull();
+  expect(form.contains(remove)).toBe(false);
+  // Its own section, apart from the form's column of buttons, so the form's 12px gap is not its gap.
+  expect(remove.closest("form, .form-end")?.classList.contains("form-end")).toBe(true);
+  const main = screen.getByRole("main");
+  const after = ["button", "link", "textbox", "combobox", "checkbox", "spinbutton"]
+    .flatMap((role) => within(main).queryAllByRole(role))
+    .filter((control) => remove.compareDocumentPosition(control) & Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(after).toEqual([]);
+});
+
 test("a Recipe shows its Course, which the form corrects or leaves unknown", async () => {
   const user = userEvent.setup();
   const { client, calls } = fakeClient([{ ...toast, course: "dessert" }, rice]);

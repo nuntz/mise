@@ -311,6 +311,14 @@ test("a field focused under a Recipe form's held foot scrolls clear of it and th
   );
 });
 
+test("Delete Recipe is set apart from the held foot, after a rule, at a section's rhythm or more", () => {
+  const end = declarations(".form-end");
+  expect(end).toMatch(/border-top:\s*var\(--hairline\) solid var\(--line\)/);
+  // The screen's gap is space-4: the margin tops it up to a section's space-6 before the rule.
+  expect(end).toMatch(/margin-top:\s*calc\(var\(--space-6\) - var\(--space-4\)\)/);
+  expect(end).toMatch(/padding-top:\s*var\(--space-6\)/);
+});
+
 test("no list renders the browser's markers", () => {
   expect(declarations("ul, ol")).toMatch(/list-style:\s*none/);
   expect(appCss).not.toMatch(/list-style:\s*(?!none)[a-z]/);
