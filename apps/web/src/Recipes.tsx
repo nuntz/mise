@@ -402,14 +402,17 @@ function RecipeEdit(props: {
         onSaved={props.onSaved}
         onCancel={() => props.onSaved(props.recipe)}
       />
-      <Show when={error()}>
-        <p class="banner banner-warn" role="alert">
-          {error()}
-        </p>
-      </Show>
-      <button type="button" class="button-danger" disabled={busy()} onClick={() => void remove()}>
-        {t("recipe.delete")}
-      </button>
+      {/* Set apart after the last field and the held foot, never in it, so a thumb going for Cancel lands nowhere near it. */}
+      <div class="form-end">
+        <Show when={error()}>
+          <p class="banner banner-warn" role="alert">
+            {error()}
+          </p>
+        </Show>
+        <button type="button" class="button-danger" disabled={busy()} onClick={() => void remove()}>
+          {t("recipe.delete")}
+        </button>
+      </div>
       <confirm.ConfirmSheet />
     </>
   );
