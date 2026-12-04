@@ -444,6 +444,22 @@ test("a Recipe page's Edit and photo buttons start at the page's edge, with no t
   expect(actions).not.toMatch(/padding/);
 });
 
+test("the Recipes list's two add buttons share a line as 44px row buttons, wrapping only when their words don't fit, in kitchen mode too", () => {
+  const recipes = components.find(({ file }) => file === "Recipes.tsx")?.source ?? "";
+  const add = recipes.match(/<div class="recipes-add">([\s\S]*?)<\/div>/)?.[1] ?? "";
+  expect([...add.matchAll(/<button[^>]*class="([^"]*)"/g)].map(([, classes]) => classes)).toEqual([
+    "button-row",
+    "button-row",
+  ]);
+  expect(declarations("button, .button")).toMatch(/min-height:\s*var\(--touch-min\)/);
+  const line = declarations(".recipes-add");
+  expect(line).toMatch(/display:\s*flex/);
+  expect(line).toMatch(/flex-wrap:\s*wrap/);
+  // Kitchen mode changes colour and size, never this layout, and nothing sizes the buttons down from a row's.
+  const naming = rules.filter((rule) => rule.selector.includes(".recipes-add"));
+  expect(naming.map((rule) => rule.selector)).toEqual([".recipes-add"]);
+});
+
 test("an Ingredient's Unresolved chip is centred on its line, and stays beside it in kitchen mode's larger type", () => {
   const line = declarations(".ingredients li:has(> .chip-button)");
   expect(line).toMatch(/align-items:\s*center/);

@@ -146,6 +146,17 @@ function RecipeList(props: {
           <h1>{t("recipes.title")}</h1>
         </div>
       </header>
+      {/* Above the search, so its results start right under it, above the keyboard. */}
+      <div class="recipes-add">
+        <button type="button" class="button-row" onClick={() => props.onNew()}>
+          <Icon name="plus" />
+          {t("recipes.new")}
+        </button>
+        <button type="button" class="button-row" onClick={() => props.onNewReadyMade()}>
+          <Icon name="plus" />
+          {t("recipes.newReadyMade")}
+        </button>
+      </div>
       <label>
         {t("recipes.search")}
         <input
@@ -155,14 +166,6 @@ function RecipeList(props: {
           onInput={(e) => setQuery(e.currentTarget.value)}
         />
       </label>
-      <button type="button" class="button-secondary" onClick={() => props.onNew()}>
-        <Icon name="plus" />
-        {t("recipes.new")}
-      </button>
-      <button type="button" class="button-secondary" onClick={() => props.onNewReadyMade()}>
-        <Icon name="plus" />
-        {t("recipes.newReadyMade")}
-      </button>
       <Show when={failed()}>
         <p class="banner banner-warn" role="alert">
           {t("app.error")}

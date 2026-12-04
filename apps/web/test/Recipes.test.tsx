@@ -203,6 +203,21 @@ test("the Recipes are listed, and searching narrows them", async () => {
   expect(calls.filter((call) => call.name === "search_recipes").at(-1)?.input).toEqual({ query: "ric" });
 });
 
+test("the two ways to add a Recipe come before the search, and the Recipes follow the search directly", async () => {
+  const { client } = fakeClient([toast, rice]);
+  await openRecipes(client);
+
+  await screen.findByRole("button", { name: "Toast" });
+  const main = screen.getByRole("main");
+  const search = within(main).getByRole("searchbox", { name: "Search Recipes" });
+  const list = within(main).getByRole("list");
+  const order = [...within(main).getAllByRole("button"), search, list]
+    .filter((element) => element === list || !list.contains(element))
+    .sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))
+    .map((element) => (element === search ? "search" : element === list ? "list" : element.textContent));
+  expect(order).toEqual(["New Recipe", "Add a Ready-made dish", "search", "list"]);
+});
+
 test("the Recipes list loads its photos only as they scroll into view", async () => {
   const { client } = fakeClient([{ ...toast, photoKey: "photos/toast" }, rice]);
   await openRecipes(client);
