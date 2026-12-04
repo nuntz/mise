@@ -5,6 +5,7 @@ import {
   type ItemId,
   isLinkOnly,
   linkOf,
+  type RecipeId,
   type Suggestion,
   type ToolResult,
 } from "@mise/domain";
@@ -42,9 +43,17 @@ type ListedDraft = Draft & { id: number };
 
 /**
  * What waits on a person, read from the tools that list each (no stored queue): Draft Recipes to
- * accept, edit or discard; Import Flags; and Suggestions, which `onResolve` goes to resolve.
+ * accept, edit or discard; Import Flags; and Suggestions, which `onResolve` goes to resolve. Opens at
+ * the Draft `at` when given, as a Draft's page asks: once it has loaded, it's scrolled into view and
+ * focused.
  */
-export function ReviewPage(props: { client: MiseClient; onResolve: () => void }) {
+export function ReviewPage(props: { client: MiseClient; at?: RecipeId; onResolve: () => void }) {
+  // Only the first load opens at the Draft; later refreshes leave the page where it is.
+  let opened = props.at === undefined;
+  const openAt = (card: HTMLElement) => {
+    card.scrollIntoView?.({ block: "start" });
+    card.focus({ preventScroll: true });
+  };
   const [loaded, setLoaded] = createStore<{ drafts?: ListedDraft[]; flags?: ImportFlag[]; suggestions?: Suggestion[] }>(
     {},
   );
@@ -87,7 +96,20 @@ export function ReviewPage(props: { client: MiseClient; onResolve: () => void })
       </Show>
       <Show when={(loaded.drafts ?? []).length > 0}>
         <h3>{t("review.drafts")}</h3>
-        <For each={loaded.drafts}>{(draft) => <DraftCard client={props.client} draft={draft} items={items()} />}</For>
+        <For each={loaded.drafts}>
+          {(draft) => (
+            <DraftCard
+              ref={(card) => {
+                if (opened || draft.id !== props.at) return;
+                opened = true;
+                queueMicrotask(() => openAt(card));
+              }}
+              client={props.client}
+              draft={draft}
+              items={items()}
+            />
+          )}
+        </For>
       </Show>
       <Show when={flags().length > 0}>
         <h3 id="review-flags">{t("import.flags")}</h3>
@@ -127,7 +149,12 @@ export function ReviewPage(props: { client: MiseClient; onResolve: () => void })
  * A Draft with what to check before accepting it, edited in place; a link-only Draft with its link
  * and a place to add screenshots or paste its recipe's text instead.
  */
-function DraftCard(props: { client: MiseClient; draft: ListedDraft; items: Map<ItemId, Item> }) {
+function DraftCard(props: {
+  ref?: (card: HTMLElement) => void;
+  client: MiseClient;
+  draft: ListedDraft;
+  items: Map<ItemId, Item>;
+}) {
   const heading = createUniqueId();
   const [editing, setEditing] = createSignal(false);
   const [busy, setBusy] = createSignal(false);
@@ -162,7 +189,7 @@ function DraftCard(props: { client: MiseClient; draft: ListedDraft; items: Map<I
   };
 
   return (
-    <article aria-labelledby={heading}>
+    <article ref={props.ref} tabIndex={-1} aria-labelledby={heading}>
       <h4 id={heading}>{recipe().title}</h4>
       <p class="meta">
         {[

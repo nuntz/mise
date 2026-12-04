@@ -13,13 +13,19 @@ export type Recurrence = z.infer<typeof Recurrence>;
 
 /**
  * A Recipe's effective Allergens: the union over its Ingredients' Items. Any Unresolved Ingredient
- * makes them unknown, and then `atLeast` is only what the resolved Ingredients contain.
+ * makes them unknown, and then `atLeast` is only what the resolved Ingredients contain. So does having
+ * no Ingredients at all, with none Unresolved (ADR 0034).
  */
 export const RecipeAllergens = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("known"), allergens: z.array(Allergen) }),
-  z.object({ kind: z.literal("unknown"), atLeast: z.array(Allergen), unresolved: z.number().int().positive() }),
+  z.object({ kind: z.literal("unknown"), atLeast: z.array(Allergen), unresolved: z.number().int().nonnegative() }),
 ]);
 export type RecipeAllergens = z.infer<typeof RecipeAllergens>;
+
+/** Whether the Allergens are unknown because the Recipe has no Ingredients yet, rather than Unresolved ones. */
+export function noIngredients(allergens: RecipeAllergens): boolean {
+  return allergens.kind === "unknown" && allergens.unresolved === 0;
+}
 
 export function recipeAllergens(
   ingredients: Pick<Ingredient, "item">[],
@@ -36,7 +42,9 @@ export function recipeAllergens(
     }
   }
   const allergens = ALLERGENS.filter((allergen) => found.has(allergen));
-  return unresolved > 0 ? { kind: "unknown", atLeast: allergens, unresolved } : { kind: "known", allergens };
+  return unresolved > 0 || ingredients.length === 0
+    ? { kind: "unknown", atLeast: allergens, unresolved }
+    : { kind: "known", allergens };
 }
 
 /**

@@ -377,7 +377,7 @@ function PlanSheet(props: {
         <ConflictOverrides
           household={props.household}
           conflicts={refused()?.conflicts ?? []}
-          describe={(conflict) => conflictText(conflict, props.household, props.recipe.title)}
+          describe={(conflict) => conflictText(conflict, props.household, props.recipe.title, props.recipe.allergens)}
           reasons={reasons()}
           busy={busy()}
           onChange={setReasons}

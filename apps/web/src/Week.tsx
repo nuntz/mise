@@ -14,9 +14,11 @@ import {
   type Member,
   type MemberId,
   nextWeekStart,
+  noIngredients,
   type Override,
   RATINGS,
   type Rating,
+  type RecipeAllergens,
   type RecipeId,
   type RecipeSummary,
   type RefusedConflict,
@@ -1440,7 +1442,14 @@ function SlotForm(props: {
           <ConflictOverrides
             household={props.household}
             conflicts={refused()}
-            describe={(conflict) => conflictText(conflict, props.household, recipeTitle())}
+            describe={(conflict) =>
+              conflictText(
+                conflict,
+                props.household,
+                recipeTitle(),
+                kind() === "leftovers" ? undefined : recipe()?.allergens,
+              )
+            }
             reasons={reasons()}
             busy={busy()}
             onChange={setReasons}
@@ -1471,8 +1480,11 @@ function SlotForm(props: {
   );
 }
 
-/** The Recipe the Slot form has chosen, as the Slot holds it or as Choose a Recipe found it. */
-type ChosenRecipe = Pick<SlotRecipe, "id" | "title" | "photoKey">;
+/**
+ * The Recipe the Slot form has chosen, as the Slot holds it or as Choose a Recipe found it: only the
+ * latter has its Allergens.
+ */
+type ChosenRecipe = Pick<SlotRecipe, "id" | "title" | "photoKey"> & { allergens?: RecipeAllergens };
 
 /**
  * Who is eating every meal of a day, as a sheet that names the day; it starts from who is eating dinner.
@@ -1840,12 +1852,24 @@ export function conflictParams(conflict: Conflict, household: Household): Record
   };
 }
 
-/** A Conflict of `title` with someone's Hard Constraint, naming them and the Allergen. */
-export function conflictText(conflict: Conflict, household: Household, title: string): string {
-  return t(conflict.cause === "contains" ? "conflict.contains" : "conflict.unknown", {
-    ...conflictParams(conflict, household),
-    title,
-  });
+/**
+ * A Conflict of `title` with someone's Hard Constraint, naming them and the Allergen. With the Recipe's
+ * `allergens`, one unknown for want of any Ingredient says so rather than sending them to resolve lines
+ * it doesn't have (ADR 0034).
+ */
+export function conflictText(
+  conflict: Conflict,
+  household: Household,
+  title: string,
+  allergens?: RecipeAllergens,
+): string {
+  const key =
+    conflict.cause === "contains"
+      ? "conflict.contains"
+      : allergens && noIngredients(allergens)
+        ? "conflict.unknownNoIngredients"
+        : "conflict.unknown";
+  return t(key, { ...conflictParams(conflict, household), title });
 }
 
 /**

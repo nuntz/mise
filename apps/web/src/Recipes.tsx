@@ -4,6 +4,7 @@ import {
   type Ingredient,
   type Item,
   type ItemId,
+  noIngredients,
   normaliseItemName,
   type Recipe,
   type RecipeAllergens,
@@ -41,6 +42,8 @@ export function RecipesPage(props: {
   onCook: (recipe: RecipeId) => void;
   /** Opens Resolve Ingredients, at the Unresolved group `text` when given. */
   onResolve: (text?: string) => void;
+  /** Opens Review at the Draft `draft`, where it is accepted. */
+  onReview: (draft: RecipeId) => void;
   /** Opens Household → Import. */
   onImport: () => void;
   /** Opens This Week, or Next Week when `next`. */
@@ -94,6 +97,7 @@ export function RecipesPage(props: {
               onBack={list}
               onCook={props.onCook}
               onResolve={props.onResolve}
+              onReview={props.onReview}
               onWeek={props.onWeek}
               onEdit={(recipe) => setView({ kind: "edit", recipe })}
             />
@@ -487,6 +491,7 @@ function RecipeDetail(props: {
   onBack: () => void;
   onCook: (recipe: RecipeId) => void;
   onResolve: (text?: string) => void;
+  onReview: (draft: RecipeId) => void;
   onWeek: (next: boolean) => void;
   onEdit: (recipe: Recipe) => void;
 }) {
@@ -552,19 +557,29 @@ function RecipeDetail(props: {
               )}
             </Show>
             <div class="page-heading">
-              <p class="overline">{t("recipe.overline")}</p>
+              <p class="overline">{t(current().draft ? "recipe.overlineDraft" : "recipe.overline")}</p>
               <h1 id="recipe-title">{current().title}</h1>
+              {/* No Main protein: "Egg" here, over "Contains at least: Egg", would read as an Allergen. */}
               <p class="meta">
                 {[
                   t("recipe.servings", { count: String(current().baseServings) }),
                   effortText(current().effortMinutes),
-                  ...[current().cuisine, current().mainProtein].map((name) => name && nameText(name)),
+                  nameText(current().cuisine ?? ""),
                   courseText(current().course),
                 ]
                   .filter(Boolean)
                   .join(" · ")}
               </p>
             </div>
+            {/* Why a Draft has no Plan it, and where it is accepted: what the page is, before what it holds. */}
+            <Show when={current().draft}>
+              <div class="banner banner-plum banner-nowrap">
+                <p>{t("recipe.draft")}</p>
+                <button type="button" onClick={() => props.onReview(current().id)}>
+                  {t("recipe.reviewIt")}
+                </button>
+              </div>
+            </Show>
             {/* Its Allergens straight under the title, before anything else is read: whether it's safe comes first. */}
             <Show
               when={current().allergens.kind === "unknown"}
@@ -572,9 +587,22 @@ function RecipeDetail(props: {
             >
               <div class="banner banner-amber banner-nowrap">
                 <p>{allergensText(current().allergens)}</p>
-                <button type="button" onClick={() => props.onResolve()}>
-                  {t("recipe.resolveThem")}
-                </button>
+                {/* With no Ingredients there is nothing to resolve: they're added on Review, or a Recipe's edit view. */}
+                <Show
+                  when={noIngredients(current().allergens)}
+                  fallback={
+                    <button type="button" onClick={() => props.onResolve()}>
+                      {t("recipe.resolveThem")}
+                    </button>
+                  }
+                >
+                  <button
+                    type="button"
+                    onClick={() => (current().draft ? props.onReview(current().id) : props.onEdit(current()))}
+                  >
+                    {t("recipe.addThem")}
+                  </button>
+                </Show>
               </div>
             </Show>
             {/* None at all, no row: an empty one would double the gap under the Allergens. */}
@@ -701,6 +729,7 @@ export function resolutionText(ingredient: Ingredient, items: Map<ItemId, Item>)
 }
 
 function allergensText(allergens: RecipeAllergens): string {
+  if (noIngredients(allergens)) return t("recipe.allergensNoIngredients");
   if (allergens.kind === "unknown") {
     const count = String(allergens.unresolved);
     const unknown = t(allergens.unresolved === 1 ? "recipe.allergensUnknown" : "recipe.allergensUnknownMany", {

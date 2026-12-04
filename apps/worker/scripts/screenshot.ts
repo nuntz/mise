@@ -464,11 +464,23 @@ const FULLEST = {
   },
 };
 
+/** A Recipe accepted with steps and no Ingredients, so its Allergens are unknown (ADR 0034). */
+const NO_INGREDIENTS = {
+  title: "Fridge Clean-out Soup",
+  baseServings: 4,
+  ingredients: [],
+  steps: ["Simmer whatever needs using up in stock for 20 minutes."],
+  course: "main",
+};
+
 /**
  * After every other stage, so no screen before it changes: `FULLEST`, imported, photographed and planned on
- * Next Week's last dinner; and today's dinner a Recipe, cooked, so Plan it shows a day it can't pick.
+ * Next Week's last dinner; `NO_INGREDIENTS`; and today's dinner a Recipe, cooked, so Plan it shows a day it
+ * can't pick.
  */
 async function fillRecipes(agent: AgentClient, ids: Map<string, number>) {
+  const empty = (await call(agent, "create_recipe", NO_INGREDIENTS)) as { id: number };
+  ids.set(NO_INGREDIENTS.title, empty.id);
   const upload = await fetch(`http://${host}${PAPRIKA_UPLOAD_PATH}`, {
     method: "PUT",
     headers: { "Content-Type": "application/octet-stream" },
@@ -1328,6 +1340,21 @@ function screens(ids: Map<string, number>): Screen[] {
       // A flagged day on Next Week tapped, asked first if it's the Household's own, and refused: the
       // Override sheet over the days.
       path: `/?recipe=${ids.get("Shiso Rice Bowls")}`,
+      open: async (page) => {
+        await planIt(page);
+        await page.locator(".sheet .segmented").first().locator("button").nth(1).click();
+        await page.locator(".plan-row:enabled:has(.chip-warn)").first().click();
+        const replace = page.locator(".plan-confirm .button-primary");
+        if (await replace.isVisible()) await replace.click();
+        await page.locator(".sheet-header-warn").waitFor();
+      },
+      overlay: true,
+    },
+    {
+      name: "recipe-plan-override-no-ingredients",
+      // The same for a Recipe with no Ingredients: its Conflicts say it has none yet (ADR 0034).
+      stage: "filled",
+      path: `/?recipe=${ids.get(NO_INGREDIENTS.title)}`,
       open: async (page) => {
         await planIt(page);
         await page.locator(".sheet .segmented").first().locator("button").nth(1).click();

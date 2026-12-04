@@ -6,6 +6,7 @@ import {
   normaliseItemName,
   type Recipe,
   type RecipeSummary,
+  recipeAllergens,
   STORE_SECTIONS,
   type UnresolvedGroup,
 } from "@mise/domain";
@@ -167,8 +168,12 @@ function fakeClient(
           return { ok: true, value: items };
         case "list_unresolved_ingredients":
           return { ok: true, value: unresolvedGroups(recipes) };
-        case "list_suggestions":
         case "list_drafts":
+          return {
+            ok: true,
+            value: recipes.filter((recipe) => recipe.draft).map((recipe) => ({ recipe, duplicateOf: [] })),
+          };
+        case "list_suggestions":
         case "list_import_flags":
         case "list_import_runs":
         case "list_untagged_recipes":
@@ -316,6 +321,76 @@ test("a Recipe marks its Unresolved lines, not the Items the others map to, and 
   expect(await screen.findByRole("article", { name: "Bread" })).toBeTruthy();
 });
 
+/** A Recipe with no Ingredients, its Allergens as the household derives them from none (ADR 0034). */
+const soup: Recipe = { ...rice, id: 6, title: "Mystery soup", ingredients: [], allergens: recipeAllergens([]) };
+/** A link-only Draft: a link Mise couldn't read, so no Ingredients and no Steps. */
+const dumplings: Recipe = { ...soup, id: 4, title: "Grandma's dumplings", steps: [], draft: true };
+
+test("a Recipe with no Ingredients has Allergens unknown, never No Allergens, and Add them opens its edit view", async () => {
+  const user = userEvent.setup();
+  const { client } = fakeClient([soup]);
+  await openRecipes(client);
+
+  const row = await screen.findByRole("button", { name: "Mystery soup" });
+  expect(within(row).getByText("Allergens unknown").classList.contains("chip-amber")).toBe(true);
+  expect(within(row).getByText("Allergens unknown: it has no Ingredients yet.")).toBeTruthy();
+  await user.click(row);
+
+  await screen.findByRole("heading", { level: 1, name: "Mystery soup" });
+  expect(screen.queryByText("No Allergens.")).toBeNull();
+  const banner = screen.getByText("Allergens unknown: it has no Ingredients yet.").closest(".banner") as HTMLElement;
+  expect(banner.classList.contains("banner-amber")).toBe(true);
+  expect(within(banner).queryByRole("button", { name: "Resolve them" })).toBeNull();
+  await user.click(within(banner).getByRole("button", { name: "Add them" }));
+
+  const title = await screen.findByRole("heading", { level: 1, name: "Mystery soup" });
+  expect(title.closest(".page-heading")?.querySelector(".overline")?.textContent).toBe("Edit Recipe");
+  expect(screen.getByRole("textbox", { name: /Ingredients/ })).toBeTruthy();
+});
+
+test("a Draft's page says it's a Draft, and Review it opens Review at that Draft", async () => {
+  const user = userEvent.setup();
+  const scrolled = watchScrolling();
+  const other: Recipe = { ...dumplings, id: 7, title: "Aunt May's pie" };
+  window.history.replaceState(null, "", `/?recipe=${dumplings.id}`);
+  onTestFinished(() => window.history.replaceState(null, "", "/"));
+  render(() => <App client={fakeClient([other, dumplings]).client} />);
+
+  const title = await screen.findByRole("heading", { level: 1, name: "Grandma's dumplings" });
+  expect(title.closest(".page-heading")?.querySelector(".overline")?.textContent).toBe("Draft");
+  const banner = screen
+    .getByText("That Recipe is a Draft: accept it on the Review screen to plan it.")
+    .closest(".banner") as HTMLElement;
+  expect(banner.classList.contains("banner-plum")).toBe(true);
+  // Under the title, before the Allergens.
+  const allergens = screen.getByText("Allergens unknown: it has no Ingredients yet.");
+  expect(title.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(banner.compareDocumentPosition(allergens) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Plan it" })).toBeNull();
+  await user.click(within(banner).getByRole("button", { name: "Review it" }));
+
+  expect(await screen.findByText("Household · Review")).toBeTruthy();
+  const draft = await screen.findByRole("article", { name: "Grandma's dumplings" });
+  await waitFor(() => expect(document.activeElement).toBe(draft));
+  expect(scrolled).toContain(draft);
+  expect(scrolled).not.toContain(screen.getByRole("article", { name: "Aunt May's pie" }));
+});
+
+test("a Draft's Add them opens Review at that Draft, where its Ingredients are added", async () => {
+  const user = userEvent.setup();
+  window.history.replaceState(null, "", `/?recipe=${dumplings.id}`);
+  onTestFinished(() => window.history.replaceState(null, "", "/"));
+  render(() => <App client={fakeClient([dumplings]).client} />);
+
+  await screen.findByRole("heading", { level: 1, name: "Grandma's dumplings" });
+  const banner = screen.getByText("Allergens unknown: it has no Ingredients yet.").closest(".banner") as HTMLElement;
+  await user.click(within(banner).getByRole("button", { name: "Add them" }));
+
+  expect(await screen.findByText("Household · Review")).toBeTruthy();
+  const draft = await screen.findByRole("article", { name: "Grandma's dumplings" });
+  await waitFor(() => expect(document.activeElement).toBe(draft));
+});
+
 test("tapping an Unresolved chip opens Resolve Ingredients with that Ingredient in view", async () => {
   const user = userEvent.setup();
   const scrolled = watchScrolling();
@@ -394,19 +469,37 @@ test("a Recipe row on the Recipes screen is never flagged for a Conflict: only C
   expect(String(row.getAttribute("aria-describedby")).split(" ")).toHaveLength(2);
 });
 
-test("a Recipe's tags, cuisine and main protein are sentence-cased, and its lines are not", async () => {
+test("a Recipe's tags and cuisine are sentence-cased, and its lines are not", async () => {
   const user = userEvent.setup();
-  const tagged = { ...rice, tags: ["weeknight"], cuisine: "mediterranean", mainProtein: "chicken" };
+  const tagged = { ...rice, tags: ["weeknight"], cuisine: "mediterranean" };
   const { client } = fakeClient([tagged]);
   await openRecipes(client);
 
   expect(await screen.findByText("Weeknight · 5 minutes")).toBeTruthy();
   await user.click(screen.getByRole("button", { name: "Rice" }));
 
-  expect(await screen.findByText(/Mediterranean · Chicken/)).toBeTruthy();
+  expect(await screen.findByText("Serves 2 · 5 minutes · Mediterranean")).toBeTruthy();
   expect(screen.getByText("Weeknight")).toBeTruthy();
   const lines = within(screen.getByRole("list", { name: "Ingredients" })).getAllByRole("listitem");
   expect(lines[0]?.textContent).toMatch(/^1 cup rice/);
+});
+
+test("a Recipe's Main protein is left out of its page's meta line, so it never reads as an Allergen, and stays in its edit view", async () => {
+  const user = userEvent.setup();
+  const egg: Recipe = {
+    ...rice,
+    cuisine: "japanese",
+    mainProtein: "egg",
+    allergens: { kind: "known", allergens: ["egg"] },
+  };
+  await openRecipes(fakeClient([egg]).client);
+
+  await user.click(await screen.findByRole("button", { name: "Rice" }));
+  const heading = await screen.findByRole("heading", { name: "Rice" });
+
+  expect(heading.nextElementSibling?.textContent).toBe("Serves 2 · 5 minutes · Japanese");
+  await user.click(screen.getByRole("button", { name: "Edit Recipe" }));
+  expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Main protein" }).value).toBe("egg");
 });
 
 test("a Recipe whose lines all resolved lists its Allergens", async () => {
@@ -465,12 +558,12 @@ test("a new Recipe is created from its lines and fields", async () => {
 
   await user.click(await screen.findByRole("button", { name: "New Recipe" }));
   await user.type(screen.getByRole("textbox", { name: "Title" }), "Dal");
-  await user.clear(screen.getByRole("spinbutton", { name: "Servings" }));
-  await user.type(screen.getByRole("spinbutton", { name: "Servings" }), "6");
+  await user.clear(screen.getByRole("spinbutton", { name: "Serves" }));
+  await user.type(screen.getByRole("spinbutton", { name: "Serves" }), "6");
   await user.type(screen.getByRole("textbox", { name: "Ingredients" }), "1 cup red lentils{enter}1 tbsp ghee");
   await user.type(screen.getByRole("textbox", { name: "Steps" }), "Rinse.{enter}{enter}Simmer.");
   await user.type(screen.getByRole("textbox", { name: "Tags" }), "vegetarian, weeknight");
-  await user.type(screen.getByRole("spinbutton", { name: "Effort (minutes)" }), "40");
+  await user.type(screen.getByRole("spinbutton", { name: "Time (minutes)" }), "40");
   await user.selectOptions(screen.getByRole("combobox", { name: "Course" }), "Main dish");
   await user.selectOptions(screen.getByRole("combobox", { name: "Recurring" }), "monday");
   await user.click(screen.getByRole("checkbox", { name: "Yields Leftovers" }));
@@ -740,7 +833,7 @@ test("editing a Recipe starts from what it has and saves the changes", async () 
   await user.clear(title);
   await user.type(title, "Buttered toast");
   // An unknown effort stays unknown.
-  await user.clear(screen.getByRole("spinbutton", { name: "Effort (minutes)" }));
+  await user.clear(screen.getByRole("spinbutton", { name: "Time (minutes)" }));
   await user.click(screen.getByRole("button", { name: "Save Recipe" }));
 
   expect(calls.find((call) => call.name === "update_recipe")?.input).toMatchObject({
@@ -955,11 +1048,13 @@ test("each hint under a Recipe form's field is read with the field", async () =>
   await user.click(await screen.findByRole("button", { name: "New Recipe" }));
 
   expect(description(screen.getByRole("textbox", { name: "Ingredients" }))).toBe(
-    'One per line, such as "2 cloves garlic, minced".',
+    "One per line, such as “2 cloves garlic, minced”.",
   );
   expect(description(screen.getByRole("textbox", { name: "Steps" }))).toBe("One per line.");
   expect(description(screen.getByRole("textbox", { name: "Tags" }))).toBe("Separated by commas.");
-  expect(description(screen.getByRole("spinbutton", { name: "Effort (minutes)" }))).toBe("Leave empty if unknown.");
+  expect(description(screen.getByRole("spinbutton", { name: "Time (minutes)" }))).toBe(
+    "From starting to eating. Leave empty if unknown.",
+  );
   expect(description(screen.getByRole("combobox", { name: "Course" }))).toBe(
     "Only a main dish, or a Recipe whose Course is unknown, is proposed for dinner.",
   );
