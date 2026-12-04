@@ -723,6 +723,7 @@ const en = {
     "As it is sold, such as “Kirkland lasagna”. The Grocery List buys it by this name, in whole packs.",
   "readyMade.serves": "Serves",
   "readyMade.knownItem": "This is your Item {item}, so the dish contains its Allergens: {allergens}.",
+  "readyMade.checkLabel": "Check the label.",
   "readyMade.heating": "How to heat it",
   "readyMade.heatingHint": "One step per line. Leave empty if it is eaten as it is.",
   "readyMade.effortMinutes": "Hands-on time (minutes)",

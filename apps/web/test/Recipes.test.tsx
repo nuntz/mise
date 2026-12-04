@@ -2,6 +2,7 @@ import {
   DEFAULT_EFFORT_BUDGETS,
   type Household,
   ITEMS,
+  type Item,
   normaliseItemName,
   type Recipe,
   type RecipeSummary,
@@ -123,7 +124,10 @@ function unresolvedGroups(recipes: Recipe[]): UnresolvedGroup[] {
  * A client over a fixed set of Recipes that records every tool call made and every photo uploaded;
  * offline, every call fails.
  */
-function fakeClient(stored: Recipe[], { online = true, home = household, held = [] as string[] } = {}) {
+function fakeClient(
+  stored: Recipe[],
+  { online = true, home = household, held = [] as string[], items = ITEMS as readonly Item[] } = {},
+) {
   let recipes = stored;
   const calls: { name: string; input: unknown }[] = [];
   const photos: { recipeId: number; photo: Blob }[] = [];
@@ -153,7 +157,7 @@ function fakeClient(stored: Recipe[], { online = true, home = household, held = 
           return recipe ? { ok: true, value: recipe } : { ok: false, error: { code: "not_found", message: "" } };
         }
         case "list_items":
-          return { ok: true, value: ITEMS };
+          return { ok: true, value: items };
         case "list_unresolved_ingredients":
           return { ok: true, value: unresolvedGroups(recipes) };
         case "list_suggestions":
@@ -576,14 +580,38 @@ test("a Ready-made product naming a weighed Item is a caution, in amber, not war
 
 test("a Ready-made product that is already an Item names its Allergens, in a sentence the Item doesn't open", async () => {
   const user = userEvent.setup();
+  const bagels: Item = {
+    id: "household:1",
+    name: "bagels",
+    aliases: [],
+    section: "bakery",
+    allergens: ["wheat"],
+    unitFamily: "count",
+  };
+  await openRecipes(fakeClient([], { items: [...ITEMS, bagels] }).client);
+
+  await user.click(await screen.findByRole("button", { name: "Add a Ready-made dish" }));
+  await user.type(screen.getByRole("textbox", { name: "Product" }), "bagels");
+
+  // The Household's own Item: its Allergens are the ones it was given, so nothing asks to check them.
+  const sentence = await screen.findByText("This is your Item bagels, so the dish contains its Allergens: Wheat.");
+  const banner = sentence.closest(".banner") as HTMLElement;
+  expect(within(banner).queryByText("AI-drafted")).toBeNull();
+  expect(banner.textContent).not.toContain("Check the label.");
+});
+
+test("a Ready-made product naming an Item Mise ships says its Allergens are AI-drafted and to check the label", async () => {
+  const user = userEvent.setup();
   await openRecipes(fakeClient([]).client);
 
   await user.click(await screen.findByRole("button", { name: "Add a Ready-made dish" }));
   await user.type(screen.getByRole("textbox", { name: "Product" }), "evaporated milk");
 
-  expect(
-    await screen.findByText("This is your Item evaporated milk, so the dish contains its Allergens: Milk."),
-  ).toBeTruthy();
+  const sentence = await screen.findByText(
+    "This is your Item evaporated milk, so the dish contains its Allergens: Milk. Check the label.",
+  );
+  const banner = sentence.closest(".banner") as HTMLElement;
+  expect(within(banner).getByText("AI-drafted").classList.contains("chip-plum")).toBe(true);
 });
 
 test("an imported Recipe shows its notes and where it came from", async () => {
