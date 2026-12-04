@@ -376,6 +376,7 @@ export function App(props: { client: MiseClient; voice?: OpenVoice; updates?: Up
                   <Match when={page() === "household"}>
                     <HouseholdPage
                       client={props.client}
+                      online={online()}
                       open={openedHousehold()?.setting}
                       resolveAt={openedHousehold()?.at}
                       reviewAt={openedHousehold()?.draft}
@@ -466,6 +467,7 @@ const BUILD = import.meta.env.MISE_BUILD ?? "dev";
 
 function HouseholdPage(props: {
   client: MiseClient;
+  online: boolean;
   open?: Setting;
   resolveAt?: string;
   reviewAt?: RecipeId;
@@ -533,7 +535,12 @@ function HouseholdPage(props: {
               <NotificationSettings client={props.client} />
             </Match>
             <Match when={open() === "review"}>
-              <ReviewPage client={props.client} at={reviewAt()} onResolve={() => setting.open("resolve")} />
+              <ReviewPage
+                client={props.client}
+                online={props.online}
+                at={reviewAt()}
+                onResolve={() => setting.open("resolve")}
+              />
             </Match>
             <Match when={settingOf(open()) === "import"}>
               <ImportPage

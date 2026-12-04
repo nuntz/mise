@@ -47,7 +47,7 @@ type ListedDraft = Draft & { id: number };
  * the Draft `at` when given, as a Draft's page asks: once it has loaded, it's scrolled into view and
  * focused.
  */
-export function ReviewPage(props: { client: MiseClient; at?: RecipeId; onResolve: () => void }) {
+export function ReviewPage(props: { client: MiseClient; online: boolean; at?: RecipeId; onResolve: () => void }) {
   // Only the first load opens at the Draft; later refreshes leave the page where it is.
   let opened = props.at === undefined;
   const openAt = (card: HTMLElement) => {
@@ -105,6 +105,7 @@ export function ReviewPage(props: { client: MiseClient; at?: RecipeId; onResolve
                 queueMicrotask(() => openAt(card));
               }}
               client={props.client}
+              online={props.online}
               draft={draft}
               items={items()}
             />
@@ -152,6 +153,7 @@ export function ReviewPage(props: { client: MiseClient; at?: RecipeId; onResolve
 function DraftCard(props: {
   ref?: (card: HTMLElement) => void;
   client: MiseClient;
+  online: boolean;
   draft: ListedDraft;
   items: Map<ItemId, Item>;
 }) {
@@ -253,6 +255,7 @@ function DraftCard(props: {
         <RecipeForm
           client={props.client}
           recipe={recipe()}
+          online={props.online}
           onSaved={() => setEditing(false)}
           onCancel={() => setEditing(false)}
         />

@@ -324,6 +324,20 @@ test("Delete Recipe is set apart from the held foot, after a rule, at a section'
   expect(end).toMatch(/padding-top:\s*var\(--space-6\)/);
 });
 
+test("offline, a Recipe form's Needs a connection takes its own line under the held save and Cancel, which keep theirs", () => {
+  expect(declarations(".form-foot > .control-reason")).toMatch(/flex-basis:\s*100%/);
+});
+
+test("offline, Delete Recipe keeps the edit view's width over the line saying why, as it has online", () => {
+  expect(
+    rules.find((rule) => /\.form-end\b/.test(rule.selector) && rule.selector.includes("> .control"))?.body,
+  ).toMatch(/align-items:\s*stretch/);
+});
+
+test("offline, Remove photo's Needs a connection takes its own line under the edit view's photo row", () => {
+  expect(declarations(".photo-edit > .control-reason")).toMatch(/flex-basis:\s*100%/);
+});
+
 test("no list renders the browser's markers", () => {
   expect(declarations("ul, ol")).toMatch(/list-style:\s*none/);
   expect(appCss).not.toMatch(/list-style:\s*(?!none)[a-z]/);

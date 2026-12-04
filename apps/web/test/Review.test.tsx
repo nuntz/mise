@@ -9,7 +9,7 @@ import {
   STORE_SECTIONS,
   type Suggestion,
 } from "@mise/domain";
-import { render, screen, within } from "@solidjs/testing-library";
+import { render, screen, waitFor, within } from "@solidjs/testing-library";
 import userEvent from "@testing-library/user-event";
 import { expect, onTestFinished, test } from "vitest";
 import { App } from "../src/App";
@@ -119,7 +119,7 @@ function fakeClient(waiting: { drafts?: Draft[]; flags?: ImportFlag[]; suggestio
   const calls: { name: string; input: unknown }[] = [];
   let drafts = waiting.drafts ?? [];
   let uploaded = 0;
-  const { client, notify } = createFakeClient(
+  const { client, notify, goOffline, goOnline } = createFakeClient(
     async (name: string, input: unknown) => {
       calls.push({ name, input });
       switch (name) {
@@ -171,7 +171,7 @@ function fakeClient(waiting: { drafts?: Draft[]; flags?: ImportFlag[]; suggestio
     },
     { uploadScreenshot: async () => `upload-${++uploaded}` },
   );
-  return { client, calls };
+  return { client, calls, goOffline, goOnline };
 }
 
 async function openReview(client: MiseClient) {
@@ -248,6 +248,23 @@ test("a Draft is edited in place, and stays to be accepted", async () => {
   expect(calls).toContainEqual({ name: "update_recipe", input: expect.objectContaining({ id: 9, course: "side" }) });
   const edited = await screen.findByText("Serves 4 · 40 minutes · Side");
   expect(within(edited.closest("article") as HTMLElement).getByRole("button", { name: "Accept" })).toBeTruthy();
+});
+
+test("offline, a Draft's edit keeps what was typed, its Save Recipe disabled and saying why until the connection is back", async () => {
+  const fake = fakeClient({ drafts: [{ recipe: dal, duplicateOf: [] }] });
+  await openReview(fake.client);
+  const draft = await screen.findByRole("article", { name: "Grandma's dal" });
+  await userEvent.click(within(draft).getByRole("button", { name: "Edit" }));
+  await userEvent.selectOptions(within(draft).getByLabelText("Course"), "Side");
+  fake.goOffline();
+
+  const save = within(draft).getByRole("button", { name: "Save Recipe" }) as HTMLButtonElement;
+  await waitFor(() => expect(save.disabled).toBe(true));
+  expect(document.getElementById(save.getAttribute("aria-describedby") ?? "")?.textContent).toBe("Needs a connection.");
+
+  fake.goOnline();
+  await waitFor(() => expect(save.disabled).toBe(false));
+  expect(within(draft).getByLabelText("Course")).toHaveProperty("value", "side");
 });
 
 test("a Draft can be discarded, once confirmed in Mise's own sheet", async () => {

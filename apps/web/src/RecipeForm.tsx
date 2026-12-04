@@ -5,6 +5,7 @@ import { errorText } from "./errors";
 import { describedBy, FieldMissing, focusFirstMissing } from "./FieldMissing";
 import { createItems } from "./items";
 import { t } from "./messages";
+import { NeedsConnection } from "./NeedsConnection";
 import { FormFoot } from "./Sheet";
 
 /** A Recipe as the form holds it: text as typed, lists one entry per line. */
@@ -93,6 +94,7 @@ function recipeOf(draft: RecipeDraft): Required<ToolInput<"create_recipe">> {
 export function RecipeForm(props: {
   client: MiseClient;
   recipe?: Recipe;
+  online: boolean;
   onSaved: (recipe: Recipe) => void;
   onCancel: () => void;
 }) {
@@ -111,6 +113,7 @@ export function RecipeForm(props: {
     effort: `${hint}-effort`,
     course: `${hint}-course`,
   };
+  const saveReasonId = `${hint}-save`;
   // Set at the first Save: from then on, each needed field left empty says so under it.
   const [checked, setChecked] = createSignal(false);
   const missing = {
@@ -289,12 +292,19 @@ export function RecipeForm(props: {
             {error()}
           </p>
         </Show>
-        <button type="submit" class="button-primary" disabled={busy()}>
+        {/* Offline it waits for the connection, with what was typed kept: a save can be refused, so it isn't queued. */}
+        <button
+          type="submit"
+          class="button-primary"
+          disabled={busy() || !props.online}
+          aria-describedby={props.online ? undefined : saveReasonId}
+        >
           {busy() ? t("recipeForm.saving") : t("recipeForm.save")}
         </button>
         <button type="button" class="button-secondary" onClick={() => props.onCancel()}>
           {t("recipeForm.cancel")}
         </button>
+        <NeedsConnection id={saveReasonId} online={props.online} />
       </FormFoot>
     </form>
   );

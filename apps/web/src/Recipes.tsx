@@ -20,6 +20,7 @@ import { FilePicker } from "./FilePicker";
 import { keepFresh } from "./fresh";
 import { Icon, PlateGlyph } from "./icons";
 import { nameText, t } from "./messages";
+import { NeedsConnection } from "./NeedsConnection";
 import { lastRecipe, savedRecipe, saveRecipe } from "./offline";
 import { createPlanWeeks, OnThePlan, PlanIt } from "./PlanIt";
 import type { WeekHousehold } from "./Proposal";
@@ -77,15 +78,23 @@ export function RecipesPage(props: {
         <Match when={view().kind === "readyMade"}>
           <BackLink onBack={list} />
           <h1>{t("recipes.newReadyMade")}</h1>
-          <ReadyMadeForm client={props.client} onSaved={show} onCancel={list} />
+          <ReadyMadeForm client={props.client} online={props.online} onSaved={show} onCancel={list} />
         </Match>
         <Match when={view().kind === "new"}>
           <BackLink onBack={list} />
           <h1>{t("recipes.new")}</h1>
-          <RecipeForm client={props.client} onSaved={show} onCancel={list} />
+          <RecipeForm client={props.client} online={props.online} onSaved={show} onCancel={list} />
         </Match>
         <Match when={narrow(view(), "edit")}>
-          {(edit) => <RecipeEdit client={props.client} recipe={edit().recipe} onSaved={show} onDeleted={list} />}
+          {(edit) => (
+            <RecipeEdit
+              client={props.client}
+              online={props.online}
+              recipe={edit().recipe}
+              onSaved={show}
+              onDeleted={list}
+            />
+          )}
         </Match>
         <Match when={narrow(view(), "recipe")}>
           {(open) => (
@@ -133,6 +142,7 @@ function RecipeList(props: {
   const [query, setQuery] = createSignal("");
   const [recipes, setRecipes] = createSignal<RecipeSummary[]>();
   const [failed, setFailed] = createSignal(false);
+  const addReasonId = createUniqueId();
 
   const refetch = keepFresh(
     props.client,
@@ -161,16 +171,32 @@ function RecipeList(props: {
           <h1>{t("recipes.title")}</h1>
         </div>
       </header>
-      {/* Above the search, so its results start right under it, above the keyboard. */}
-      <div class="recipes-add">
-        <button type="button" class="button-row" onClick={() => props.onNew()}>
-          <Icon name="plus" />
-          {t("recipes.new")}
-        </button>
-        <button type="button" class="button-row" onClick={() => props.onNewReadyMade()}>
-          <Icon name="plus" />
-          {t("recipes.newReadyMade")}
-        </button>
+      {/* Above the search, so its results start right under it, above the keyboard. Offline both are disabled
+          under one line saying why: a Recipe's save can be refused, so it isn't queued, and one typed would be lost. */}
+      <div class="control">
+        <div class="recipes-add">
+          <button
+            type="button"
+            class="button-row"
+            disabled={!props.online}
+            aria-describedby={props.online ? undefined : addReasonId}
+            onClick={() => props.onNew()}
+          >
+            <Icon name="plus" />
+            {t("recipes.new")}
+          </button>
+          <button
+            type="button"
+            class="button-row"
+            disabled={!props.online}
+            aria-describedby={props.online ? undefined : addReasonId}
+            onClick={() => props.onNewReadyMade()}
+          >
+            <Icon name="plus" />
+            {t("recipes.newReadyMade")}
+          </button>
+        </div>
+        <NeedsConnection id={addReasonId} online={props.online} />
       </div>
       <label>
         {t("recipes.search")}
@@ -365,8 +391,9 @@ export function RecipeRow(props: {
  * The edit view's photo, small, at its top where the page shows it, with Remove photo, which asks first
  * in Mise's confirm sheet: a removed photo has no undo. What became of it is said beside the button.
  */
-function RecipePhotoEdit(props: { client: MiseClient; recipe: Recipe; photoKey: string }) {
+function RecipePhotoEdit(props: { client: MiseClient; online: boolean; recipe: Recipe; photoKey: string }) {
   const [state, setState] = createSignal<"removing" | "removed" | "failed">();
+  const reasonId = createUniqueId();
   let status: HTMLParagraphElement | undefined;
 
   const confirm = createConfirm();
@@ -394,11 +421,13 @@ function RecipePhotoEdit(props: { client: MiseClient; recipe: Recipe; photoKey: 
           />
         </span>
         {/* Marked, not disabled, while it removes: a disabled button loses the focus to the page, and a failure
-            would leave it there. */}
+            would leave it there. Offline it is disabled, saying why, as every way to change a Recipe is. */}
         <button
           type="button"
           class="button-row"
           aria-disabled={state() === "removing" ? "true" : undefined}
+          disabled={!props.online}
+          aria-describedby={props.online ? undefined : reasonId}
           onClick={() => {
             if (state() !== "removing") void remove();
           }}
@@ -414,6 +443,9 @@ function RecipePhotoEdit(props: { client: MiseClient; recipe: Recipe; photoKey: 
       >
         {state() === "removed" ? t("recipe.photoRemoved") : state() === "failed" ? t("recipe.photoRemoveFailed") : ""}
       </p>
+      <Show when={state() !== "removed"}>
+        <NeedsConnection id={reasonId} online={props.online} />
+      </Show>
       <confirm.ConfirmSheet />
     </section>
   );
@@ -422,12 +454,14 @@ function RecipePhotoEdit(props: { client: MiseClient; recipe: Recipe; photoKey: 
 /** A Recipe's edit view: its form, and Delete Recipe, which asks first in Mise's confirm sheet. */
 function RecipeEdit(props: {
   client: MiseClient;
+  online: boolean;
   recipe: Recipe;
   onSaved: (recipe: Recipe) => void;
   onDeleted: () => void;
 }) {
   const [error, setError] = createSignal<string>();
   const [busy, setBusy] = createSignal(false);
+  const deleteReasonId = createUniqueId();
 
   const confirm = createConfirm();
   const remove = async () => {
@@ -459,11 +493,14 @@ function RecipeEdit(props: {
         <h1>{props.recipe.title}</h1>
       </div>
       <Show when={props.recipe.photoKey}>
-        {(key) => <RecipePhotoEdit client={props.client} recipe={props.recipe} photoKey={key()} />}
+        {(key) => (
+          <RecipePhotoEdit client={props.client} online={props.online} recipe={props.recipe} photoKey={key()} />
+        )}
       </Show>
       <RecipeForm
         client={props.client}
         recipe={props.recipe}
+        online={props.online}
         onSaved={props.onSaved}
         onCancel={() => props.onSaved(props.recipe)}
       />
@@ -474,9 +511,18 @@ function RecipeEdit(props: {
             {error()}
           </p>
         </Show>
-        <button type="button" class="button-danger" disabled={busy()} onClick={() => void remove()}>
-          {t("recipe.delete")}
-        </button>
+        <div class="control">
+          <button
+            type="button"
+            class="button-danger"
+            disabled={busy() || !props.online}
+            aria-describedby={props.online ? undefined : deleteReasonId}
+            onClick={() => void remove()}
+          >
+            {t("recipe.delete")}
+          </button>
+          <NeedsConnection id={deleteReasonId} online={props.online} />
+        </div>
       </div>
       <confirm.ConfirmSheet />
     </>
@@ -521,6 +567,7 @@ function RecipeDetail(props: {
   // What became of the last photo chosen, said beside its button rather than at the page's top, a few
   // screenfuls up; on success the change notice refetches the Recipe, with its new photo.
   const [photo, setPhoto] = createSignal<"uploading" | "saved" | "failed">();
+  const actionsReasonId = createUniqueId();
   const uploadPhoto = async (id: RecipeId, file: File) => {
     setPhoto("uploading");
     const saved = await props.client.uploadPhoto(id, file).catch(() => false);
@@ -694,20 +741,34 @@ function RecipeDetail(props: {
             </Show>
             <Show when={sourceText(current())}>{(text) => <p class="meta">{text()}</p>}</Show>
 
-            <div class="recipe-actions">
-              <button type="button" class="button-row" onClick={() => props.onEdit(current())}>
-                {t("recipe.edit")}
-              </button>
-              {/* Remove photo is in the edit view, behind a confirm: one button from Edit, a slip lost it for good. */}
-              <FilePicker
-                label={t("recipe.photoUpload")}
-                accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
-                disabled={photo() === "uploading"}
-                onPick={([file]) => file && uploadPhoto(current().id, file)}
-              />
-              <p class={photo() === "failed" ? "photo-status photo-status-failed" : "photo-status meta"} role="status">
-                {photoStatusText(photo())}
-              </p>
+            {/* Offline both are disabled under one line saying why: neither the form nor a photo could be saved. */}
+            <div class="control">
+              <div class="recipe-actions">
+                <button
+                  type="button"
+                  class="button-row"
+                  disabled={!props.online}
+                  aria-describedby={props.online ? undefined : actionsReasonId}
+                  onClick={() => props.onEdit(current())}
+                >
+                  {t("recipe.edit")}
+                </button>
+                {/* Remove photo is in the edit view, behind a confirm: one button from Edit, a slip lost it for good. */}
+                <FilePicker
+                  label={t("recipe.photoUpload")}
+                  accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+                  disabled={photo() === "uploading" || !props.online}
+                  describedBy={props.online ? undefined : actionsReasonId}
+                  onPick={([file]) => file && uploadPhoto(current().id, file)}
+                />
+                <p
+                  class={photo() === "failed" ? "photo-status photo-status-failed" : "photo-status meta"}
+                  role="status"
+                >
+                  {photoStatusText(photo())}
+                </p>
+              </div>
+              <NeedsConnection id={actionsReasonId} online={props.online} />
             </div>
           </article>
         )}

@@ -1324,8 +1324,35 @@ function screens(ids: Map<string, number>): Screen[] {
       focus: (page) => page.locator("article .button-primary"),
     },
     {
+      name: "recipe-offline-actions",
+      // Offline at a Recipe's page's foot: Edit Recipe and Add or replace photo disabled, one line under their row.
+      path: `/?recipe=${recipe}`,
+      before: answering({}),
+      open: async (page) => {
+        await page.locator("article .recipe-actions button:enabled").first().waitFor();
+        await cutOff(page);
+        await page.locator("article .recipe-actions button:disabled").first().waitFor();
+      },
+      focus: (page) => page.locator("article .steps"),
+    },
+    {
+      name: "recipe-edit-offline",
+      // The connection lost in the edit view of a Recipe with a photo, its title changed: what was typed kept,
+      // Remove photo, Save Recipe and Delete Recipe disabled, each with "Needs a connection." under it.
+      stage: "filled",
+      path: `/?recipe=${ids.get(FULLEST.title)}`,
+      before: answering({}),
+      open: async (page) => {
+        await editRecipe(page);
+        await page.locator("form input").first().fill(`${FULLEST.title}, the weeknight one`);
+        await cutOff(page);
+        await page.locator('form button[type="submit"]:disabled').waitFor();
+      },
+    },
+    {
       name: "recipes-offline",
-      // The list offline, after a Recipe was viewed: it offers that Recipe, kept on this device.
+      // The list offline, after a Recipe was viewed: it offers that Recipe, kept on this device, and New Recipe
+      // and Add a Ready-made dish are disabled under one line saying why.
       path: `/?recipe=${recipe}`,
       before: answering({}),
       open: async (page) => {

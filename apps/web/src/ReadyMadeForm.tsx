@@ -13,6 +13,7 @@ import { errorText } from "./errors";
 import { describedBy, FieldMissing, focusFirstMissing } from "./FieldMissing";
 import { createItems, itemNamed } from "./items";
 import { t } from "./messages";
+import { NeedsConnection } from "./NeedsConnection";
 import { FormFoot } from "./Sheet";
 
 /**
@@ -20,7 +21,12 @@ import { FormFoot } from "./Sheet";
  * a Household Item carrying the label's Allergens and its Store Section (ADR 0026). A product that
  * already names an Item uses it, Allergens and all. Calls `onSaved` with the Recipe as saved.
  */
-export function ReadyMadeForm(props: { client: MiseClient; onSaved: (recipe: Recipe) => void; onCancel: () => void }) {
+export function ReadyMadeForm(props: {
+  client: MiseClient;
+  online: boolean;
+  onSaved: (recipe: Recipe) => void;
+  onCancel: () => void;
+}) {
   const items = createItems(props.client);
   const [title, setTitle] = createSignal("");
   const [product, setProduct] = createSignal("");
@@ -41,6 +47,7 @@ export function ReadyMadeForm(props: { client: MiseClient; onSaved: (recipe: Rec
   const productHint = createUniqueId();
   const heatingHint = createUniqueId();
   const effortHint = createUniqueId();
+  const saveReasonId = createUniqueId();
   // Set at the first Save: from then on, each needed field left empty says so under it. The Allergens
   // are needed unless the product is an Item, whose own they are.
   const [checked, setChecked] = createSignal(false);
@@ -237,12 +244,19 @@ export function ReadyMadeForm(props: { client: MiseClient; onSaved: (recipe: Rec
             {error()}
           </p>
         </Show>
-        <button type="submit" class="button-primary" disabled={busy()}>
+        {/* Offline it waits for the connection, with what was typed kept: a save can be refused, so it isn't queued. */}
+        <button
+          type="submit"
+          class="button-primary"
+          disabled={busy() || !props.online}
+          aria-describedby={props.online ? undefined : saveReasonId}
+        >
           {busy() ? t("readyMade.saving") : t("readyMade.save")}
         </button>
         <button type="button" class="button-secondary" onClick={() => props.onCancel()}>
           {t("recipeForm.cancel")}
         </button>
+        <NeedsConnection id={saveReasonId} online={props.online} />
       </FormFoot>
     </form>
   );

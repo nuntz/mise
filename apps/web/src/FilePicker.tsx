@@ -13,6 +13,8 @@ export function FilePicker(props: {
   accept: string;
   multiple?: boolean;
   disabled?: boolean;
+  /** The id of what describes the picker, such as why it is disabled. */
+  describedBy?: string;
   onPick: (files: File[]) => unknown;
 }) {
   const id = createUniqueId();
@@ -26,6 +28,7 @@ export function FilePicker(props: {
         accept={props.accept}
         multiple={props.multiple}
         disabled={props.disabled}
+        aria-describedby={props.describedBy}
         onChange={(e) => {
           const files = [...(e.currentTarget.files ?? [])];
           e.currentTarget.value = "";
