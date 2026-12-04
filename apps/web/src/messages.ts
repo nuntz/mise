@@ -724,6 +724,9 @@ const en = {
   "recipeForm.save": "Save Recipe",
   "recipeForm.saving": "Saving…",
   "recipeForm.cancel": "Cancel",
+  // Under a needed field left empty at Save, as its description.
+  "recipeForm.titleMissing": "Give it a title.",
+  "recipeForm.servesMissing": "Say how many it serves.",
 
   "readyMade.intro":
     "A Ready-made dish is bought finished and only heated, such as a lasagna from Costco. Mise plans, shops and checks it like any Recipe.",
@@ -742,6 +745,7 @@ const en = {
     "That product names an Item that is weighed or measured, not bought whole. Name it as it is sold, such as “Costco rotisserie chicken”.",
   "readyMade.save": "Add dish",
   "readyMade.saving": "Adding…",
+  "readyMade.productMissing": "Name the product as it's sold.",
 
   "week.this": "This Week",
   "week.next": "Next Week",
