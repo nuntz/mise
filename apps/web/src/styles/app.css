@@ -680,6 +680,14 @@ article:not([class]) {
   flex: none;
 }
 
+/* A chip leading a banner, such as a shipped Item's "AI-drafted", takes the page's ground, so it stands
+ * off a banner of its own hue. */
+.banner > .chip {
+  flex: none;
+  align-self: flex-start;
+  background: var(--surface);
+}
+
 /* A banner of several sentences stacks them, each at full width. */
 .banner.stack {
   align-items: stretch;

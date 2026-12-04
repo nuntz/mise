@@ -226,11 +226,14 @@ export function App(props: { client: MiseClient; voice?: OpenVoice; updates?: Up
     setPage("week");
     window.scrollTo?.({ top: 0 });
   };
-  const resolve = (at?: string) => {
-    setOpening({ page: "household", setting: "resolve", at });
+  // One of the Household's settings, as a button on another page opens it: Resolve Ingredients at the
+  // Unresolved group `at` when given.
+  const openSetting = (setting: Setting, at?: string) => {
+    setOpening({ page: "household", setting, at });
     setPage("household");
     window.scrollTo?.({ top: 0 });
   };
+  const resolve = (at?: string) => openSetting("resolve", at);
 
   return (
     <Switch>
@@ -358,6 +361,7 @@ export function App(props: { client: MiseClient; voice?: OpenVoice; updates?: Up
                       open={openedRecipe()}
                       onCook={cook}
                       onResolve={resolve}
+                      onImport={() => openSetting("import")}
                       onWeek={week}
                       onRecipeShown={setRecipeShown}
                     />

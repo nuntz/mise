@@ -1,4 +1,11 @@
-import { type Allergen, parseIngredient, type Recipe, STORE_SECTIONS, type StoreSection } from "@mise/domain";
+import {
+  type Allergen,
+  parseIngredient,
+  type Recipe,
+  SHIPPED_ITEMS,
+  STORE_SECTIONS,
+  type StoreSection,
+} from "@mise/domain";
 import { createSignal, createUniqueId, For, Show } from "solid-js";
 import { AllergenPicker, allergenSummary } from "./AllergenPicker";
 import type { MiseClient } from "./client";
@@ -120,9 +127,22 @@ export function ReadyMadeForm(props: { client: MiseClient; onSaved: (recipe: Rec
               </p>
             }
           >
-            <p class="banner banner-plum">
-              {t("readyMade.knownItem", { item: item().name, allergens: allergenSummary(item().allergens) })}
-            </p>
+            <Show
+              when={SHIPPED_ITEMS.item(item().id)}
+              fallback={
+                <p class="banner banner-plum">
+                  {t("readyMade.knownItem", { item: item().name, allergens: allergenSummary(item().allergens) })}
+                </p>
+              }
+            >
+              {/* An Item Mise ships has Allergens an AI drafted, not read from this product's label. */}
+              <div class="banner banner-plum stack">
+                <span class="chip chip-plum">{t("items.aiDrafted")}</span>
+                <p>
+                  {`${t("readyMade.knownItem", { item: item().name, allergens: allergenSummary(item().allergens) })} ${t("readyMade.checkLabel")}`}
+                </p>
+              </div>
+            </Show>
           </Show>
         )}
       </Show>
