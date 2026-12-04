@@ -655,11 +655,11 @@ async function openMondayPicker(home: Household = household, answers: Record<str
 const pickerChip = (picker: HTMLElement, title: string) =>
   within(picker).getByRole("button", { name: title }).querySelector(".chip-warn")?.textContent ?? null;
 
-/** Every Conflict chip on a Recipe's row in Choose a Recipe, in order. */
+/** Every Conflict chip on a Recipe's row in Choose a Recipe, in order, each found by the sentence describing it. */
 const pickerChips = (picker: HTMLElement, title: string) =>
-  [...within(picker).getByRole("button", { name: title }).querySelectorAll(".chip-warn")].map(
-    (chip) => chip.textContent,
-  );
+  within(within(picker).getByRole("button", { name: title }))
+    .queryAllByText(/safe here for/)
+    .map((sentence) => sentence.previousElementSibling?.textContent);
 
 test("Choose a Recipe flags a Recipe with an Allergen a Diner can't eat, and not one without it", async () => {
   const { open } = await openMondayPicker(robinAllergic);

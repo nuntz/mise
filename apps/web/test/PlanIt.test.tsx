@@ -205,9 +205,11 @@ const robinAllergic: Household = {
 /** The Conflict chip in a day's row, if it has one. */
 const chip = (dayRow: HTMLElement) => dayRow.querySelector(".slot-day .chip-warn")?.textContent ?? null;
 
-/** Every Conflict chip in a day's row, in order. */
+/** Every Conflict chip in a day's row, in order, each found by the sentence said in its place. */
 const chips = (dayRow: HTMLElement) =>
-  [...dayRow.querySelectorAll(".slot-day .chip-warn")].map((each) => each.textContent);
+  within(dayRow)
+    .queryAllByText(/safe here for/)
+    .map((sentence) => sentence.previousElementSibling?.textContent);
 
 /** Sesame noodles with milk too, Robin allergic to sesame and Alex intolerant to milk. */
 const sesameMilkNoodles: Recipe = { ...noodles, allergens: { kind: "known", allergens: ["sesame", "milk"] } };

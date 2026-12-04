@@ -560,18 +560,24 @@ test("a Recipe's photo is chosen with Mise's file picker, which names it until b
   await user.click(await screen.findByRole("button", { name: "Toast" }));
 
   const photo = new File([new Uint8Array([0xff, 0xd8])], "toast.jpg", { type: "image/jpeg" });
-  await user.upload(await screen.findByLabelText("Add or replace photo"), photo);
+  const picker = await screen.findByLabelText("Add or replace photo");
+  await user.upload(picker, photo);
 
   const row = screen.getByRole("button", { name: "Edit Recipe" }).parentElement as HTMLElement;
   expect(within(row).getByText("Chosen: toast.jpg")).toBeTruthy();
   expect(within(row).getByRole("status").textContent).toBe("Uploading…");
   expect(photos).toEqual([{ recipeId: 1, photo }]);
+  // Disabled while it uploads, the picker loses the focus to the page, as a browser drops it; jsdom keeps it.
+  expect((picker as HTMLInputElement).disabled).toBe(true);
+  picker.blur();
 
   save(true);
 
   await waitFor(() => expect(within(row).getByRole("status").textContent).toBe("Photo saved."));
   expect(screen.queryByText("Chosen: toast.jpg")).toBeNull();
   expect(screen.queryByRole("alert")).toBeNull();
+  // Once it's done, the picker takes the focus back from the page.
+  expect(document.activeElement).toBe(picker);
 });
 
 test("a photo that fails to save says so beside its button, not at the page's top, and keeps the file's name", async () => {
@@ -807,7 +813,9 @@ test("a Ready-made saved with no Allergens ticked says so under the Allergen pic
   expect(document.activeElement).toBe(picker);
   // Directly under the picker, not over Add dish.
   expect(picker.nextElementSibling).toBe(screen.getByText(refusal));
-  expect(screen.getByText(refusal).closest(".form-foot")).toBeNull();
+  expect(screen.getByRole("button", { name: "Add dish" }).parentElement?.contains(screen.getByText(refusal))).toBe(
+    false,
+  );
   expect(calls.map((call) => call.name)).not.toContain("create_ready_made_recipe");
 
   // Once one is ticked, the refusal goes.
@@ -840,10 +848,14 @@ test("each Recipe form holds its save and Cancel together in the foot held at th
   const user = userEvent.setup();
   const { client } = fakeClient([toast]);
   await openRecipes(client);
+  // Side by side in one foot, after every field; that the foot is held is `styles.test.ts`'s to say.
   const foot = (save: string) => {
-    const held = screen.getByRole("button", { name: save }).closest(".form-foot");
-    expect(held).not.toBeNull();
-    expect(screen.getByRole("button", { name: "Cancel" }).closest(".form-foot")).toBe(held);
+    const held = screen.getByRole("button", { name: save }).parentElement as HTMLElement;
+    expect(screen.getByRole("button", { name: "Cancel" }).parentElement).toBe(held);
+    const fields = within(held.closest("form") as HTMLElement).queryAllByRole("textbox");
+    expect(fields.filter((field) => held.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING)).toEqual(
+      [],
+    );
   };
 
   await user.click(await screen.findByRole("button", { name: "New Recipe" }));
@@ -1192,11 +1204,12 @@ test("Delete Recipe is never in the held foot: it is set apart as the edit view'
   await user.click(await screen.findByRole("button", { name: "Edit Recipe" }));
 
   const remove = screen.getByRole("button", { name: "Delete Recipe" });
-  const form = screen.getByRole("button", { name: "Save Recipe" }).closest("form") as HTMLFormElement;
-  expect(remove.closest(".form-foot")).toBeNull();
-  expect(form.contains(remove)).toBe(false);
-  // Its own section, apart from the form's column of buttons, so the form's 12px gap is not its gap.
-  expect(remove.closest("form, .form-end")?.classList.contains("form-end")).toBe(true);
+  const save = screen.getByRole("button", { name: "Save Recipe" });
+  // Neither beside Save and Cancel nor in the form at all, but after it; that it is its own section, apart
+  // from the form's gaps, is `styles.test.ts`'s to say.
+  expect(save.parentElement?.contains(remove)).toBe(false);
+  expect((save.closest("form") as HTMLFormElement).contains(remove)).toBe(false);
+  expect(save.compareDocumentPosition(remove)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   const main = screen.getByRole("main");
   const after = ["button", "link", "textbox", "combobox", "checkbox", "spinbutton"]
     .flatMap((role) => within(main).queryAllByRole(role))
@@ -1465,9 +1478,11 @@ test("offline, a Recipe's Edit Recipe and Add or replace photo are disabled, wit
 
   await waitFor(() => expect([edit.disabled, photo.disabled]).toEqual([true, true]));
   expect([edit, photo].map(description)).toEqual(["Needs a connection.", "Needs a connection."]);
-  // One line for the row, and Plan it's own.
-  const row = edit.closest(".recipe-actions")?.parentElement as HTMLElement;
-  expect(within(row).getAllByText("Needs a connection.")).toHaveLength(1);
+  // One line for the row, under it, and Plan it's own.
+  expect(edit.getAttribute("aria-describedby")).toBe(photo.getAttribute("aria-describedby"));
+  const reason = document.getElementById(String(edit.getAttribute("aria-describedby"))) as HTMLElement;
+  expect(photo.compareDocumentPosition(reason)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(screen.getAllByText("Needs a connection.")).toHaveLength(2);
 
   fake.goOnline();
   await waitFor(() => expect([edit.disabled, photo.disabled]).toEqual([false, false]));
@@ -1500,6 +1515,26 @@ test("Remove photo is in the edit view, by the photo, and removes it only from M
   expect(screen.queryByRole("button", { name: "Remove photo" })).toBeNull();
   // The button it was on is gone: the focus goes to what became of it, not to the page.
   expect(document.activeElement).toBe(status);
+});
+
+test("a photo removed after the focus has moved on leaves the focus where it was moved", async () => {
+  const user = userEvent.setup();
+  let remove = (_removed: boolean) => {};
+  const { client } = fakeClient([{ ...toast, photoKey: "p1" }], {
+    photoRemoved: () => new Promise<boolean>((resolve) => (remove = resolve)),
+  });
+  await openRecipes(client);
+  await user.click(await screen.findByRole("button", { name: "Toast" }));
+  await user.click(await screen.findByRole("button", { name: "Edit Recipe" }));
+
+  await user.click(screen.getByRole("button", { name: "Remove photo" }));
+  await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove photo" }));
+  const title = screen.getByRole("textbox", { name: "Title" });
+  await user.click(title);
+  remove(true);
+
+  expect(await screen.findByText("Photo removed.")).toBeTruthy();
+  expect(document.activeElement).toBe(title);
 });
 
 test("a photo that could not be removed says so by its button, and stays", async () => {
