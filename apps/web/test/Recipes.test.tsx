@@ -453,6 +453,68 @@ test("the Recipe form and the Ready-made form each save with their one primary, 
   expect(screen.getByRole("button", { name: "Cancel" }).className).toBe("button-secondary");
 });
 
+test("each Recipe form holds its save and Cancel together in the foot held at the bottom edge", async () => {
+  const user = userEvent.setup();
+  const { client } = fakeClient([toast]);
+  await openRecipes(client);
+  const foot = (save: string) => {
+    const held = screen.getByRole("button", { name: save }).closest(".form-foot");
+    expect(held).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Cancel" }).closest(".form-foot")).toBe(held);
+  };
+
+  await user.click(await screen.findByRole("button", { name: "New Recipe" }));
+  foot("Save Recipe");
+  await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+  await user.click(await screen.findByRole("button", { name: "Add a Ready-made dish" }));
+  foot("Add dish");
+  await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+  await user.click(await screen.findByRole("button", { name: "Toast" }));
+  await user.click(await screen.findByRole("button", { name: "Edit Recipe" }));
+  foot("Save Recipe");
+});
+
+test("each Recipe form starts with All Recipes, which leaves it without saving, as Cancel does", async () => {
+  const user = userEvent.setup();
+  const { client, calls } = fakeClient([toast]);
+  await openRecipes(client);
+
+  await user.click(await screen.findByRole("button", { name: "New Recipe" }));
+  await user.type(screen.getByRole("textbox", { name: "Title" }), "Dal");
+  await user.click(screen.getByRole("button", { name: "All Recipes" }));
+  await screen.findByRole("searchbox", { name: "Search Recipes" });
+
+  await user.click(screen.getByRole("button", { name: "Add a Ready-made dish" }));
+  await user.type(screen.getByRole("textbox", { name: "Title" }), "Costco lasagna");
+  await user.click(screen.getByRole("button", { name: "All Recipes" }));
+  await screen.findByRole("searchbox", { name: "Search Recipes" });
+
+  // From the edit view, it goes back to the Recipe's page, as Cancel does.
+  await user.click(await screen.findByRole("button", { name: "Toast" }));
+  await user.click(await screen.findByRole("button", { name: "Edit Recipe" }));
+  await user.type(screen.getByRole("textbox", { name: "Title" }), " soldiers");
+  await user.click(screen.getByRole("button", { name: "All Recipes" }));
+  expect(await screen.findByRole("button", { name: "Edit Recipe" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Toast" })).toBeTruthy();
+
+  expect(calls.map((call) => call.name)).not.toContain("create_recipe");
+  expect(calls.map((call) => call.name)).not.toContain("create_ready_made_recipe");
+  expect(calls.map((call) => call.name)).not.toContain("update_recipe");
+});
+
+test("a Recipe's edit view says so over its title, which its page doesn't", async () => {
+  const user = userEvent.setup();
+  await openRecipes(fakeClient([toast]).client);
+  await user.click(await screen.findByRole("button", { name: "Toast" }));
+  const overline = (title: HTMLElement) => title.closest(".page-heading")?.querySelector(".overline")?.textContent;
+  expect(overline(await screen.findByRole("heading", { level: 1, name: "Toast" }))).toBe("Recipe");
+
+  await user.click(screen.getByRole("button", { name: "Edit Recipe" }));
+  expect(overline(screen.getByRole("heading", { level: 1, name: "Toast" }))).toBe("Edit Recipe");
+});
+
 test("a Ready-made product naming a weighed Item is a caution, in amber, not warn", async () => {
   const user = userEvent.setup();
   await openRecipes(fakeClient([]).client);

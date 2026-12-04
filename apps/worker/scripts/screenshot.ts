@@ -1720,6 +1720,15 @@ function screens(ids: Map<string, number>): Screen[] {
       },
     })),
     {
+      // A Draft opened for editing on Review: the Recipe form, in the Draft's card.
+      name: "household-review-edit",
+      open: async (page: Page) => {
+        await nav(4)(page);
+        await page.locator("button.row-open").nth(SETTINGS.indexOf("review")).click();
+        await page.locator(".draft-actions .button-secondary").first().click();
+      },
+    },
+    {
       name: "household-resolve-create",
       open: async (page: Page) => {
         await nav(4)(page);

@@ -296,6 +296,21 @@ test("a sheet's foot stays in view at its bottom edge while the sheet scrolls", 
   expect(declarations(".sheet-foot")).toMatch(/bottom:\s*0/);
 });
 
+test("a Recipe form's save and Cancel stay in view at the bottom edge, above the nav, across the page's width", () => {
+  const foot = declarations(".form-foot");
+  expect(foot).toMatch(/position:\s*sticky/);
+  expect(foot).toMatch(/bottom:\s*calc\(var\(--nav\) \+ env\(safe-area-inset-bottom, 0px\)\)/);
+  expect(foot).toMatch(/margin-inline:\s*calc\(-1 \* var\(--space-4\)\)/);
+  expect(foot).toMatch(/background:\s*var\(--surface\)/);
+});
+
+test("a field focused under a Recipe form's held foot scrolls clear of it and the nav", () => {
+  // The formatter wraps the sum over several lines.
+  expect(declarations("html:has(.form-foot)").replace(/\s+/g, " ")).toMatch(
+    /scroll-padding-bottom: calc\( ?var\(--nav\) \+ env\(safe-area-inset-bottom, 0px\) \+ var\(--form-foot-height, 0px\) \+ var\(--space-4\) ?\)/,
+  );
+});
+
 test("no list renders the browser's markers", () => {
   expect(declarations("ul, ol")).toMatch(/list-style:\s*none/);
   expect(appCss).not.toMatch(/list-style:\s*(?!none)[a-z]/);

@@ -69,10 +69,12 @@ export function RecipesPage(props: {
           />
         </Match>
         <Match when={view().kind === "readyMade"}>
+          <BackLink onBack={list} />
           <h1>{t("recipes.newReadyMade")}</h1>
           <ReadyMadeForm client={props.client} onSaved={show} onCancel={list} />
         </Match>
         <Match when={view().kind === "new"}>
+          <BackLink onBack={list} />
           <h1>{t("recipes.new")}</h1>
           <RecipeForm client={props.client} onSaved={show} onCancel={list} />
         </Match>
@@ -96,6 +98,16 @@ export function RecipesPage(props: {
         </Match>
       </Switch>
     </section>
+  );
+}
+
+/** All Recipes, at the top of a Recipe's page or form: it leaves without saving, as a form's Cancel does. */
+function BackLink(props: { onBack: () => void }) {
+  return (
+    <button type="button" class="button-link back" onClick={() => props.onBack()}>
+      <Icon name="chevronLeft" />
+      {t("recipe.back")}
+    </button>
   );
 }
 
@@ -336,7 +348,12 @@ function RecipeEdit(props: {
 
   return (
     <>
-      <h1>{props.recipe.title}</h1>
+      {/* Back, as Cancel, to the Recipe's page: the edit view was opened from it. */}
+      <BackLink onBack={() => props.onSaved(props.recipe)} />
+      <div class="page-heading">
+        <p class="overline">{t("recipe.edit")}</p>
+        <h1>{props.recipe.title}</h1>
+      </div>
       <RecipeForm
         client={props.client}
         recipe={props.recipe}
@@ -402,10 +419,7 @@ function RecipeDetail(props: {
 
   return (
     <>
-      <button type="button" class="button-link back" onClick={() => props.onBack()}>
-        <Icon name="chevronLeft" />
-        {t("recipe.back")}
-      </button>
+      <BackLink onBack={props.onBack} />
       <Show when={error()}>
         <p class="banner banner-warn" role="alert">
           {error()}

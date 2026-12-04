@@ -5,6 +5,7 @@ import type { MiseClient } from "./client";
 import { errorText } from "./errors";
 import { createItems, itemNamed } from "./items";
 import { t } from "./messages";
+import { FormFoot } from "./Sheet";
 
 /**
  * Adds a Ready-made dish, bought finished and only heated: a Recipe whose one Ingredient is the product,
@@ -154,17 +155,20 @@ export function ReadyMadeForm(props: { client: MiseClient; onSaved: (recipe: Rec
         />
         {t("recipe.yieldsLeftovers")}
       </label>
-      <Show when={error()}>
-        <p class="banner banner-warn" role="alert">
-          {error()}
-        </p>
-      </Show>
-      <button type="submit" class="button-primary" disabled={busy()}>
-        {busy() ? t("readyMade.saving") : t("readyMade.save")}
-      </button>
-      <button type="button" class="button-secondary" onClick={() => props.onCancel()}>
-        {t("recipeForm.cancel")}
-      </button>
+      <FormFoot>
+        {/* A refusal shows over the save it answers, wherever the form is scrolled to. */}
+        <Show when={error()}>
+          <p class="banner banner-warn" role="alert">
+            {error()}
+          </p>
+        </Show>
+        <button type="submit" class="button-primary" disabled={busy()}>
+          {busy() ? t("readyMade.saving") : t("readyMade.save")}
+        </button>
+        <button type="button" class="button-secondary" onClick={() => props.onCancel()}>
+          {t("recipeForm.cancel")}
+        </button>
+      </FormFoot>
     </form>
   );
 }

@@ -4,6 +4,7 @@ import type { MiseClient } from "./client";
 import { errorText } from "./errors";
 import { createItems } from "./items";
 import { t } from "./messages";
+import { FormFoot } from "./Sheet";
 
 /** A Recipe as the form holds it: text as typed, lists one entry per line. */
 type RecipeDraft = {
@@ -244,17 +245,21 @@ export function RecipeForm(props: {
           onInput={(e) => update("notes", e.currentTarget.value)}
         />
       </label>
-      <Show when={error()}>
-        <p class="banner banner-warn" role="alert">
-          {error()}
-        </p>
-      </Show>
-      <button type="submit" class="button-primary" disabled={busy()}>
-        {busy() ? t("recipeForm.saving") : t("recipeForm.save")}
-      </button>
-      <button type="button" class="button-secondary" onClick={() => props.onCancel()}>
-        {t("recipeForm.cancel")}
-      </button>
+      {/* Held in view however long the form, so a typo in the title is saved without scrolling to its end. */}
+      <FormFoot>
+        {/* A refusal shows over the save it answers, wherever the form is scrolled to. */}
+        <Show when={error()}>
+          <p class="banner banner-warn" role="alert">
+            {error()}
+          </p>
+        </Show>
+        <button type="submit" class="button-primary" disabled={busy()}>
+          {busy() ? t("recipeForm.saving") : t("recipeForm.save")}
+        </button>
+        <button type="button" class="button-secondary" onClick={() => props.onCancel()}>
+          {t("recipeForm.cancel")}
+        </button>
+      </FormFoot>
     </form>
   );
 }
