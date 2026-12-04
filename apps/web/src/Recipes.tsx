@@ -361,6 +361,64 @@ export function RecipeRow(props: {
   );
 }
 
+/**
+ * The edit view's photo, small, at its top where the page shows it, with Remove photo, which asks first
+ * in Mise's confirm sheet: a removed photo has no undo. What became of it is said beside the button.
+ */
+function RecipePhotoEdit(props: { client: MiseClient; recipe: Recipe; photoKey: string }) {
+  const [state, setState] = createSignal<"removing" | "removed" | "failed">();
+  let status: HTMLParagraphElement | undefined;
+
+  const confirm = createConfirm();
+  const remove = async () => {
+    const confirmed = await confirm.ask({
+      title: t("recipe.photoRemoveTitle"),
+      lost: t("recipe.photoRemoveLost", { title: props.recipe.title }),
+      action: t("recipe.photoRemove"),
+    });
+    if (!confirmed) return;
+    setState("removing");
+    const removed = await props.client.removePhoto(props.recipe.id).catch(() => false);
+    setState(removed ? "removed" : "failed");
+    // Its button went with the photo: the focus it held goes to what became of it, unless it was moved on.
+    if (removed && (document.activeElement === null || document.activeElement === document.body)) status?.focus();
+  };
+
+  return (
+    <section class="photo-edit">
+      <Show when={state() !== "removed"}>
+        <span class="thumb">
+          <img
+            src={props.client.photoUrl(props.recipe.id, props.photoKey)}
+            alt={t("recipe.photoAlt", { title: props.recipe.title })}
+          />
+        </span>
+        {/* Marked, not disabled, while it removes: a disabled button loses the focus to the page, and a failure
+            would leave it there. */}
+        <button
+          type="button"
+          class="button-row"
+          aria-disabled={state() === "removing" ? "true" : undefined}
+          onClick={() => {
+            if (state() !== "removing") void remove();
+          }}
+        >
+          {t("recipe.photoRemove")}
+        </button>
+      </Show>
+      <p
+        ref={status}
+        class={state() === "failed" ? "photo-status photo-status-failed" : "photo-status meta"}
+        role="status"
+        tabIndex={-1}
+      >
+        {state() === "removed" ? t("recipe.photoRemoved") : state() === "failed" ? t("recipe.photoRemoveFailed") : ""}
+      </p>
+      <confirm.ConfirmSheet />
+    </section>
+  );
+}
+
 /** A Recipe's edit view: its form, and Delete Recipe, which asks first in Mise's confirm sheet. */
 function RecipeEdit(props: {
   client: MiseClient;
@@ -400,6 +458,9 @@ function RecipeEdit(props: {
         <p class="overline">{t("recipe.edit")}</p>
         <h1>{props.recipe.title}</h1>
       </div>
+      <Show when={props.recipe.photoKey}>
+        {(key) => <RecipePhotoEdit client={props.client} recipe={props.recipe} photoKey={key()} />}
+      </Show>
       <RecipeForm
         client={props.client}
         recipe={props.recipe}
@@ -437,7 +498,6 @@ function RecipeDetail(props: {
   // The last Recipe viewed is kept on this device, so it stays readable if the connection drops mid-cook.
   const [recipe, setRecipe] = createSignal<Recipe | undefined>(savedRecipe(props.id));
   const [error, setError] = createSignal<string>();
-  const [busy, setBusy] = createSignal(false);
   // Where it's planned, and what each day it could go on holds now.
   const [weeks, weeksFailed] = createPlanWeeks(props.client);
 
@@ -458,16 +518,14 @@ function RecipeDetail(props: {
   // Where Ingredients are added: a Draft's on Review, where it is accepted; a Recipe's in its edit view.
   const addIngredients = (recipe: Recipe) => (recipe.draft ? props.onReview(recipe.id) : props.onEdit(recipe));
 
-  const changePhoto = async (change: () => Promise<boolean>) => {
-    setBusy(true);
-    try {
-      // On success the change notice refetches the Recipe, with its new photo.
-      if (!(await change())) setError(t("recipe.photoFailed"));
-    } catch {
-      setError(t("recipe.photoFailed"));
-    } finally {
-      setBusy(false);
-    }
+  // What became of the last photo chosen, said beside its button rather than at the page's top, a few
+  // screenfuls up; on success the change notice refetches the Recipe, with its new photo.
+  const [photo, setPhoto] = createSignal<"uploading" | "saved" | "failed">();
+  const uploadPhoto = async (id: RecipeId, file: File) => {
+    setPhoto("uploading");
+    const saved = await props.client.uploadPhoto(id, file).catch(() => false);
+    setPhoto(saved ? "saved" : "failed");
+    return saved;
   };
 
   return (
@@ -640,30 +698,30 @@ function RecipeDetail(props: {
               <button type="button" class="button-row" onClick={() => props.onEdit(current())}>
                 {t("recipe.edit")}
               </button>
-              <Show when={current().photoKey}>
-                <button
-                  type="button"
-                  class="button-row"
-                  disabled={busy()}
-                  onClick={() => changePhoto(() => props.client.removePhoto(current().id))}
-                >
-                  {t("recipe.photoRemove")}
-                </button>
-              </Show>
+              {/* Remove photo is in the edit view, behind a confirm: one button from Edit, a slip lost it for good. */}
               <FilePicker
                 label={t("recipe.photoUpload")}
                 accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
-                disabled={busy()}
-                onPick={([file]) => {
-                  if (file) void changePhoto(() => props.client.uploadPhoto(current().id, file));
-                }}
+                disabled={photo() === "uploading"}
+                onPick={([file]) => file && uploadPhoto(current().id, file)}
               />
+              <p class={photo() === "failed" ? "photo-status photo-status-failed" : "photo-status meta"} role="status">
+                {photoStatusText(photo())}
+              </p>
             </div>
           </article>
         )}
       </Show>
     </>
   );
+}
+
+/** What became of the last photo chosen on a Recipe's page; nothing before one is. */
+function photoStatusText(status: "uploading" | "saved" | "failed" | undefined): string {
+  if (status === "uploading") return t("recipe.photoUploading");
+  if (status === "saved") return t("recipe.photoSaved");
+  if (status === "failed") return t("recipe.photoFailed");
+  return "";
 }
 
 /** The Item a line resolved to (its key until the Items load), or that it is Unresolved. */
