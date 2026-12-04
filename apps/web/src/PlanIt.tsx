@@ -224,7 +224,7 @@ function PlanSheet(props: {
   };
   // What the Week would flag once the Recipe is planned here, with the Diners and Guests as they are. A day
   // that can't be picked brings nothing.
-  const wouldConflict = (slot: Slot): Conflict | undefined =>
+  const wouldConflict = (slot: Slot): Conflict[] =>
     pickable(slot)
       ? wouldFlag({
           recipe: props.recipe,
@@ -233,7 +233,7 @@ function PlanSheet(props: {
           guestConstraints: slot.guestConstraints,
           slot,
         })
-      : undefined;
+      : [];
   // The chip's Conflict in words: it is about the Recipe planned, not the dish the row shows.
   const conflictName = (conflict: Conflict) =>
     t(conflict.cause === "contains" ? "plan.unsafe" : "plan.unsafeMaybe", {
@@ -319,17 +319,17 @@ function PlanSheet(props: {
                       <Show when={slot.cookedAt}>
                         <CookedChip />
                       </Show>
-                      {/* The chip is about the Recipe planned, not the dish shown: its name says so. */}
-                      <Show when={wouldConflict(slot)}>
+                      {/* A chip per Conflict, about the Recipe planned, not the dish shown: its name says so. */}
+                      <For each={wouldConflict(slot)}>
                         {(conflict) => (
                           <>
                             <span class="chip chip-warn" aria-hidden="true">
-                              {conflictChip(conflict(), props.household)}
+                              {conflictChip(conflict, props.household)}
                             </span>
-                            <span class="visually-hidden">{conflictName(conflict())}</span>
+                            <span class="visually-hidden">{conflictName(conflict)}</span>
                           </>
                         )}
-                      </Show>
+                      </For>
                     </span>
                     <span
                       class="dish-title"

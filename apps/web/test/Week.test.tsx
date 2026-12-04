@@ -654,6 +654,12 @@ async function openMondayPicker(home: Household = household, answers: Record<str
 const pickerChip = (picker: HTMLElement, title: string) =>
   within(picker).getByRole("button", { name: title }).querySelector(".chip-warn")?.textContent ?? null;
 
+/** Every Conflict chip on a Recipe's row in Choose a Recipe, in order. */
+const pickerChips = (picker: HTMLElement, title: string) =>
+  [...within(picker).getByRole("button", { name: title }).querySelectorAll(".chip-warn")].map(
+    (chip) => chip.textContent,
+  );
+
 test("Choose a Recipe flags a Recipe with an Allergen a Diner can't eat, and not one without it", async () => {
   const { open } = await openMondayPicker(robinAllergic);
   const picker = await open();
@@ -732,6 +738,26 @@ test("a flagged Recipe's description in Choose a Recipe says who it isn't safe f
   // The chip itself isn't read out: the description says it.
   const chips = within(picker).getAllByText("Robin · Sesame");
   expect(chips.map((chip) => chip.getAttribute("aria-hidden"))).toEqual(["true", "true"]);
+});
+
+test("a Recipe with two Conflicts in Choose a Recipe shows a chip for each, and is described by each", async () => {
+  const sesameMilk: RecipeSummary = { ...noodles, allergens: { kind: "known", allergens: ["sesame", "milk"] } };
+  const home: Household = {
+    ...household,
+    members: [
+      { ...robin, constraints: [{ kind: "allergy", allergen: "sesame" }] },
+      alex,
+      { ...sam, constraints: [{ kind: "intolerance", allergen: "milk" }] },
+    ],
+  };
+  const { open } = await openMondayPicker(home, { search_recipes: () => ({ ok: true, value: [curry, sesameMilk] }) });
+  const picker = await open();
+
+  expect(pickerChips(picker, "Noodles")).toEqual(["Robin · Sesame", "Sam · Milk"]);
+  const described = descriptions(within(picker).getByRole("button", { name: "Noodles" }));
+  expect(described).toContain("Not safe here for Robin (Sesame)");
+  expect(described).toContain("Not safe here for Sam (Milk)");
+  expect(pickerChips(picker, "Curry")).toEqual([]);
 });
 
 test("a flagged Recipe can still be picked, and saving still asks the household, showing its refusal", async () => {
@@ -1167,6 +1193,42 @@ test("a dinner with a Conflict nobody has overridden is flagged with who and the
   const tuesday = screen.getByRole("region", { name: "Tuesday, October 27" });
   expect(within(monday).getByText("Robin · Peanut").className).toBe("chip chip-warn");
   expect(within(tuesday).getByText("The Guests · Milk").className).toBe("chip chip-warn");
+});
+
+test("a dinner with two Conflicts nobody has overridden is flagged for each, and an Override hides only its own", async () => {
+  const alexsMilk = { who: 2, allergen: "milk", constraint: "intolerance", cause: "contains" } as const;
+  const satay = { id: 1, title: "Satay", baseServings: 4, photoKey: null };
+  const { client } = fakeClient({
+    get_week: (input) => {
+      if (input.date) return undefined;
+      const week = emptyWeek("2026-10-26");
+      Object.assign(week.slots[2] as Slot, {
+        kind: "recipe",
+        recipe: satay,
+        conflicts: [
+          { ...robinsPeanut, override: null },
+          { ...alexsMilk, override: null },
+        ],
+      });
+      Object.assign(week.slots[5] as Slot, {
+        kind: "recipe",
+        recipe: satay,
+        conflicts: [
+          { ...robinsPeanut, override: "Hers without the peanut butter" },
+          { ...alexsMilk, override: null },
+        ],
+      });
+      return { ok: true, value: week };
+    },
+  });
+  render(() => <App client={client} />);
+
+  const cardChips = (day: HTMLElement) =>
+    [...day.querySelectorAll(".slot-day .chip-warn")].map((chip) => chip.textContent);
+  const monday = await screen.findByRole("region", { name: "Monday, October 26" });
+  const tuesday = screen.getByRole("region", { name: "Tuesday, October 27" });
+  expect(cardChips(monday)).toEqual(["Robin · Peanut", "Alex · Milk"]);
+  expect(cardChips(tuesday)).toEqual(["Alex · Milk"]);
 });
 
 test("a Recipe opened over the Week shows its Slot's Conflicts first, overridden ones with their reason", async () => {

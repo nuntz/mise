@@ -2700,6 +2700,16 @@ form.row {
   gap: var(--space-2);
 }
 
+/* The Recipes list's New Recipe and Add a Ready-made dish, row buttons on one line between the title and
+ * the search, so the search's results start right under it. They wrap only when their words don't fit,
+ * in a longer language or kitchen mode's larger type: kitchen mode never changes this layout. */
+.recipes-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
 /* A loading Recipe row's title and its lines, a line each in their own type, so they grow with kitchen
  * mode as the row does. */
 .sk-row-title {

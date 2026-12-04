@@ -146,6 +146,17 @@ function RecipeList(props: {
           <h1>{t("recipes.title")}</h1>
         </div>
       </header>
+      {/* Above the search, so its results start right under it, above the keyboard. */}
+      <div class="recipes-add">
+        <button type="button" class="button-row" onClick={() => props.onNew()}>
+          <Icon name="plus" />
+          {t("recipes.new")}
+        </button>
+        <button type="button" class="button-row" onClick={() => props.onNewReadyMade()}>
+          <Icon name="plus" />
+          {t("recipes.newReadyMade")}
+        </button>
+      </div>
       <label>
         {t("recipes.search")}
         <input
@@ -155,14 +166,6 @@ function RecipeList(props: {
           onInput={(e) => setQuery(e.currentTarget.value)}
         />
       </label>
-      <button type="button" class="button-secondary" onClick={() => props.onNew()}>
-        <Icon name="plus" />
-        {t("recipes.new")}
-      </button>
-      <button type="button" class="button-secondary" onClick={() => props.onNewReadyMade()}>
-        <Icon name="plus" />
-        {t("recipes.newReadyMade")}
-      </button>
       <Show when={failed()}>
         <p class="banner banner-warn" role="alert">
           {t("app.error")}
@@ -252,17 +255,19 @@ export type RecipeFlag = { chip: string; description: string };
 /**
  * A Recipe as a row that is one button, named by its title and described by its details: its thumb, its
  * tags and time, and its Allergens. `current` marks the Recipe chosen already, with a tick at its end.
- * `flag` is a Conflict it would bring, in words: its chip, and what it describes the row with.
+ * `flags` are the Conflicts it would bring, in words: each one's chip, and what it describes the row with.
  */
 export function RecipeRow(props: {
   client: MiseClient;
   recipe: RecipeSummary;
   current?: boolean;
-  flag?: RecipeFlag;
+  flags?: RecipeFlag[];
   onClick: () => void;
 }) {
   const id = createUniqueId();
-  const describedBy = () => [`${id}-meta`, `${id}-allergens`, ...(props.flag ? [`${id}-flag`] : [])].join(" ");
+  const flagId = (index: number) => `${id}-flag-${index}`;
+  const describedBy = () =>
+    [`${id}-meta`, `${id}-allergens`, ...(props.flags ?? []).map((_, index) => flagId(index))].join(" ");
   return (
     <button
       type="button"
@@ -290,18 +295,18 @@ export function RecipeRow(props: {
         <Show when={props.recipe.allergens.kind === "unknown"}>
           <span class="chip chip-amber">{t("recipe.allergensUnknownChip")}</span>
         </Show>
-        <Show when={props.flag}>
-          {(flag) => (
+        <For each={props.flags}>
+          {(flag, index) => (
             <>
               <span class="chip chip-warn" aria-hidden="true">
-                {flag().chip}
+                {flag.chip}
               </span>
-              <span class="visually-hidden" id={`${id}-flag`}>
-                {flag().description}
+              <span class="visually-hidden" id={flagId(index())}>
+                {flag.description}
               </span>
             </>
           )}
-        </Show>
+        </For>
         <span class="row-meta" id={`${id}-allergens`}>
           {allergensText(props.recipe.allergens)}
         </span>
@@ -440,16 +445,17 @@ function RecipeDetail(props: {
       >
         {(current) => (
           <article class="screen" aria-labelledby="recipe-title">
-            <div class="photo">
-              <Show when={current().photoKey} fallback={<PlateGlyph size={72} />}>
-                {(key) => (
+            {/* No photo, no block: its title and Allergens start under All Recipes. */}
+            <Show when={current().photoKey}>
+              {(key) => (
+                <div class="photo">
                   <img
                     src={props.client.photoUrl(current().id, key())}
                     alt={t("recipe.photoAlt", { title: current().title })}
                   />
-                )}
-              </Show>
-            </div>
+                </div>
+              )}
+            </Show>
             <div class="page-heading">
               <p class="overline">{t("recipe.overline")}</p>
               <h1 id="recipe-title">{current().title}</h1>
@@ -464,16 +470,7 @@ function RecipeDetail(props: {
                   .join(" · ")}
               </p>
             </div>
-            {/* None at all, no row: an empty one would double the gap under the title. */}
-            <Show when={recipeChips(current()).length + current().tags.length > 0}>
-              <div class="chips">
-                <RecipeChips recipe={current()} />
-                <For each={current().tags}>{(tag) => <span class="chip">{nameText(tag)}</span>}</For>
-              </div>
-            </Show>
-            <Show when={current().prepAhead}>
-              {(note) => <p class="banner banner-plum">{t("recipe.prepAhead", { note: note() })}</p>}
-            </Show>
+            {/* Its Allergens straight under the title, before anything else is read: whether it's safe comes first. */}
             <Show
               when={current().allergens.kind === "unknown"}
               fallback={<p class="meta">{allergensText(current().allergens)}</p>}
@@ -484,6 +481,16 @@ function RecipeDetail(props: {
                   {t("recipe.resolveThem")}
                 </button>
               </div>
+            </Show>
+            {/* None at all, no row: an empty one would double the gap under the Allergens. */}
+            <Show when={recipeChips(current()).length + current().tags.length > 0}>
+              <div class="chips">
+                <RecipeChips recipe={current()} />
+                <For each={current().tags}>{(tag) => <span class="chip">{nameText(tag)}</span>}</For>
+              </div>
+            </Show>
+            <Show when={current().prepAhead}>
+              {(note) => <p class="banner banner-plum">{t("recipe.prepAhead", { note: note() })}</p>}
             </Show>
             {/* A Draft is never planned: a person accepts it first. */}
             <Show when={!current().draft && weeks()}>

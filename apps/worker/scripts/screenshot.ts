@@ -684,8 +684,8 @@ function screens(ids: Map<string, number>): Screen[] {
   // The add-dish form, its title and product filled in.
   const readyMadeForm = (title: string, product: string) => async (page: Page) => {
     await nav(1)(page);
-    // The list's second button: the first adds a Recipe.
-    await page.locator("main button.button-secondary").nth(1).click();
+    // The list's second add button: the first adds a Recipe.
+    await page.locator("main .recipes-add button").nth(1).click();
     await page.locator("form input").nth(0).fill(title);
     await page.locator("form input").nth(1).fill(product);
   };
@@ -915,10 +915,10 @@ function screens(ids: Map<string, number>): Screen[] {
     await page.locator(".recipe-row").first().waitFor();
     await page.locator("main input[type='search']").fill(query);
   };
-  // New Recipe, the list's first button.
+  // New Recipe, the list's first add button.
   const newRecipe = async (page: Page) => {
     await nav(1)(page);
-    await page.locator("main button.button-secondary").first().click();
+    await page.locator("main .recipes-add button").first().click();
   };
   // A Recipe's Edit, the first of the row of actions after its notes.
   const editRecipe = (page: Page) => page.locator("article .recipe-actions button").first().click();
