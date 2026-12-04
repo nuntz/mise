@@ -79,54 +79,39 @@ describe("wouldFlag", () => {
     override: "Hers without the peanuts",
   };
 
+  const robinPeanut = { who: 1, allergen: "peanut", constraint: "allergy", cause: "contains" } as const;
+  const alexMilk = { who: 2, allergen: "milk", constraint: "intolerance", cause: "contains" } as const;
+
   test("another Recipe flags a Conflict the Slot has overridden: changing its Recipe drops its Overrides", () => {
     const slot = { recipe: { id: 3 }, leftoversOf: null, conflicts: [robinsPeanut] };
 
-    expect(wouldFlag({ recipe: peanutMilkCurry, ...eating, slot })).toEqual({
-      who: 1,
-      allergen: "peanut",
-      constraint: "allergy",
-      cause: "contains",
-    });
+    expect(wouldFlag({ recipe: peanutMilkCurry, ...eating, slot })).toEqual([robinPeanut, alexMilk]);
   });
 
-  test("the Recipe the Slot holds keeps its Overrides, and flags a Conflict that has none", () => {
+  test("the Recipe the Slot holds keeps its Overrides, and flags the Conflicts that have none", () => {
     const slot = { recipe: { id: 7 }, leftoversOf: null, conflicts: [robinsPeanut] };
 
-    expect(wouldFlag({ recipe: peanutMilkCurry, ...eating, slot })).toEqual({
-      who: 2,
-      allergen: "milk",
-      constraint: "intolerance",
-      cause: "contains",
-    });
-    expect(
-      wouldFlag({ recipe: peanutMilkCurry, diners: [robin], guests: 0, guestConstraints: [], slot }),
-    ).toBeUndefined();
+    expect(wouldFlag({ recipe: peanutMilkCurry, ...eating, slot })).toEqual([alexMilk]);
+    expect(wouldFlag({ recipe: peanutMilkCurry, diners: [robin], guests: 0, guestConstraints: [], slot })).toEqual([]);
   });
 
   test("Leftovers hold the Recipe they were cooked from, and keep its Overrides", () => {
     const slot = { recipe: null, leftoversOf: { recipe: { id: 7 } }, conflicts: [robinsPeanut] };
 
-    expect(
-      wouldFlag({ recipe: peanutMilkCurry, diners: [robin], guests: 0, guestConstraints: [], slot }),
-    ).toBeUndefined();
+    expect(wouldFlag({ recipe: peanutMilkCurry, diners: [robin], guests: 0, guestConstraints: [], slot })).toEqual([]);
   });
 
   test("a Slot with no Recipe has no Overrides to keep: every Conflict counts", () => {
     // Even an Override the Slot shows counts for nothing: it holds no Recipe for it to belong to.
     const slot = { recipe: null, leftoversOf: null, conflicts: [robinsPeanut] };
 
-    expect(wouldFlag({ recipe: peanutMilkCurry, ...eating, slot })).toEqual({
-      who: 1,
-      allergen: "peanut",
-      constraint: "allergy",
-      cause: "contains",
-    });
+    expect(wouldFlag({ recipe: peanutMilkCurry, ...eating, slot })).toEqual([robinPeanut, alexMilk]);
   });
 
-  test("the Conflict flagged is the first with no Override, Diners in order and then the Guests", () => {
+  test("the Conflicts flagged are every one with no Override, Diners in order and then the Guests", () => {
     const slot = { recipe: { id: 7 }, leftoversOf: null, conflicts: [robinsPeanut] };
     const guestConstraints = [{ kind: "allergy", allergen: "peanut" }] as const;
+    const guestsPeanut = { who: "guests", allergen: "peanut", constraint: "allergy", cause: "contains" } as const;
 
     expect(
       wouldFlag({
@@ -136,7 +121,7 @@ describe("wouldFlag", () => {
         guestConstraints: [...guestConstraints],
         slot,
       }),
-    ).toEqual({ who: "guests", allergen: "peanut", constraint: "allergy", cause: "contains" });
+    ).toEqual([guestsPeanut]);
     expect(
       wouldFlag({
         recipe: peanutMilkCurry,
@@ -145,17 +130,14 @@ describe("wouldFlag", () => {
         guestConstraints: [...guestConstraints],
         slot,
       }),
-    ).toEqual({ who: 2, allergen: "milk", constraint: "intolerance", cause: "contains" });
+    ).toEqual([alexMilk, guestsPeanut]);
   });
 
   test("an Override given while the Recipe might contain the Allergen doesn't hold once it's known to", () => {
     const slot = { recipe: { id: 7 }, leftoversOf: null, conflicts: [{ ...robinsPeanut, cause: "unknown" as const }] };
 
-    expect(wouldFlag({ recipe: peanutMilkCurry, diners: [robin], guests: 0, guestConstraints: [], slot })).toEqual({
-      who: 1,
-      allergen: "peanut",
-      constraint: "allergy",
-      cause: "contains",
-    });
+    expect(wouldFlag({ recipe: peanutMilkCurry, diners: [robin], guests: 0, guestConstraints: [], slot })).toEqual([
+      robinPeanut,
+    ]);
   });
 });

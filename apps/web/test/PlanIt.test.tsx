@@ -197,6 +197,20 @@ const robinAllergic: Household = {
 /** The Conflict chip in a day's row, if it has one. */
 const chip = (dayRow: HTMLElement) => dayRow.querySelector(".slot-day .chip-warn")?.textContent ?? null;
 
+/** Every Conflict chip in a day's row, in order. */
+const chips = (dayRow: HTMLElement) =>
+  [...dayRow.querySelectorAll(".slot-day .chip-warn")].map((each) => each.textContent);
+
+/** Sesame noodles with milk too, Robin allergic to sesame and Alex intolerant to milk. */
+const sesameMilkNoodles: Recipe = { ...noodles, allergens: { kind: "known", allergens: ["sesame", "milk"] } };
+const twoConflicts: Household = {
+  ...household,
+  members: [
+    { ...robin, constraints: [{ kind: "allergy", allergen: "sesame" }] },
+    { ...alex, constraints: [{ kind: "intolerance", allergen: "milk" }] },
+  ],
+};
+
 const slotSets = (calls: { name: string; input: Record<string, unknown> }[]) =>
   calls.filter((call) => call.name === "set_slot").map((call) => call.input);
 
@@ -504,6 +518,33 @@ test("a pencilled dinner that already holds the Recipe keeps its Override, so is
   expect(chip(row(sheet, "Sun 15"))).toBeNull();
   // Not for want of being pickable: a pencilled dinner is.
   expect((row(sheet, "Sun 15") as HTMLButtonElement).disabled).toBe(false);
+});
+
+test("a day whose Diners have two Conflicts with the Recipe shows a chip for each, and says each", async () => {
+  const fake = fakeClient(sesameMilkNoodles, {}, twoConflicts);
+  const user = await openRecipe(fake.client);
+  const sheet = await openSheet(user);
+
+  await waitFor(() => expect(chips(row(sheet, "Thu 12"))).toEqual(["Robin · Sesame", "Alex · Milk"]));
+  const named = (sentence: RegExp) => within(sheet).getAllByRole("button", { name: sentence });
+  expect(named(/Sesame noodles isn't safe here for Robin \(Sesame\)/)).toContain(row(sheet, "Thu 12"));
+  expect(named(/Sesame noodles isn't safe here for Alex \(Milk\)/)).toContain(row(sheet, "Thu 12"));
+});
+
+test("an Override covering one of a day's two Conflicts hides only that one's chip", async () => {
+  const fake = fakeClient(sesameMilkNoodles, {}, twoConflicts);
+  fake.weeks.set("2026-11-15", "dinner", {
+    recipe: dish(7, "Sesame noodles"),
+    conflicts: [
+      { who: 1, allergen: "sesame", constraint: "allergy", cause: "contains", override: "Sauce on the side" },
+      { who: 2, allergen: "milk", constraint: "intolerance", cause: "contains", override: null },
+    ],
+  });
+  const user = await openRecipe(fake.client);
+  const sheet = await openSheet(user);
+
+  await waitFor(() => expect(chips(row(sheet, "Fri 13"))).toEqual(["Robin · Sesame", "Alex · Milk"]));
+  expect(chips(row(sheet, "Sun 15"))).toEqual(["Alex · Milk"]);
 });
 
 test("a Recipe with Unresolved Ingredients flags every day where someone eating has a Hard Constraint", async () => {

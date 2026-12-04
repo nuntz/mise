@@ -559,12 +559,11 @@ function SlotView(props: {
   prominent?: boolean;
 }) {
   const meal = () => t(`meal.${props.slot.meal}`);
-  const unsafe = () => props.slot.conflicts.find((conflict) => conflict.override === null);
-  // A Conflict nobody has overridden flags the dinner: "Robin · Peanut".
-  const flag = () => {
-    const conflict = unsafe();
-    return conflict && conflictChip(conflict, props.household);
-  };
+  // Each Conflict nobody has overridden flags the dinner: "Robin · Peanut".
+  const flags = () =>
+    props.slot.conflicts
+      .filter((conflict) => conflict.override === null)
+      .map((conflict) => conflictChip(conflict, props.household));
   const pencilled = () => marksPencilled(props.slot);
   const keepable = () => !props.readOnly && isKeepable(props.slot);
   // A Slot whose title opens a Recipe's sheet: why Mise pencilled it is said there.
@@ -690,7 +689,7 @@ function SlotView(props: {
               <Show when={props.slot.cookedAt && !rated()}>
                 <CookedChip />
               </Show>
-              <Show when={flag()}>{(shown) => <span class="chip chip-warn">{shown()}</span>}</Show>
+              <For each={flags()}>{(shown) => <span class="chip chip-warn">{shown}</span>}</For>
             </p>
             <DishTitle slot={props.slot} onOpen={props.onOpen} pencilled={pencilled()} />
             {meta()}
@@ -1260,23 +1259,24 @@ function SlotForm(props: {
     recipeField?.focus();
   };
   const guestCount = () => Number(guests()) || 0;
-  // The Conflict a Recipe would bring the Slot, as the Week's card would flag it once saved: with who is
+  // The Conflicts a Recipe would bring the Slot, as the Week's card would flag them once saved: with who is
   // eating as the form has them, saved or not, a Constraint still being filled in counting for nothing.
-  const flag = (found: RecipeSummary): RecipeFlag | undefined => {
+  const flags = (found: RecipeSummary): RecipeFlag[] => {
     const draft = diners();
-    const conflict = wouldFlag({
+    const conflicts = wouldFlag({
       recipe: found,
       diners: props.household.members.filter((member) => draft.everyone || draft.diners.includes(member.id)),
       guests: guestCount(),
       guestConstraints: constraintsOf(guestConstraints()).filter((each) => Constraint.safeParse(each).success),
       slot,
     });
-    if (!conflict) return undefined;
-    const description = t(
-      conflict.cause === "contains" ? "slot.recipeUnsafe" : "slot.recipeUnsafeMaybe",
-      conflictParams(conflict, props.household),
-    );
-    return { chip: conflictChip(conflict, props.household), description };
+    return conflicts.map((conflict) => ({
+      chip: conflictChip(conflict, props.household),
+      description: t(
+        conflict.cause === "contains" ? "slot.recipeUnsafe" : "slot.recipeUnsafeMaybe",
+        conflictParams(conflict, props.household),
+      ),
+    }));
   };
   const stepGuests = (by: number) => changing(setGuests)(String(Math.min(50, Math.max(0, guestCount() + by))));
 
@@ -1459,7 +1459,7 @@ function SlotForm(props: {
           client={props.client}
           overline={t("slot.formOverline", { day: props.day, meal: t(`meal.${slot.meal}`) })}
           chosen={recipe()?.id}
-          flag={flag}
+          flags={flags}
           onPick={(picked) => {
             changing(setRecipe)(picked);
             closePicker();

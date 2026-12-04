@@ -240,17 +240,19 @@ export type RecipeFlag = { chip: string; description: string };
 /**
  * A Recipe as a row that is one button, named by its title and described by its details: its thumb, its
  * tags and time, and its Allergens. `current` marks the Recipe chosen already, with a tick at its end.
- * `flag` is a Conflict it would bring, in words: its chip, and what it describes the row with.
+ * `flags` are the Conflicts it would bring, in words: each one's chip, and what it describes the row with.
  */
 export function RecipeRow(props: {
   client: MiseClient;
   recipe: RecipeSummary;
   current?: boolean;
-  flag?: RecipeFlag;
+  flags?: RecipeFlag[];
   onClick: () => void;
 }) {
   const id = createUniqueId();
-  const describedBy = () => [`${id}-meta`, `${id}-allergens`, ...(props.flag ? [`${id}-flag`] : [])].join(" ");
+  const flagId = (index: number) => `${id}-flag-${index}`;
+  const describedBy = () =>
+    [`${id}-meta`, `${id}-allergens`, ...(props.flags ?? []).map((_, index) => flagId(index))].join(" ");
   return (
     <button
       type="button"
@@ -278,18 +280,18 @@ export function RecipeRow(props: {
         <Show when={props.recipe.allergens.kind === "unknown"}>
           <span class="chip chip-amber">{t("recipe.allergensUnknownChip")}</span>
         </Show>
-        <Show when={props.flag}>
-          {(flag) => (
+        <For each={props.flags}>
+          {(flag, index) => (
             <>
               <span class="chip chip-warn" aria-hidden="true">
-                {flag().chip}
+                {flag.chip}
               </span>
-              <span class="visually-hidden" id={`${id}-flag`}>
-                {flag().description}
+              <span class="visually-hidden" id={flagId(index())}>
+                {flag.description}
               </span>
             </>
           )}
-        </Show>
+        </For>
         <span class="row-meta" id={`${id}-allergens`}>
           {allergensText(props.recipe.allergens)}
         </span>
