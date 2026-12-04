@@ -625,6 +625,7 @@ const en = {
   "recipes.newReadyMade": "Add a Ready-made dish",
   "recipe.back": "All Recipes",
   "recipe.overline": "Recipe",
+  "recipe.overlineDraft": "Draft",
   "recipeSheet.close": "Close the Recipe",
   "recipe.cook": "Cook in kitchen mode",
   "recipes.overline": "Mise · Recipes",
@@ -645,8 +646,10 @@ const en = {
   "recipe.allergensUnknownChip": "Allergens unknown",
   "recipe.allergensUnknown": "Allergens unknown: {count} Ingredient is Unresolved.",
   "recipe.allergensUnknownMany": "Allergens unknown: {count} Ingredients are Unresolved.",
+  "recipe.allergensNoIngredients": "Allergens unknown: it has no Ingredients yet.",
   "recipe.allergensAtLeast": "Contains at least: {allergens}.",
   "recipe.resolveThem": "Resolve them",
+  "recipe.addThem": "Add them",
   "recipe.recurringWeekly": "Every week",
   "recipe.recurringWeekday": "Every {weekday}",
   "recipe.yieldsLeftovers": "Yields Leftovers",
@@ -671,6 +674,7 @@ const en = {
   "recipe.importedScreenshots": "Read by AI from screenshots.",
   "recipe.importedDoc": "Read by AI from a Google Doc in the Drive folder: {url}.",
   "recipe.draft": "That Recipe is a Draft: accept it on the Review screen to plan it.",
+  "recipe.reviewIt": "Review it",
 
   "plan.weeksFailed": "The Weeks couldn't be loaded, so there's no day to pick yet.",
   "plan.planIt": "Plan it",
@@ -883,6 +887,8 @@ const en = {
   "conflict.contains": "Not safe for {who} ({allergen}, {constraint}): {title} contains it.",
   "conflict.unknown":
     "Maybe not safe for {who} ({allergen}, {constraint}): {title} has Unresolved Ingredients, so its Allergens are unknown. Resolve them under Resolve Ingredients.",
+  "conflict.unknownNoIngredients":
+    "Maybe not safe for {who} ({allergen}, {constraint}): {title} has no Ingredients yet, so its Allergens are unknown.",
   "conflict.overridden": "Planned anyway for {who} ({allergen}, {constraint}): {reason}",
   "conflict.guests": "the Guests",
   "conflict.inMeal": "{meal}: {conflict}",

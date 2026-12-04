@@ -4,6 +4,7 @@ import {
   type Ingredient,
   type Item,
   type ItemId,
+  noIngredients,
   normaliseItemName,
   type Recipe,
   type RecipeAllergens,
@@ -41,6 +42,8 @@ export function RecipesPage(props: {
   onCook: (recipe: RecipeId) => void;
   /** Opens Resolve Ingredients, at the Unresolved group `text` when given. */
   onResolve: (text?: string) => void;
+  /** Opens Review at the Draft `draft`, where it is accepted. */
+  onReview: (draft: RecipeId) => void;
   /** Opens This Week, or Next Week when `next`. */
   onWeek: (next: boolean) => void;
   /** Told the Recipe whose page shows, or none, as that changes: the chat says it was opened there. */
@@ -91,6 +94,7 @@ export function RecipesPage(props: {
               onBack={list}
               onCook={props.onCook}
               onResolve={props.onResolve}
+              onReview={props.onReview}
               onWeek={props.onWeek}
               onEdit={(recipe) => setView({ kind: "edit", recipe })}
             />
@@ -386,6 +390,7 @@ function RecipeDetail(props: {
   onBack: () => void;
   onCook: (recipe: RecipeId) => void;
   onResolve: (text?: string) => void;
+  onReview: (draft: RecipeId) => void;
   onWeek: (next: boolean) => void;
   onEdit: (recipe: Recipe) => void;
 }) {
@@ -453,7 +458,7 @@ function RecipeDetail(props: {
               </Show>
             </div>
             <div class="page-heading">
-              <p class="overline">{t("recipe.overline")}</p>
+              <p class="overline">{t(current().draft ? "recipe.overlineDraft" : "recipe.overline")}</p>
               <h1 id="recipe-title">{current().title}</h1>
               <p class="meta">
                 {[
@@ -466,6 +471,15 @@ function RecipeDetail(props: {
                   .join(" · ")}
               </p>
             </div>
+            {/* Why a Draft has no Plan it, and where it is accepted. */}
+            <Show when={current().draft}>
+              <div class="banner banner-plum banner-nowrap">
+                <p>{t("recipe.draft")}</p>
+                <button type="button" onClick={() => props.onReview(current().id)}>
+                  {t("recipe.reviewIt")}
+                </button>
+              </div>
+            </Show>
             {/* None at all, no row: an empty one would double the gap under the title. */}
             <Show when={recipeChips(current()).length + current().tags.length > 0}>
               <div class="chips">
@@ -482,9 +496,22 @@ function RecipeDetail(props: {
             >
               <div class="banner banner-amber banner-nowrap">
                 <p>{allergensText(current().allergens)}</p>
-                <button type="button" onClick={() => props.onResolve()}>
-                  {t("recipe.resolveThem")}
-                </button>
+                {/* With no Ingredients there is nothing to resolve: they're added on Review, or a Recipe's edit view. */}
+                <Show
+                  when={noIngredients(current().allergens)}
+                  fallback={
+                    <button type="button" onClick={() => props.onResolve()}>
+                      {t("recipe.resolveThem")}
+                    </button>
+                  }
+                >
+                  <button
+                    type="button"
+                    onClick={() => (current().draft ? props.onReview(current().id) : props.onEdit(current()))}
+                  >
+                    {t("recipe.addThem")}
+                  </button>
+                </Show>
               </div>
             </Show>
             {/* A Draft is never planned: a person accepts it first. */}
@@ -601,6 +628,7 @@ export function resolutionText(ingredient: Ingredient, items: Map<ItemId, Item>)
 }
 
 function allergensText(allergens: RecipeAllergens): string {
+  if (noIngredients(allergens)) return t("recipe.allergensNoIngredients");
   if (allergens.kind === "unknown") {
     const count = String(allergens.unresolved);
     const unknown = t(allergens.unresolved === 1 ? "recipe.allergensUnknown" : "recipe.allergensUnknownMany", {

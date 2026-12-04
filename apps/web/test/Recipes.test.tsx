@@ -5,6 +5,7 @@ import {
   normaliseItemName,
   type Recipe,
   type RecipeSummary,
+  recipeAllergens,
   STORE_SECTIONS,
   type UnresolvedGroup,
 } from "@mise/domain";
@@ -156,8 +157,12 @@ function fakeClient(stored: Recipe[], { online = true, home = household, held = 
           return { ok: true, value: ITEMS };
         case "list_unresolved_ingredients":
           return { ok: true, value: unresolvedGroups(recipes) };
-        case "list_suggestions":
         case "list_drafts":
+          return {
+            ok: true,
+            value: recipes.filter((recipe) => recipe.draft).map((recipe) => ({ recipe, duplicateOf: [] })),
+          };
+        case "list_suggestions":
         case "list_import_flags":
         case "list_untagged_recipes":
           return { ok: true, value: [] };
@@ -268,6 +273,76 @@ test("a Recipe marks its Unresolved lines, not the Items the others map to, and 
 
   expect(await screen.findByText("Household · Resolve Ingredients")).toBeTruthy();
   expect(await screen.findByRole("article", { name: "Bread" })).toBeTruthy();
+});
+
+/** A Recipe with no Ingredients, its Allergens as the household derives them from none (ADR 0034). */
+const soup: Recipe = { ...rice, id: 6, title: "Mystery soup", ingredients: [], allergens: recipeAllergens([]) };
+/** A link-only Draft: a link Mise couldn't read, so no Ingredients and no Steps. */
+const dumplings: Recipe = { ...soup, id: 4, title: "Grandma's dumplings", steps: [], draft: true };
+
+test("a Recipe with no Ingredients has Allergens unknown, never No Allergens, and Add them opens its edit view", async () => {
+  const user = userEvent.setup();
+  const { client } = fakeClient([soup]);
+  await openRecipes(client);
+
+  const row = await screen.findByRole("button", { name: "Mystery soup" });
+  expect(within(row).getByText("Allergens unknown").classList.contains("chip-amber")).toBe(true);
+  expect(within(row).getByText("Allergens unknown: it has no Ingredients yet.")).toBeTruthy();
+  await user.click(row);
+
+  await screen.findByRole("heading", { level: 1, name: "Mystery soup" });
+  expect(screen.queryByText("No Allergens.")).toBeNull();
+  const banner = screen.getByText("Allergens unknown: it has no Ingredients yet.").closest(".banner") as HTMLElement;
+  expect(banner.classList.contains("banner-amber")).toBe(true);
+  expect(within(banner).queryByRole("button", { name: "Resolve them" })).toBeNull();
+  await user.click(within(banner).getByRole("button", { name: "Add them" }));
+
+  const title = await screen.findByRole("heading", { level: 1, name: "Mystery soup" });
+  expect(title.closest(".page-heading")?.querySelector(".overline")?.textContent).toBe("Edit Recipe");
+  expect(screen.getByRole("textbox", { name: /Ingredients/ })).toBeTruthy();
+});
+
+test("a Draft's page says it's a Draft, and Review it opens Review at that Draft", async () => {
+  const user = userEvent.setup();
+  const scrolled = watchScrolling();
+  const other: Recipe = { ...dumplings, id: 7, title: "Aunt May's pie" };
+  window.history.replaceState(null, "", `/?recipe=${dumplings.id}`);
+  onTestFinished(() => window.history.replaceState(null, "", "/"));
+  render(() => <App client={fakeClient([other, dumplings]).client} />);
+
+  const title = await screen.findByRole("heading", { level: 1, name: "Grandma's dumplings" });
+  expect(title.closest(".page-heading")?.querySelector(".overline")?.textContent).toBe("Draft");
+  const banner = screen
+    .getByText("That Recipe is a Draft: accept it on the Review screen to plan it.")
+    .closest(".banner") as HTMLElement;
+  expect(banner.classList.contains("banner-plum")).toBe(true);
+  // Under the title, before the Allergens.
+  const allergens = screen.getByText("Allergens unknown: it has no Ingredients yet.");
+  expect(title.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(banner.compareDocumentPosition(allergens) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Plan it" })).toBeNull();
+  await user.click(within(banner).getByRole("button", { name: "Review it" }));
+
+  expect(await screen.findByText("Household · Review")).toBeTruthy();
+  const draft = await screen.findByRole("article", { name: "Grandma's dumplings" });
+  await waitFor(() => expect(document.activeElement).toBe(draft));
+  expect(scrolled).toContain(draft);
+  expect(scrolled).not.toContain(screen.getByRole("article", { name: "Aunt May's pie" }));
+});
+
+test("a Draft's Add them opens Review at that Draft, where its Ingredients are added", async () => {
+  const user = userEvent.setup();
+  window.history.replaceState(null, "", `/?recipe=${dumplings.id}`);
+  onTestFinished(() => window.history.replaceState(null, "", "/"));
+  render(() => <App client={fakeClient([dumplings]).client} />);
+
+  await screen.findByRole("heading", { level: 1, name: "Grandma's dumplings" });
+  const banner = screen.getByText("Allergens unknown: it has no Ingredients yet.").closest(".banner") as HTMLElement;
+  await user.click(within(banner).getByRole("button", { name: "Add them" }));
+
+  expect(await screen.findByText("Household · Review")).toBeTruthy();
+  const draft = await screen.findByRole("article", { name: "Grandma's dumplings" });
+  await waitFor(() => expect(document.activeElement).toBe(draft));
 });
 
 test("tapping an Unresolved chip opens Resolve Ingredients with that Ingredient in view", async () => {

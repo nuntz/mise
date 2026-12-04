@@ -6,6 +6,7 @@ import {
   parseIngredient,
   type Recipe,
   type RecipeSummary,
+  recipeAllergens,
   type Slot,
   STORE_SECTIONS,
   type Staple,
@@ -1404,6 +1405,43 @@ test.each([
     expect(within(sheet).getByRole("alert").textContent).toContain(line);
   },
 );
+
+test("a Recipe chosen with no Ingredients is refused saying it has none yet, not that some are Unresolved (ADR 0034)", async () => {
+  const { client } = fakeClient({
+    search_recipes: () => ({ ok: true, value: [{ ...curry, allergens: recipeAllergens([]) }] }),
+    set_slot: () => ({
+      ok: false,
+      error: {
+        code: "constraint_conflict",
+        message: "Refused",
+        conflicts: [
+          {
+            date: "2026-10-26",
+            meal: "dinner",
+            who: "guests",
+            allergen: "milk",
+            constraint: "allergy",
+            cause: "unknown",
+          },
+        ],
+      },
+    }),
+  });
+  const user = userEvent.setup();
+  render(() => <App client={client} />);
+  const monday = await screen.findByRole("region", { name: "Monday, October 26" });
+
+  await user.click(within(monday).getByRole("button", { name: "Choose a dinner" }));
+  const form = within(monday).getByRole("form", { name: "Dinner" });
+  await user.selectOptions(within(form).getByRole("combobox", { name: "What" }), "A Recipe");
+  await chooseRecipe(user, form, "Curry");
+  await user.click(within(form).getByRole("button", { name: "Save" }));
+
+  const sheet = await screen.findByRole("dialog", { name: "The Guests may not be able to eat this" });
+  expect(within(sheet).getByRole("alert").textContent).toContain(
+    "Maybe not safe for the Guests (Milk, Allergy): Curry has no Ingredients yet, so its Allergens are unknown.",
+  );
+});
 
 test("who's eating for a day is refused and overridden the same way", async () => {
   const { client, calls } = fakeClient({
