@@ -92,10 +92,11 @@ type KitchenRecipe = { id: RecipeId; servings?: number; slot?: SlotKey };
 /**
  * What a link opens: a Recipe, next Week, the pantry check, or one of the Household's settings.
  * Calendar events and notifications link here, a Recipe's Unresolved lines link to Resolve
- * Ingredients at their group (`at`), and a Draft's page to Review at that Draft (`draft`).
+ * Ingredients at their group (`at`), and a Draft's page to Review at that Draft (`draft`). An Override
+ * sheet's Add them opens a Recipe at where its Ingredients are added (`addIngredients`).
  */
 type Opening =
-  | { page: "recipes"; recipe: RecipeId }
+  | { page: "recipes"; recipe: RecipeId; addIngredients?: true }
   | { page: "week"; next: true }
   | { page: "pantry" }
   | { page: "household"; setting: Setting; at?: string; draft?: RecipeId };
@@ -145,7 +146,7 @@ export function App(props: { client: MiseClient; voice?: OpenVoice; updates?: Up
   const [page, setPage] = createSignal<Page>(opening()?.page ?? "week");
   const openedRecipe = () => {
     const opened = opening();
-    return opened?.page === "recipes" ? opened.recipe : undefined;
+    return opened?.page === "recipes" ? opened : undefined;
   };
   const openedNextWeek = () => {
     const opened = opening();
@@ -240,6 +241,12 @@ export function App(props: { client: MiseClient; voice?: OpenVoice; updates?: Up
     setPage("household");
     window.scrollTo?.({ top: 0 });
   };
+  // Where the Recipe `recipe`'s Ingredients are added, as its page's Add them opens it.
+  const addIngredients = (recipe: RecipeId) => {
+    setOpening({ page: "recipes", recipe, addIngredients: true });
+    setPage("recipes");
+    window.scrollTo?.({ top: 0 });
+  };
 
   return (
     <Switch>
@@ -330,6 +337,7 @@ export function App(props: { client: MiseClient; voice?: OpenVoice; updates?: Up
                       household={household()}
                       online={online()}
                       onCook={cook}
+                      allergenFixes={{ onResolve: resolve, onAddIngredients: addIngredients }}
                       onWeekShown={setWeekShown}
                       openNext={openedNextWeek()}
                       banner={
@@ -364,7 +372,8 @@ export function App(props: { client: MiseClient; voice?: OpenVoice; updates?: Up
                       client={props.client}
                       household={household()}
                       online={online()}
-                      open={openedRecipe()}
+                      open={openedRecipe()?.recipe}
+                      addIngredients={openedRecipe()?.addIngredients}
                       onCook={cook}
                       onResolve={resolve}
                       onReview={review}

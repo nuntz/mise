@@ -1253,12 +1253,19 @@ test("a dinner with two Conflicts nobody has overridden is flagged for each, and
   });
   render(() => <App client={client} />);
 
-  const cardChips = (day: HTMLElement) =>
-    [...day.querySelectorAll(".slot-day .chip-warn")].map((chip) => chip.textContent);
   const monday = await screen.findByRole("region", { name: "Monday, October 26" });
   const tuesday = screen.getByRole("region", { name: "Tuesday, October 27" });
-  expect(cardChips(monday)).toEqual(["Robin · Peanut", "Alex · Milk"]);
-  expect(cardChips(tuesday)).toEqual(["Alex · Milk"]);
+  // A chip each, read out as its own sentence rather than as "Robin · Peanut".
+  const said = (day: HTMLElement) =>
+    within(day)
+      .queryAllByText(/safe here for/)
+      .map((each) => each.textContent);
+  expect(said(monday)).toEqual(["Not safe here for Robin (Peanut)", "Not safe here for Alex (Milk)"]);
+  expect(said(tuesday)).toEqual(["Not safe here for Alex (Milk)"]);
+  expect(within(monday).getByText("Robin · Peanut").getAttribute("aria-hidden")).toBe("true");
+  expect(within(monday).getByText("Alex · Milk").getAttribute("aria-hidden")).toBe("true");
+  expect(within(tuesday).getByText("Alex · Milk").getAttribute("aria-hidden")).toBe("true");
+  expect(within(tuesday).queryByText("Robin · Peanut")).toBeNull();
 });
 
 test("a Recipe opened over the Week shows its Slot's Conflicts first, overridden ones with their reason", async () => {
@@ -1502,6 +1509,82 @@ test("a dinner kept with no Ingredients is refused saying it has none yet, when 
   );
 });
 
+/** The Household's lists, empty but for the Unresolved `groups`, as Resolve Ingredients and its index read them. */
+const householdLists = (groups: string[] = []): Record<string, Answer> => ({
+  get_caller: () => ({ ok: true, value: null }),
+  list_unresolved_ingredients: () => ({
+    ok: true,
+    value: groups.map((text) => ({ text, count: 1, lines: [text], recipes: [{ id: 1, title: "Pasta" }] })),
+  }),
+  list_suggestions: () => ({ ok: true, value: [] }),
+  list_drafts: () => ({ ok: true, value: [] }),
+  list_import_flags: () => ({ ok: true, value: [] }),
+  list_untagged_recipes: () => ({ ok: true, value: [] }),
+});
+
+test("a Slot form refused for Allergens unknown offers Resolve them, which opens Resolve Ingredients at the Recipe's first Unresolved line, saving nothing", async () => {
+  const week = emptyWeek("2026-10-26");
+  Object.assign(week.slots[5] as Slot, {
+    kind: "recipe",
+    recipe: {
+      id: 1,
+      title: "Pasta",
+      baseServings: 4,
+      photoKey: null,
+      readyMade: false,
+      allergens: { kind: "unknown", atLeast: [], unresolved: 2 },
+    },
+    guests: 1,
+  });
+  // Tahini comes first in the Recipe, after the gochugaru in Resolve Ingredients' own order.
+  const unresolved = (raw: string, name: string) => ({ ...parseIngredient(raw), name, item: null });
+  const { client, calls } = fakeClient({
+    ...householdLists(["gochugaru", "tahini"]),
+    get_week: (input) => (input.date ? undefined : { ok: true, value: week }),
+    get_recipe: () => ({
+      ok: true,
+      value: {
+        ...pastaRecipe,
+        ingredients: [
+          parseIngredient("200 g spaghetti"),
+          unresolved("2 tbsp tahini", "tahini"),
+          unresolved("1 tsp gochugaru", "gochugaru"),
+        ],
+      },
+    }),
+    set_slot: () => ({
+      ok: false,
+      error: {
+        code: "constraint_conflict",
+        message: "Refused",
+        conflicts: [{ date: "2026-10-27", meal: "dinner", ...guestsMilkUnknown }],
+      },
+    }),
+  });
+  const user = userEvent.setup();
+  render(() => <App client={client} />);
+  const tuesday = await screen.findByRole("region", { name: "Tuesday, October 27" });
+  await user.click(within(tuesday).getByRole("button", { name: "Pasta" }));
+  await user.click(
+    within(await screen.findByRole("dialog", { name: "Pasta" })).getByRole("button", { name: "Edit dinner" }),
+  );
+  const form = within(tuesday).getByRole("form", { name: "Dinner" });
+  await user.type(within(form).getByRole("textbox", { name: "Note" }), "Extra bread");
+  await user.click(within(form).getByRole("button", { name: "Save" }));
+
+  const sheet = await screen.findByRole("dialog", { name: "The Guests may not be able to eat this" });
+  expect(within(sheet).queryByRole("button", { name: "Add them" })).toBeNull();
+  expect(primaries(sheet)).toEqual(["Change it"]);
+  await user.click(within(within(sheet).getByRole("alert")).getByRole("button", { name: "Resolve them" }));
+
+  expect(await screen.findByText("Household · Resolve Ingredients")).toBeTruthy();
+  const group = await screen.findByRole("article", { name: "Tahini" });
+  await waitFor(() => expect(document.activeElement).toBe(group));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  // Only the change refused was sent: nothing saved anyway.
+  expect(calls.filter((call) => call.name.startsWith("set_")).map((call) => call.input.overrides)).toEqual([undefined]);
+});
+
 test("who's eating for a day is refused and overridden the same way", async () => {
   const { client, calls } = fakeClient({
     set_diners: (input) =>
@@ -1580,6 +1663,44 @@ test("who's eating refused for a dinner with no Ingredients says it has none yet
   expect(within(sheet).getByRole("alert").textContent).toContain(
     "Dinner: Maybe not safe for Robin (Peanut, Allergy): Soup has no Ingredients yet, so its Allergens are unknown.",
   );
+});
+
+test("who's eating refused for a dinner with no Ingredients offers Add them, which opens the Recipe's edit view at its heading, saving nothing", async () => {
+  const soup: Recipe = { ...pastaRecipe, id: 5, title: "Soup", ingredients: [], allergens: recipeAllergens([]) };
+  const { client, calls } = fakeClient({
+    get_week: (input) => (input.date ? undefined : { ok: true, value: soupTuesday() }),
+    get_recipe: () => ({ ok: true, value: soup }),
+    set_diners: () => ({
+      ok: false,
+      error: {
+        code: "constraint_conflict",
+        message: "Refused",
+        conflicts: [{ date: "2026-10-27", meal: "dinner", ...robinsPeanut, cause: "unknown" }],
+      },
+    }),
+  });
+  const user = userEvent.setup();
+  render(() => <App client={client} />);
+  const tuesday = await screen.findByRole("region", { name: "Tuesday, October 27" });
+
+  await user.click(within(tuesday).getByRole("button", { name: "3 eating" }));
+  const form = screen.getByRole("dialog", { name: "Who's eating" });
+  await user.click(within(form).getByRole("checkbox", { name: "Everyone" }));
+  await user.click(within(form).getByRole("checkbox", { name: "Alex" }));
+  await user.click(within(form).getByRole("button", { name: "Save" }));
+
+  const sheet = await within(form).findByRole("dialog", { name: "Robin may not be able to eat this" });
+  expect(within(sheet).queryByRole("button", { name: "Resolve them" })).toBeNull();
+  expect(primaries(sheet)).toEqual(["Change it"]);
+  await user.click(within(within(sheet).getByRole("alert")).getByRole("button", { name: "Add them" }));
+
+  const title = await screen.findByRole("heading", { level: 1, name: "Soup" });
+  expect(screen.getByText("Edit Recipe").nextElementSibling).toBe(title);
+  expect(screen.getByRole("textbox", { name: /Ingredients/ })).toBeTruthy();
+  await waitFor(() => expect(document.activeElement).toBe(title));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  // Only the change refused was sent: nothing saved anyway.
+  expect(calls.filter((call) => call.name.startsWith("set_")).map((call) => call.input.overrides)).toEqual([undefined]);
 });
 
 test("changing the Slot after a refusal takes the warning away, and its reasons with it", async () => {

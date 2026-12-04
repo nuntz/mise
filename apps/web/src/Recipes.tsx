@@ -12,7 +12,7 @@ import {
   type RecipeSummary,
   type Recurrence,
 } from "@mise/domain";
-import { createEffect, createSignal, createUniqueId, For, Match, on, onCleanup, Show, Switch } from "solid-js";
+import { createEffect, createSignal, createUniqueId, For, Match, on, onCleanup, onMount, Show, Switch } from "solid-js";
 import { createConfirm } from "./ConfirmSheet";
 import type { MiseClient } from "./client";
 import { errorText } from "./errors";
@@ -29,17 +29,21 @@ import { RecipeForm } from "./RecipeForm";
 
 type View =
   | { kind: "list" }
-  | { kind: "recipe"; id: RecipeId }
+  | { kind: "recipe"; id: RecipeId; addIngredients?: boolean }
   | { kind: "new" }
   | { kind: "readyMade" }
   | { kind: "edit"; recipe: Recipe };
 
-/** Recipes: list and search them, view one, create and edit them. Opens on the list, or on the Recipe `open`. */
+/**
+ * Recipes: list and search them, view one, create and edit them. Opens on the list, or on the Recipe
+ * `open`, going on to where its Ingredients are added when `addIngredients`.
+ */
 export function RecipesPage(props: {
   client: MiseClient;
   household: WeekHousehold;
   online: boolean;
   open?: RecipeId;
+  addIngredients?: boolean;
   onCook: (recipe: RecipeId) => void;
   /** Opens Resolve Ingredients, at the Unresolved group `text` when given. */
   onResolve: (text?: string) => void;
@@ -52,7 +56,9 @@ export function RecipesPage(props: {
   /** Told the Recipe whose page shows, or none, as that changes: the chat says it was opened there. */
   onRecipeShown?: (id: RecipeId | undefined) => void;
 }) {
-  const [view, setView] = createSignal<View>(props.open ? { kind: "recipe", id: props.open } : { kind: "list" });
+  const [view, setView] = createSignal<View>(
+    props.open ? { kind: "recipe", id: props.open, addIngredients: props.addIngredients } : { kind: "list" },
+  );
   createEffect(() => {
     const shown = view();
     props.onRecipeShown?.(shown.kind === "recipe" ? shown.id : undefined);
@@ -103,6 +109,7 @@ export function RecipesPage(props: {
               household={props.household}
               online={props.online}
               id={open().id}
+              addIngredients={open().addIngredients}
               onBack={list}
               onCook={props.onCook}
               onResolve={props.onResolve}
@@ -462,6 +469,9 @@ function RecipeEdit(props: {
   const [error, setError] = createSignal<string>();
   const [busy, setBusy] = createSignal(false);
   const deleteReasonId = createUniqueId();
+  // The page under it is gone: the focus starts again at the edit view's heading, not lost to the page.
+  let heading: HTMLHeadingElement | undefined;
+  onMount(() => heading?.focus());
 
   const confirm = createConfirm();
   const remove = async () => {
@@ -490,7 +500,9 @@ function RecipeEdit(props: {
       <BackLink onBack={() => props.onSaved(props.recipe)} />
       <div class="page-heading">
         <p class="overline">{t("recipe.edit")}</p>
-        <h1>{props.recipe.title}</h1>
+        <h1 ref={heading} tabIndex={-1}>
+          {props.recipe.title}
+        </h1>
       </div>
       <Show when={props.recipe.photoKey}>
         {(key) => (
@@ -534,6 +546,8 @@ function RecipeDetail(props: {
   household: WeekHousehold;
   online: boolean;
   id: RecipeId;
+  /** Once the Recipe has loaded, goes on to where its Ingredients are added, as its Add them does. */
+  addIngredients?: boolean;
   onBack: () => void;
   onCook: (recipe: RecipeId) => void;
   onResolve: (text?: string) => void;
@@ -547,6 +561,12 @@ function RecipeDetail(props: {
   // Where it's planned, and what each day it could go on holds now.
   const [weeks, weeksFailed] = createPlanWeeks(props.client);
 
+  // Where Ingredients are added: a Draft's on Review, where it is accepted; a Recipe's in its edit view.
+  const addIngredients = (recipe: Recipe) => (recipe.draft ? props.onReview(recipe.id) : props.onEdit(recipe));
+  // Asked to go there, it goes with the Recipe as loaded now, not as kept on this device; once only. If
+  // the load fails, the page stays, saying so, with its own Add them.
+  let adding = props.addIngredients;
+
   keepFresh(
     props.client,
     ["recipes"],
@@ -557,12 +577,14 @@ function RecipeDetail(props: {
         saveRecipe(result.value);
       }
       setError(result.ok ? undefined : errorText(result.error, "recipe"));
+      if (adding && result.ok) addIngredients(result.value);
+      adding = false;
     },
-    () => setError(t("app.error")),
+    () => {
+      setError(t("app.error"));
+      adding = false;
+    },
   );
-
-  // Where Ingredients are added: a Draft's on Review, where it is accepted; a Recipe's in its edit view.
-  const addIngredients = (recipe: Recipe) => (recipe.draft ? props.onReview(recipe.id) : props.onEdit(recipe));
 
   // What became of the last photo chosen, said beside its button rather than at the page's top, a few
   // screenfuls up; on success the change notice refetches the Recipe, with its new photo.
@@ -621,15 +643,6 @@ function RecipeDetail(props: {
                   .join(" · ")}
               </p>
             </div>
-            {/* Why a Draft has no Plan it, and where it is accepted: what the page is, before what it holds. */}
-            <Show when={current().draft}>
-              <div class="banner banner-plum banner-nowrap">
-                <p>{t("recipe.draft")}</p>
-                <button type="button" onClick={() => props.onReview(current().id)}>
-                  {t("recipe.reviewIt")}
-                </button>
-              </div>
-            </Show>
             {/* Its Allergens straight under the title, before anything else is read: whether it's safe comes first. */}
             <Show
               when={current().allergens.kind === "unknown"}
@@ -641,7 +654,8 @@ function RecipeDetail(props: {
                 <Show
                   when={noIngredients(current().allergens)}
                   fallback={
-                    <button type="button" onClick={() => props.onResolve()}>
+                    // At its first Unresolved line, as Plan it's Override sheet opens it.
+                    <button type="button" onClick={() => props.onResolve(firstUnresolved(current()))}>
                       {t("recipe.resolveThem")}
                     </button>
                   }
@@ -650,6 +664,15 @@ function RecipeDetail(props: {
                     {t("recipe.addThem")}
                   </button>
                 </Show>
+              </div>
+            </Show>
+            {/* Why a Draft has no Plan it, and where it is accepted; the overline names it a Draft already. */}
+            <Show when={current().draft}>
+              <div class="banner banner-plum banner-nowrap">
+                <p>{t("recipe.draft")}</p>
+                <button type="button" onClick={() => props.onReview(current().id)}>
+                  {t("recipe.reviewIt")}
+                </button>
               </div>
             </Show>
             {/* None at all, no row: an empty one would double the gap under the Allergens. */}
@@ -783,6 +806,12 @@ function photoStatusText(status: "uploading" | "saved" | "failed" | undefined): 
   if (status === "saved") return t("recipe.photoSaved");
   if (status === "failed") return t("recipe.photoFailed");
   return "";
+}
+
+/** The Unresolved group of a Recipe's first Unresolved line, where Resolve Ingredients opens for it. */
+export function firstUnresolved(recipe: Pick<Recipe, "ingredients">): string | undefined {
+  const first = recipe.ingredients.find((ingredient) => ingredient.item === null);
+  return first && normaliseItemName(first.name);
 }
 
 /** The Item a line resolved to (its key until the Items load), or that it is Unresolved. */

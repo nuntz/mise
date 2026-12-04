@@ -319,9 +319,19 @@ test("a Recipe row with Unresolved Ingredients shows an amber Allergens unknown 
   expect(within(known).getByText("No Allergens.")).toBeTruthy();
 });
 
-test("a Recipe marks its Unresolved lines, not the Items the others map to, and its Allergens unknown banner leads to resolving them", async () => {
+test("a Recipe marks its Unresolved lines, not the Items the others map to, and its Allergens unknown banner leads to resolving its first", async () => {
   const user = userEvent.setup();
-  const { client } = fakeClient([toast, rice]);
+  // Another Recipe's Unresolved line comes first in Resolve Ingredients, which opens at Toast's, not its top.
+  const caesar: Recipe = {
+    ...rice,
+    id: 3,
+    title: "Caesar salad",
+    ingredients: [
+      { raw: "4 anchovy", amount: { min: 4, max: 4 }, unit: null, name: "anchovy", note: null, item: null },
+    ],
+    allergens: { kind: "unknown", atLeast: [], unresolved: 1 },
+  };
+  const { client } = fakeClient([toast, rice, caesar]);
   await openRecipes(client);
 
   await user.click(await screen.findByRole("button", { name: "Toast" }));
@@ -337,7 +347,11 @@ test("a Recipe marks its Unresolved lines, not the Items the others map to, and 
   await user.click(within(banner).getByRole("button", { name: "Resolve them" }));
 
   expect(await screen.findByText("Household · Resolve Ingredients")).toBeTruthy();
-  expect(await screen.findByRole("article", { name: "Bread" })).toBeTruthy();
+  const bread = await screen.findByRole("article", { name: "Bread" });
+  expect(screen.getByRole("article", { name: "Anchovy" }).compareDocumentPosition(bread)).toBe(
+    Node.DOCUMENT_POSITION_FOLLOWING,
+  );
+  await waitFor(() => expect(document.activeElement).toBe(bread));
 });
 
 /** A Recipe with no Ingredients, its Allergens as the household derives them from none (ADR 0034). */
@@ -363,8 +377,10 @@ test("a Recipe with no Ingredients has Allergens unknown, never No Allergens, an
   await user.click(within(banner).getByRole("button", { name: "Add them" }));
 
   const title = await screen.findByRole("heading", { level: 1, name: "Mystery soup" });
-  expect(title.closest(".page-heading")?.querySelector(".overline")?.textContent).toBe("Edit Recipe");
+  expect(screen.getByText("Edit Recipe").nextElementSibling).toBe(title);
   expect(screen.getByRole("textbox", { name: /Ingredients/ })).toBeTruthy();
+  // The banner's button went with the page: the focus starts again at the edit view's heading.
+  expect(document.activeElement).toBe(title);
 });
 
 test("a Draft's page says it's a Draft, and Review it opens Review at that Draft", async () => {
@@ -376,15 +392,18 @@ test("a Draft's page says it's a Draft, and Review it opens Review at that Draft
   render(() => <App client={fakeClient([other, dumplings]).client} />);
 
   const title = await screen.findByRole("heading", { level: 1, name: "Grandma's dumplings" });
-  expect(title.closest(".page-heading")?.querySelector(".overline")?.textContent).toBe("Draft");
+  // The overline over the title names it a Draft.
+  expect(screen.getByText("Draft").nextElementSibling).toBe(title);
   const banner = screen
     .getByText("That Recipe is a Draft: accept it on the Review screen to plan it.")
     .closest(".banner") as HTMLElement;
   expect(banner.classList.contains("banner-plum")).toBe(true);
-  // Under the title, before the Allergens.
-  const allergens = screen.getByText("Allergens unknown: it has no Ingredients yet.");
-  expect(title.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(banner.compareDocumentPosition(allergens) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  // Its Allergens straight under the title's meta line, whether it's safe first; then the banner.
+  const meta = screen.getByText("Serves 2 · 5 minutes");
+  expect(meta.previousElementSibling).toBe(title);
+  const allergens = screen.getByText("Allergens unknown: it has no Ingredients yet.").parentElement;
+  expect(meta.parentElement?.nextElementSibling).toBe(allergens);
+  expect(allergens?.nextElementSibling).toBe(banner);
   expect(screen.queryByRole("button", { name: "Plan it" })).toBeNull();
   await user.click(within(banner).getByRole("button", { name: "Review it" }));
 
@@ -857,15 +876,19 @@ test("each Recipe form starts with All Recipes, which leaves it without saving, 
   expect(calls.map((call) => call.name)).not.toContain("update_recipe");
 });
 
-test("a Recipe's edit view says so over its title, which its page doesn't", async () => {
+test("a Recipe's edit view says so over its title, which its page doesn't, and opens with the focus on its heading", async () => {
   const user = userEvent.setup();
   await openRecipes(fakeClient([toast]).client);
   await user.click(await screen.findByRole("button", { name: "Toast" }));
-  const overline = (title: HTMLElement) => title.closest(".page-heading")?.querySelector(".overline")?.textContent;
+  // The line over the title, by its text.
+  const overline = (title: HTMLElement) => title.previousElementSibling?.textContent;
   expect(overline(await screen.findByRole("heading", { level: 1, name: "Toast" }))).toBe("Recipe");
 
   await user.click(screen.getByRole("button", { name: "Edit Recipe" }));
-  expect(overline(screen.getByRole("heading", { level: 1, name: "Toast" }))).toBe("Edit Recipe");
+  const title = screen.getByRole("heading", { level: 1, name: "Toast" });
+  expect(overline(title)).toBe("Edit Recipe");
+  // Edit Recipe went with the page: the focus starts again at the edit view's heading.
+  expect(document.activeElement).toBe(title);
 });
 
 test("a Ready-made product naming a weighed Item is a caution, in amber, not warn", async () => {

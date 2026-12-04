@@ -701,8 +701,10 @@ test("a refusal for a Recipe with no Ingredients offers Add them, which opens it
   await user.click(within(banner).getByRole("button", { name: "Add them" }));
 
   const title = await screen.findByRole("heading", { level: 1, name: "Sesame noodles" });
-  expect(title.closest(".page-heading")?.querySelector(".overline")?.textContent).toBe("Edit Recipe");
+  expect(screen.getByText("Edit Recipe").nextElementSibling).toBe(title);
   expect(screen.getByRole("textbox", { name: /Ingredients/ })).toBeTruthy();
+  // The sheet and the page under it went: the focus starts again at the edit view's heading.
+  expect(document.activeElement).toBe(title);
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(slotSets(fake.calls)).toEqual([{ date: "2026-11-12", meal: "dinner", kind: "recipe", recipeId: 7 }]);
 });

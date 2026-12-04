@@ -6,7 +6,6 @@ import {
   type Meal,
   nextWeekStart,
   noIngredients,
-  normaliseItemName,
   type Override,
   type Recipe,
   type RecipeId,
@@ -22,6 +21,7 @@ import { Icon } from "./icons";
 import { t } from "./messages";
 import { NeedsConnection } from "./NeedsConnection";
 import { type WeekHousehold as Household, marksPencilled, PencilledChip } from "./Proposal";
+import { firstUnresolved } from "./Recipes";
 import { Sheet } from "./Sheet";
 import {
   ConflictOverrides,
@@ -272,11 +272,7 @@ function PlanSheet(props: {
     };
     if (noIngredients(props.recipe.allergens))
       return { label: t("recipe.addThem"), onFix: leave(props.onAddIngredients) };
-    const first = props.recipe.ingredients.find((ingredient) => ingredient.item === null);
-    return {
-      label: t("recipe.resolveThem"),
-      onFix: leave(() => props.onResolve(first && normaliseItemName(first.name))),
-    };
+    return { label: t("recipe.resolveThem"), onFix: leave(() => props.onResolve(firstUnresolved(props.recipe))) };
   };
 
   const titleId = createUniqueId();

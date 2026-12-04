@@ -72,7 +72,7 @@ import {
 } from "./Proposal";
 import { RecipePicker } from "./RecipePicker";
 import { RecipeSheet } from "./RecipeSheet";
-import { ReadyMadeChip, type RecipeFlag } from "./Recipes";
+import { firstUnresolved, ReadyMadeChip, type RecipeFlag } from "./Recipes";
 import { Sheet, SheetFoot } from "./Sheet";
 
 /** Which Slot of the Week: its day and meal. */
@@ -93,6 +93,8 @@ export function WeekPage(props: {
   household: Household;
   online: boolean;
   onCook: (recipe: RecipeId, servings: number, slot: SlotKey) => void;
+  /** Where an Override sheet's Resolve them and Add them go. */
+  allergenFixes: AllergenFixes;
   /** Told the start of the Week shown, or undefined while none is. */
   onWeekShown?: (start: LocalDate | undefined) => void;
   /** Opens on next Week, once the current one has said when that starts, as a notification's link asks. */
@@ -298,6 +300,7 @@ export function WeekPage(props: {
                     readOnly={readOnly()}
                     onCook={props.onCook}
                     onOpen={open}
+                    allergenFixes={props.allergenFixes}
                     editing={editing()}
                     onEdit={edit}
                     week={shown()}
@@ -422,6 +425,7 @@ function Day(props: {
   readOnly: boolean;
   onCook: (recipe: RecipeId, servings: number, slot: SlotKey) => void;
   onOpen: (slot: Slot, rate?: boolean) => void;
+  allergenFixes: AllergenFixes;
   editing: SlotKey | undefined;
   onEdit: (slot: SlotKey, editing: boolean) => void;
   /** The Week the day is in. */
@@ -451,6 +455,7 @@ function Day(props: {
       readOnly={props.readOnly}
       onCook={props.onCook}
       onOpen={props.onOpen}
+      allergenFixes={props.allergenFixes}
       editing={isEditing(meal)}
       onEdit={(editing) => props.onEdit({ date: props.date, meal }, editing)}
       week={props.week}
@@ -525,6 +530,7 @@ function Day(props: {
           date={props.date}
           day={dayLabel(props.date, props.household.locale, props.today)}
           slots={props.slots}
+          allergenFixes={props.allergenFixes}
           onDone={() => {
             setEditingDiners(false);
             dinersButton?.focus();
@@ -554,6 +560,7 @@ function SlotView(props: {
   readOnly: boolean;
   onCook: (recipe: RecipeId, servings: number, slot: SlotKey) => void;
   onOpen: (slot: Slot, rate?: boolean) => void;
+  allergenFixes: AllergenFixes;
   editing: boolean;
   onEdit: (editing: boolean) => void;
   /** The Week the Slot is in. */
@@ -561,11 +568,11 @@ function SlotView(props: {
   prominent?: boolean;
 }) {
   const meal = () => t(`meal.${props.slot.meal}`);
-  // Each Conflict nobody has overridden flags the dinner: "Robin · Peanut".
+  // Each Conflict nobody has overridden flags the dinner: "Robin · Peanut", said as a sentence.
   const flags = () =>
     props.slot.conflicts
       .filter((conflict) => conflict.override === null)
-      .map((conflict) => conflictChip(conflict, props.household));
+      .map((conflict) => conflictFlag(conflict, props.household));
   const pencilled = () => marksPencilled(props.slot);
   const keepable = () => !props.readOnly && isKeepable(props.slot);
   // A Slot whose title opens a Recipe's sheet: why Mise pencilled it is said there.
@@ -644,6 +651,7 @@ function SlotView(props: {
         slot={props.slot}
         week={props.week}
         day={props.day}
+        allergenFixes={props.allergenFixes}
         onDone={() => props.onEdit(false)}
       />
     </Show>
@@ -691,7 +699,16 @@ function SlotView(props: {
               <Show when={props.slot.cookedAt && !rated()}>
                 <CookedChip />
               </Show>
-              <For each={flags()}>{(shown) => <span class="chip chip-warn">{shown}</span>}</For>
+              <For each={flags()}>
+                {(flag) => (
+                  <>
+                    <span class="chip chip-warn" aria-hidden="true">
+                      {flag.chip}
+                    </span>
+                    <span class="visually-hidden">{flag.description}</span>
+                  </>
+                )}
+              </For>
             </p>
             <DishTitle slot={props.slot} onOpen={props.onOpen} pencilled={pencilled()} />
             {meta()}
@@ -1099,6 +1116,7 @@ function SlotForm(props: {
   week: Week;
   /** The day as the card says it, such as "Tonight · Mon 26". */
   day: string;
+  allergenFixes: AllergenFixes;
   onDone: () => void;
 }) {
   const { slot } = props;
@@ -1243,7 +1261,9 @@ function SlotForm(props: {
     }
   };
 
-  const recipeTitle = () => (kind() === "leftovers" ? (chosenLink()?.recipe?.title ?? "") : (recipe()?.title ?? ""));
+  // The Recipe the Slot holds as the form has it: the one chosen, or the one its Leftovers are of.
+  const held = () => (kind() === "leftovers" ? chosenLink()?.recipe : kind() === "recipe" ? recipe() : undefined);
+  const recipeTitle = () => held()?.title ?? "";
   const choiceText = (choice: LeftoversChoice) =>
     t(`slot.leftoversOfOption.${choice.meal}`, {
       day: formatDate(choice.date, props.household.locale, { weekday: "long" }),
@@ -1272,13 +1292,7 @@ function SlotForm(props: {
       guestConstraints: constraintsOf(guestConstraints()).filter((each) => Constraint.safeParse(each).success),
       slot,
     });
-    return conflicts.map((conflict) => ({
-      chip: conflictChip(conflict, props.household),
-      description: t(
-        conflict.cause === "contains" ? "slot.recipeUnsafe" : "slot.recipeUnsafeMaybe",
-        conflictParams(conflict, props.household),
-      ),
-    }));
+    return conflicts.map((conflict) => conflictFlag(conflict, props.household));
   };
   const stepGuests = (by: number) => changing(setGuests)(String(Math.min(50, Math.max(0, guestCount() + by))));
 
@@ -1442,14 +1456,7 @@ function SlotForm(props: {
           <ConflictOverrides
             household={props.household}
             conflicts={refused()}
-            describe={(conflict) =>
-              conflictText(
-                conflict,
-                props.household,
-                recipeTitle(),
-                kind() === "leftovers" ? chosenLink()?.recipe?.allergens : recipe()?.allergens,
-              )
-            }
+            describe={(conflict) => conflictText(conflict, props.household, recipeTitle(), held()?.allergens)}
             reasons={reasons()}
             busy={busy()}
             onChange={setReasons}
@@ -1458,6 +1465,7 @@ function SlotForm(props: {
               setReasons({});
             }}
             onCancel={() => props.onDone()}
+            fix={allergensFix(props.client, held(), props.allergenFixes, () => props.onDone())}
           />
         </div>
         <FormButtons busy={busy()} refused={refused().length > 0} onCancel={() => props.onDone()} />
@@ -1494,6 +1502,7 @@ function DayDinersForm(props: {
   /** The day as its card says it, such as "Tonight · Mon 26". */
   day: string;
   slots: Slot[];
+  allergenFixes: AllergenFixes;
   onDone: () => void;
 }) {
   const dinner = props.slots.find((slot) => slot.meal === "dinner") as Slot;
@@ -1529,12 +1538,21 @@ function DayDinersForm(props: {
     if (!outcome.conflicts && !outcome.failure) props.onDone();
   };
 
+  const slotOf = (conflict: RefusedConflict) => props.slots.find((other) => other.meal === conflict.meal);
   const describe = (conflict: RefusedConflict) => {
-    const slot = props.slots.find((other) => other.meal === conflict.meal);
+    const slot = slotOf(conflict);
     return t("conflict.inMeal", {
       meal: t(`meal.${conflict.meal}`),
       conflict: conflictText(conflict, props.household, slot ? slotTitle(slot) : "", slot && slotAllergens(slot)),
     });
+  };
+  // The way to the Allergens of the first meal refused for not knowing them.
+  const fix = () => {
+    const unknown = refused().find((conflict) => conflict.cause === "unknown");
+    const slot = unknown && slotOf(unknown);
+    return (
+      slot && allergensFix(props.client, slot.recipe ?? slot.leftoversOf?.recipe, props.allergenFixes, props.onDone)
+    );
   };
 
   const titleId = createUniqueId();
@@ -1578,12 +1596,54 @@ function DayDinersForm(props: {
               setReasons({});
             }}
             onCancel={() => props.onDone()}
+            fix={fix()}
           />
         </div>
         <FormButtons busy={busy()} refused={refused().length > 0} onCancel={() => props.onDone()} />
       </form>
     </Sheet>
   );
+}
+
+/** Where a Recipe's unknown Allergens are fixed, as an Override sheet leads there. */
+export type AllergenFixes = {
+  /** Opens Resolve Ingredients, at the Unresolved group `text` when given. */
+  onResolve: (text?: string) => void;
+  /** Opens where the Recipe's Ingredients are added: Review at a Draft, else its edit view. */
+  onAddIngredients: (recipe: RecipeId) => void;
+};
+
+/**
+ * The Override sheet's way to where `recipe`'s unknown Allergens are fixed, as Plan it's is: Add them when
+ * it has no Ingredients, else Resolve them, at its first Unresolved line once the Recipe is loaded (at
+ * Resolve Ingredients' top if it can't be). `leave` closes the form first, saving nothing.
+ */
+function allergensFix(
+  client: MiseClient,
+  recipe: Pick<SlotRecipe, "id" | "allergens"> | null | undefined,
+  fixes: AllergenFixes,
+  leave: () => void,
+): { label: string; onFix: () => void } | undefined {
+  if (!recipe) return undefined;
+  const { id } = recipe;
+  if (noIngredients(recipe.allergens))
+    return {
+      label: t("recipe.addThem"),
+      onFix: () => {
+        leave();
+        fixes.onAddIngredients(id);
+      },
+    };
+  return {
+    label: t("recipe.resolveThem"),
+    onFix: () => {
+      leave();
+      void client.call("get_recipe", { id }).then(
+        (result) => fixes.onResolve(result.ok ? firstUnresolved(result.value) : undefined),
+        () => fixes.onResolve(),
+      );
+    },
+  };
 }
 
 /**
@@ -1846,6 +1906,20 @@ function weekRange(week: WeekSpan, locale: Locale): string {
 export function conflictChip(conflict: Conflict, household: Household): string {
   // "the Guests" is said mid-sentence; the chip starts with them.
   return t(conflict.who === "guests" ? "conflict.chipGuests" : "conflict.chip", conflictParams(conflict, household));
+}
+
+/**
+ * A Conflict as a flag on a dinner or a Recipe's row: its chip, and the sentence a screen reader says for
+ * it in the chip's place.
+ */
+function conflictFlag(conflict: Conflict, household: Household): RecipeFlag {
+  return {
+    chip: conflictChip(conflict, household),
+    description: t(
+      conflict.cause === "contains" ? "slot.recipeUnsafe" : "slot.recipeUnsafeMaybe",
+      conflictParams(conflict, household),
+    ),
+  };
 }
 
 /** A date as the Household reads it, such as "Tuesday, October 27". */
