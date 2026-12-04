@@ -600,12 +600,11 @@ test("a Recipe saved with Serves empty says so under it, with the focus moved th
   await openRecipes(client);
 
   await user.click(await screen.findByRole("button", { name: "New Recipe" }));
-  // Serves is the form's first number.
-  await user.clear(screen.getAllByRole("spinbutton")[0] as HTMLElement);
+  await user.clear(screen.getByRole("spinbutton", { name: "Serves" }));
   await user.click(screen.getByRole("button", { name: "Save Recipe" }));
 
   // Both say what's missing; the focus goes to the first.
-  const serves = screen.getByRole("spinbutton", { description: "Say how many it serves." });
+  const serves = screen.getByRole("spinbutton", { name: "Serves", description: "Say how many it serves." });
   expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Title", description: "Give it a title." }));
 
   await user.type(screen.getByRole("textbox", { name: "Title" }), "Dal");
@@ -653,7 +652,7 @@ test("a Ready-made saved with no Allergens ticked says so under the Allergen pic
   await user.type(screen.getByRole("textbox", { name: "Product" }), "Kirkland lasagna");
   await user.click(screen.getByRole("button", { name: "Add dish" }));
 
-  const refusal = 'Tick the Allergens it contains, or "Contains none of these".';
+  const refusal = "Tick the Allergens it contains, or “Contains none of these”.";
   const picker = screen.getByRole("group", { name: "Allergens", description: refusal });
   expect(document.activeElement).toBe(picker);
   // Directly under the picker, not over Add dish.
