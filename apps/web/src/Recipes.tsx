@@ -501,11 +501,12 @@ function RecipeDetail(props: {
             <div class="page-heading">
               <p class="overline">{t(current().draft ? "recipe.overlineDraft" : "recipe.overline")}</p>
               <h1 id="recipe-title">{current().title}</h1>
+              {/* No Main protein: "Egg" here, over "Contains at least: Egg", would read as an Allergen. */}
               <p class="meta">
                 {[
                   t("recipe.servings", { count: String(current().baseServings) }),
                   effortText(current().effortMinutes),
-                  ...[current().cuisine, current().mainProtein].map((name) => name && nameText(name)),
+                  nameText(current().cuisine ?? ""),
                   courseText(current().course),
                 ]
                   .filter(Boolean)
