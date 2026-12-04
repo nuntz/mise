@@ -267,6 +267,28 @@ test("offline, a Draft's edit keeps what was typed, its Save Recipe disabled and
   expect(within(draft).getByLabelText("Course")).toHaveProperty("value", "side");
 });
 
+test("offline, a Draft's Accept, Edit and Discard are disabled, with one line under them saying why", async () => {
+  const fake = fakeClient({ drafts: [{ recipe: dal, duplicateOf: [] }] });
+  await openReview(fake.client);
+  const draft = await screen.findByRole("article", { name: "Grandma's dal" });
+  fake.goOffline();
+
+  const buttons = ["Accept", "Edit", "Discard"].map(
+    (name) => within(draft).getByRole("button", { name }) as HTMLButtonElement,
+  );
+  await waitFor(() => expect(buttons.map((button) => button.disabled)).toEqual([true, true, true]));
+  const reason = within(draft).getByText("Needs a connection.");
+  for (const button of buttons) {
+    expect(button.getAttribute("aria-describedby")).toBe(reason.id);
+    expect(button.compareDocumentPosition(reason)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  }
+
+  fake.goOnline();
+  await waitFor(() => expect(buttons.map((button) => button.disabled)).toEqual([false, false, false]));
+  expect(within(draft).queryByText("Needs a connection.")).toBeNull();
+  expect(buttons.map((button) => button.getAttribute("aria-describedby"))).toEqual([null, null, null]);
+});
+
 test("a Draft can be discarded, once confirmed in Mise's own sheet", async () => {
   const { client, calls } = fakeClient({ drafts: [{ recipe: dal, duplicateOf: [] }] });
   await openReview(client);

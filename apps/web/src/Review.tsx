@@ -19,6 +19,7 @@ import { keepFresh } from "./fresh";
 import { FillDraft, flagText } from "./Import";
 import { createItems } from "./items";
 import { t } from "./messages";
+import { NeedsConnection } from "./NeedsConnection";
 import { RecipeForm } from "./RecipeForm";
 import { courseText, effortText, resolutionText } from "./Recipes";
 import { suggestionSummary } from "./ResolveIngredients";
@@ -158,6 +159,8 @@ function DraftCard(props: {
   items: Map<ItemId, Item>;
 }) {
   const heading = createUniqueId();
+  const reasonId = createUniqueId();
+  const offlineReason = () => (props.online ? undefined : reasonId);
   const [editing, setEditing] = createSignal(false);
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal<string>();
@@ -230,24 +233,41 @@ function DraftCard(props: {
                 )}
               </For>
             </ul>
-            {/* Discard sits apart from Accept and Edit, so a tap meant for them can't land on it. */}
-            <div class="draft-actions">
-              {/* A link-only Draft has nothing to plan until its recipe's text is added. */}
-              <Show when={!link()}>
+            {/* Discard sits apart from Accept and Edit, so a tap meant for them can't land on it. Offline all
+                three are disabled under one line saying why, as every way to change a Recipe is. */}
+            <div class="control">
+              <div class="draft-actions">
+                {/* A link-only Draft has nothing to plan until its recipe's text is added. */}
+                <Show when={!link()}>
+                  <button
+                    type="button"
+                    disabled={busy() || !props.online}
+                    aria-describedby={offlineReason()}
+                    onClick={() => void act(() => props.client.call("accept_draft", { id: recipe().id }))}
+                  >
+                    {t("review.accept")}
+                  </button>
+                </Show>
                 <button
                   type="button"
-                  disabled={busy()}
-                  onClick={() => void act(() => props.client.call("accept_draft", { id: recipe().id }))}
+                  class="button-secondary"
+                  disabled={busy() || !props.online}
+                  aria-describedby={offlineReason()}
+                  onClick={() => setEditing(true)}
                 >
-                  {t("review.accept")}
+                  {t("review.edit")}
                 </button>
-              </Show>
-              <button type="button" class="button-secondary" disabled={busy()} onClick={() => setEditing(true)}>
-                {t("review.edit")}
-              </button>
-              <button type="button" class="button-danger" disabled={busy()} onClick={discard}>
-                {t("review.discard")}
-              </button>
+                <button
+                  type="button"
+                  class="button-danger"
+                  disabled={busy() || !props.online}
+                  aria-describedby={offlineReason()}
+                  onClick={discard}
+                >
+                  {t("review.discard")}
+                </button>
+              </div>
+              <NeedsConnection id={reasonId} online={props.online} />
             </div>
           </>
         }
