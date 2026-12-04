@@ -617,8 +617,7 @@ const en = {
   "recipes.none": "No Recipes yet.",
   "recipes.noMatch": "No Recipes match.",
   "recipes.loading": "Loading the Recipes…",
-  "recipes.notSaved":
-    "The Recipes weren't loaded on this device before going offline. They load when the connection comes back.",
+  "recipes.notSaved": "The Recipes aren't kept on this device. They load when the connection comes back.",
   "recipe.loading": "Loading the Recipe…",
   "recipe.notSaved":
     "This Recipe wasn't kept on this device before going offline. It loads when the connection comes back.",

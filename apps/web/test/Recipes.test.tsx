@@ -677,9 +677,7 @@ test("the last Recipe viewed stays readable offline", async () => {
   // Nothing loads offline, so nothing says it is loading: the gap says why instead.
   expect(screen.queryByText("Loading the Recipes…")).toBeNull();
   expect(
-    screen.getByText(
-      "The Recipes weren't loaded on this device before going offline. They load when the connection comes back.",
-    ),
+    screen.getByText("The Recipes aren't kept on this device. They load when the connection comes back."),
   ).toBeTruthy();
   await user.click(await screen.findByRole("button", { name: "Last viewed: Toast" }));
   expect(await screen.findByRole("heading", { name: "Toast" })).toBeTruthy();
@@ -806,6 +804,34 @@ test("offline, a Recipe this device kept no copy of says why it is missing, with
       "This Recipe wasn't kept on this device before going offline. It loads when the connection comes back.",
     ),
   ).toBeTruthy();
+});
+
+test("a Recipe with no chips and no tags goes from its title straight to its Allergens, with no empty row between", async () => {
+  const plain: Recipe = {
+    ...rice,
+    tags: [],
+    readyMade: false,
+    recurring: null,
+    yieldsLeftovers: false,
+    prepAhead: null,
+    allergens: { kind: "known", allergens: [] },
+  };
+  await openRecipes(fakeClient([plain]).client);
+  await userEvent.click(await screen.findByRole("button", { name: "Rice" }));
+
+  const title = await screen.findByRole("heading", { name: "Rice", level: 1 });
+  const heading = title.parentElement;
+  expect(heading?.nextElementSibling?.textContent).toBe("No Allergens.");
+});
+
+test("a Recipe's photo picker sits in one row with Edit Recipe and Remove photo", async () => {
+  const photographed: Recipe = { ...rice, photoKey: "p1" };
+  await openRecipes(fakeClient([photographed]).client);
+  await userEvent.click(await screen.findByRole("button", { name: "Rice" }));
+
+  const row = (await screen.findByRole("button", { name: "Edit Recipe" })).parentElement;
+  expect(row?.contains(screen.getByRole("button", { name: "Remove photo" }))).toBe(true);
+  expect(row?.contains(screen.getByLabelText("Add or replace photo"))).toBe(true);
 });
 
 test("a Recipe's page leaves out a section with nothing in it, so no head stands over nothing", async () => {

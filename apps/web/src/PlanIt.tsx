@@ -115,13 +115,13 @@ export function PlanIt(props: {
   online: boolean;
   recipe: Recipe;
   weeks: PlanWeeks | undefined;
-  /** The Weeks failed to load, so there's no day to pick. */
+  /** The Weeks failed to load and none are shown, so there's no day to pick (`createPlanWeeks`). */
   weeksFailed?: boolean;
 }) {
   const [open, setOpen] = createSignal(false);
   const reasonId = createUniqueId();
   // Offline says so first; online, a failed load says why Plan it waits.
-  const why = () => !props.online || (!props.weeks && props.weeksFailed);
+  const why = () => !props.online || props.weeksFailed;
   return (
     <>
       <button
@@ -135,7 +135,7 @@ export function PlanIt(props: {
         {t("plan.planIt")}
       </button>
       <NeedsConnection id={reasonId} online={props.online} />
-      <Show when={props.online && !props.weeks && props.weeksFailed}>
+      <Show when={props.online && props.weeksFailed}>
         <p id={reasonId} class="control-reason">
           {t("plan.weeksFailed")}
         </p>
