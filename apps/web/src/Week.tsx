@@ -3,6 +3,8 @@ import {
   type Conflict,
   Constraint,
   canHandBack,
+  conflictReason,
+  heldRecipeOf,
   type Item,
   type ItemId,
   isKeepable,
@@ -141,7 +143,7 @@ export function WeekPage(props: {
   const edit = (slot: SlotKey, on: boolean) =>
     setEditing((current) => (on ? slot : current && sameSlot(current, slot) ? undefined : current));
   const open = (slot: Slot, rate = false) => {
-    const recipe = slot.recipe ?? slot.leftoversOf?.recipe;
+    const recipe = heldRecipeOf(slot);
     if (!recipe) return;
     // Leftovers are cooked on the Slot they're of; one in another Week isn't here, so as written.
     const of = slot.leftoversOf;
@@ -576,7 +578,7 @@ function SlotView(props: {
   const pencilled = () => marksPencilled(props.slot);
   const keepable = () => !props.readOnly && isKeepable(props.slot);
   // A Slot whose title opens a Recipe's sheet: why Mise pencilled it is said there.
-  const openable = () => !!(props.slot.recipe ?? props.slot.leftoversOf?.recipe);
+  const openable = () => heldRecipeOf(props.slot) !== null;
   const rated = () => (props.slot.cookedAt ? props.slot.ratings.at(-1) : undefined);
   const meta = () => (
     <>
@@ -826,7 +828,7 @@ function DishTitle(props: { slot: Slot; onOpen: (slot: Slot) => void; pencilled:
 /** A Slot's title: a button opening its Recipe, or the one its Leftovers are of, if it has one. */
 function OpenTitle(props: { slot: Slot; onOpen: (slot: Slot) => void }) {
   return (
-    <Show when={props.slot.recipe ?? props.slot.leftoversOf?.recipe} fallback={slotTitle(props.slot)}>
+    <Show when={heldRecipeOf(props.slot)} fallback={slotTitle(props.slot)}>
       <button type="button" class="dish-open" onClick={() => props.onOpen(props.slot)}>
         {slotTitle(props.slot)}
       </button>
@@ -1550,9 +1552,7 @@ function DayDinersForm(props: {
   const fix = () => {
     const unknown = refused().find((conflict) => conflict.cause === "unknown");
     const slot = unknown && slotOf(unknown);
-    return (
-      slot && allergensFix(props.client, slot.recipe ?? slot.leftoversOf?.recipe, props.allergenFixes, props.onDone)
-    );
+    return slot && allergensFix(props.client, heldRecipeOf(slot), props.allergenFixes, props.onDone);
   };
 
   const titleId = createUniqueId();
@@ -1836,7 +1836,7 @@ function dinersChanged(diners: MemberId[] | null, slot: Slot): boolean {
 
 /** The Allergens of the Recipe the Slot holds, its own or the one its Leftovers were cooked from. */
 function slotAllergens(slot: Slot): RecipeAllergens | undefined {
-  return (slot.recipe ?? slot.leftoversOf?.recipe)?.allergens;
+  return heldRecipeOf(slot)?.allergens;
 }
 
 export function slotTitle(slot: Slot): string {
@@ -1952,12 +1952,13 @@ export function conflictText(
   title: string,
   allergens?: RecipeAllergens,
 ): string {
-  const key =
-    conflict.cause === "contains"
-      ? "conflict.contains"
-      : allergens && noIngredients(allergens)
-        ? "conflict.unknownNoIngredients"
-        : "conflict.unknown";
+  const key = (
+    {
+      contains: "conflict.contains",
+      noIngredients: "conflict.unknownNoIngredients",
+      unresolved: "conflict.unknown",
+    } as const
+  )[conflictReason(conflict, allergens)];
   return t(key, { ...conflictParams(conflict, household), title });
 }
 

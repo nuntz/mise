@@ -23,8 +23,7 @@ import {
 } from "./FieldMissing";
 import { createItems, itemNamed } from "./items";
 import { t } from "./messages";
-import { NeedsConnection } from "./NeedsConnection";
-import { FormFoot } from "./Sheet";
+import { SaveFoot } from "./RecipeForm";
 
 /**
  * Adds a Ready-made dish, bought finished and only heated: a Recipe whose one Ingredient is the product,
@@ -57,7 +56,6 @@ export function ReadyMadeForm(props: {
   const productHint = createUniqueId();
   const heatingHint = createUniqueId();
   const effortHint = createUniqueId();
-  const saveReasonId = createUniqueId();
   // Set at the first Save: from then on, each needed field left empty, and each number out of range, says
   // so under it. The Allergens are needed unless the product is an Item, whose own they are.
   const [checked, setChecked] = createSignal(false);
@@ -267,27 +265,14 @@ export function ReadyMadeForm(props: {
         />
         {t("recipe.yieldsLeftovers")}
       </label>
-      <FormFoot>
-        {/* A refusal shows over the save it answers, wherever the form is scrolled to. */}
-        <Show when={error()}>
-          <p class="banner banner-warn" role="alert">
-            {error()}
-          </p>
-        </Show>
-        {/* Offline it waits for the connection, with what was typed kept: a save can be refused, so it isn't queued. */}
-        <button
-          type="submit"
-          class="button-primary"
-          disabled={busy() || !props.online}
-          aria-describedby={props.online ? undefined : saveReasonId}
-        >
-          {busy() ? t("readyMade.saving") : t("readyMade.save")}
-        </button>
-        <button type="button" class="button-secondary" onClick={() => props.onCancel()}>
-          {t("recipeForm.cancel")}
-        </button>
-        <NeedsConnection id={saveReasonId} online={props.online} />
-      </FormFoot>
+      <SaveFoot
+        error={error()}
+        busy={busy()}
+        online={props.online}
+        save={t("readyMade.save")}
+        saving={t("readyMade.saving")}
+        onCancel={props.onCancel}
+      />
     </form>
   );
 }

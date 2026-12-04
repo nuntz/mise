@@ -132,7 +132,6 @@ export function RecipeForm(props: {
     effort: `${hint}-effort`,
     course: `${hint}-course`,
   };
-  const saveReasonId = `${hint}-save`;
   // Set at the first Save: from then on, each needed field left empty, and each number out of range, says
   // so under it.
   const [checked, setChecked] = createSignal(false);
@@ -319,29 +318,55 @@ export function RecipeForm(props: {
           onInput={(e) => update("notes", e.currentTarget.value)}
         />
       </label>
-      {/* Held in view however long the form, so a typo in the title is saved without scrolling to its end. */}
-      <FormFoot>
-        {/* A refusal shows over the save it answers, wherever the form is scrolled to. */}
-        <Show when={error()}>
+      <SaveFoot
+        error={error()}
+        busy={busy()}
+        online={props.online}
+        save={t("recipeForm.save")}
+        saving={t("recipeForm.saving")}
+        onCancel={props.onCancel}
+      />
+    </form>
+  );
+}
+
+/**
+ * A Recipe form's foot, held in view however long the form, so a typo in the title is saved without
+ * scrolling to its end: a refusal over the save it answers, wherever the form is scrolled to; the save,
+ * `saving` while it is out; and Cancel. Offline the save waits for the connection, saying why, with what
+ * was typed kept: a save can be refused, so it isn't queued.
+ */
+export function SaveFoot(props: {
+  error: string | undefined;
+  busy: boolean;
+  online: boolean;
+  save: string;
+  saving: string;
+  onCancel: () => void;
+}) {
+  const reasonId = createUniqueId();
+  return (
+    <FormFoot>
+      <Show when={props.error}>
+        {(error) => (
           <p class="banner banner-warn" role="alert">
             {error()}
           </p>
-        </Show>
-        {/* Offline it waits for the connection, with what was typed kept: a save can be refused, so it isn't queued. */}
-        <button
-          type="submit"
-          class="button-primary"
-          disabled={busy() || !props.online}
-          aria-describedby={props.online ? undefined : saveReasonId}
-        >
-          {busy() ? t("recipeForm.saving") : t("recipeForm.save")}
-        </button>
-        <button type="button" class="button-secondary" onClick={() => props.onCancel()}>
-          {t("recipeForm.cancel")}
-        </button>
-        <NeedsConnection id={saveReasonId} online={props.online} />
-      </FormFoot>
-    </form>
+        )}
+      </Show>
+      <button
+        type="submit"
+        class="button-primary"
+        disabled={props.busy || !props.online}
+        aria-describedby={props.online ? undefined : reasonId}
+      >
+        {props.busy ? props.saving : props.save}
+      </button>
+      <button type="button" class="button-secondary" onClick={() => props.onCancel()}>
+        {t("recipeForm.cancel")}
+      </button>
+      <NeedsConnection id={reasonId} online={props.online} />
+    </FormFoot>
   );
 }
 

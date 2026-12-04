@@ -2,9 +2,11 @@ import {
   addDays,
   Conflict,
   Constraint,
+  conflictReason,
   coveringOverride,
   currentWeek,
   heldRecipe,
+  heldRecipeOf,
   isEaten,
   isKeepable,
   isPencilled,
@@ -14,7 +16,6 @@ import {
   type Meal,
   type Member,
   type MemberId,
-  noIngredients,
   Override,
   overrideCovers,
   PLANNED_WEIGHS_FOR_DAYS,
@@ -667,15 +668,13 @@ function conflictRefused<T>(sql: SqlStorage, conflicts: RefusedConflict[]): Tool
   const described = conflicts.map((conflict) => {
     const slot = readSlot(sql, conflict.date, conflict.meal);
     const recipe = slot.recipe?.title ?? "The Recipe";
-    const allergens = (slot.recipe ?? slot.leftoversOf?.recipe)?.allergens;
     const who = conflict.who === "guests" ? "the Guests" : (names.get(conflict.who) ?? `Member ${conflict.who}`);
     const has = `${who} ${conflict.who === "guests" ? "have" : "has"} a ${conflict.allergen} ${conflict.constraint}`;
-    const why =
-      conflict.cause === "contains"
-        ? `${recipe} contains ${conflict.allergen}`
-        : allergens && noIngredients(allergens)
-          ? `${recipe} has no Ingredients yet, so its Allergens are unknown`
-          : `${recipe} has Unresolved Ingredients, so its Allergens are unknown`;
+    const why = {
+      contains: `${recipe} contains ${conflict.allergen}`,
+      noIngredients: `${recipe} has no Ingredients yet, so its Allergens are unknown`,
+      unresolved: `${recipe} has Unresolved Ingredients, so its Allergens are unknown`,
+    }[conflictReason(conflict, heldRecipeOf(slot)?.allergens)];
     return `${conflict.date} ${conflict.meal}: ${why}, and ${has}`;
   });
   return {
