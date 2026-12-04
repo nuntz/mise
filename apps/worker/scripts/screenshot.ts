@@ -1361,14 +1361,27 @@ function screens(ids: Map<string, number>): Screen[] {
     },
     {
       name: "recipe-photo-chosen",
-      // A photo chosen with Mise's file picker: it names the file. It uploads, so it is the Recipe's own again.
+      // A photo chosen with Mise's file picker and saved: beside its button, "Photo saved.", and the file's
+      // name gone. It uploads the Recipe's own photo again.
       stage: "filled",
       path: `/?recipe=${ids.get(FULLEST.title)}`,
       open: async (page) => {
         await page.locator(".file-picker input").setInputFiles(join(repo, "fixtures/photos/sample-dish.jpg"));
-        await page.locator(".file-picker .meta").waitFor();
+        await page.locator(".recipe-actions .photo-status", { hasText: /\S/ }).waitFor();
+        await page.locator(".file-picker .meta").waitFor({ state: "detached" });
       },
       focus: (page) => page.locator(".steps"),
+    },
+    {
+      // The edit view of a Recipe with a photo, its Remove photo tapped: asked first in the confirm sheet.
+      name: "recipe-edit-photo-remove",
+      stage: "filled",
+      path: `/?recipe=${ids.get(FULLEST.title)}`,
+      open: async (page) => {
+        await editRecipe(page);
+        await page.locator("main .photo-edit button").click();
+      },
+      overlay: true,
     },
     {
       name: "week-cook-for-leftovers",

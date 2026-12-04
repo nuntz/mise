@@ -2708,6 +2708,26 @@ form.row {
   gap: var(--space-2);
 }
 
+/* What became of a photo chosen or removed, beside its button rather than at the page's top: a meta line
+ * centred on the button's row, in the warn ink when it failed. Empty until then, it keeps its place as a
+ * live region. */
+.photo-status {
+  align-self: center;
+}
+
+.photo-status-failed {
+  font: var(--type-meta);
+  color: var(--warn);
+}
+
+/* The edit view's photo, small, where the page shows it, with Remove photo and what became of it beside. */
+.photo-edit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
 /* The Recipes list's New Recipe and Add a Ready-made dish, row buttons on one line between the title and
  * the search, so the search's results start right under it. They wrap only when their words don't fit,
  * in a longer language or kitchen mode's larger type: kitchen mode never changes this layout. */
