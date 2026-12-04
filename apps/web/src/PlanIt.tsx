@@ -5,6 +5,8 @@ import {
   MEALS,
   type Meal,
   nextWeekStart,
+  noIngredients,
+  normaliseItemName,
   type Override,
   type Recipe,
   type RecipeId,
@@ -117,6 +119,10 @@ export function PlanIt(props: {
   weeks: PlanWeeks | undefined;
   /** The Weeks failed to load and none are shown, so there's no day to pick (`createPlanWeeks`). */
   weeksFailed?: boolean;
+  /** Opens Resolve Ingredients, at the Unresolved group `text` when given. */
+  onResolve: (text?: string) => void;
+  /** Opens where the Recipe's Ingredients are added, as its page's Add them does. */
+  onAddIngredients: () => void;
 }) {
   const [open, setOpen] = createSignal(false);
   const reasonId = createUniqueId();
@@ -148,6 +154,8 @@ export function PlanIt(props: {
             recipe={props.recipe}
             weeks={weeks()}
             onClose={() => setOpen(false)}
+            onResolve={props.onResolve}
+            onAddIngredients={props.onAddIngredients}
           />
         )}
       </Show>
@@ -167,6 +175,8 @@ function PlanSheet(props: {
   recipe: Recipe;
   weeks: PlanWeeks;
   onClose: () => void;
+  onResolve: (text?: string) => void;
+  onAddIngredients: () => void;
 }) {
   // The sheet's today is the day it opened on.
   const today = localDate(new Date(), props.household.timezone);
@@ -250,6 +260,23 @@ function PlanSheet(props: {
     const label = dayLabel(slot.date, props.household.locale, slot.date === today && slot.meal === "dinner");
     if (slot.date !== today || slot.meal === "dinner") return label;
     return t("plan.today", { day: dayLabel(slot.date, props.household.locale, false) });
+  };
+
+  // A refusal whose Allergens are unknown leads to where they're fixed, as the page's banner does: Resolve
+  // Ingredients at the Recipe's first Unresolved line, or where Ingredients are added when it has none.
+  // The sheet closes first, saving nothing.
+  const fix = () => {
+    const leave = (go: () => void) => () => {
+      props.onClose();
+      go();
+    };
+    if (noIngredients(props.recipe.allergens))
+      return { label: t("recipe.addThem"), onFix: leave(props.onAddIngredients) };
+    const first = props.recipe.ingredients.find((ingredient) => ingredient.item === null);
+    return {
+      label: t("recipe.resolveThem"),
+      onFix: leave(() => props.onResolve(first && normaliseItemName(first.name))),
+    };
   };
 
   const titleId = createUniqueId();
@@ -386,6 +413,7 @@ function PlanSheet(props: {
             setReasons({});
           }}
           onCancel={() => props.onClose()}
+          fix={fix()}
         />
       </form>
     </Sheet>

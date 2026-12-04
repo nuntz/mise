@@ -515,6 +515,9 @@ function RecipeDetail(props: {
     () => setError(t("app.error")),
   );
 
+  // Where Ingredients are added: a Draft's on Review, where it is accepted; a Recipe's in its edit view.
+  const addIngredients = (recipe: Recipe) => (recipe.draft ? props.onReview(recipe.id) : props.onEdit(recipe));
+
   // What became of the last photo chosen, said beside its button rather than at the page's top, a few
   // screenfuls up; on success the change notice refetches the Recipe, with its new photo.
   const [photo, setPhoto] = createSignal<"uploading" | "saved" | "failed">();
@@ -596,10 +599,7 @@ function RecipeDetail(props: {
                     </button>
                   }
                 >
-                  <button
-                    type="button"
-                    onClick={() => (current().draft ? props.onReview(current().id) : props.onEdit(current()))}
-                  >
+                  <button type="button" onClick={() => addIngredients(current())}>
                     {t("recipe.addThem")}
                   </button>
                 </Show>
@@ -640,6 +640,8 @@ function RecipeDetail(props: {
                 recipe={current()}
                 weeks={weeks()}
                 weeksFailed={weeksFailed()}
+                onResolve={props.onResolve}
+                onAddIngredients={() => addIngredients(current())}
               />
             </Show>
 

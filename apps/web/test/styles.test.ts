@@ -259,6 +259,11 @@ test("a banner's button is an outline in the banner's ink, never the primary's f
   expect(disabled).toMatch(/padding-inline:\s*var\(--space-4\)/);
 });
 
+test("a stacked banner's button, such as the Override sheet's Resolve them, hugs its label rather than spanning the sheet", () => {
+  // Stretched, it would read as one more of the sheet's actions, over Save anyway.
+  expect(declarations(".banner.stack > button")).toMatch(/align-self:\s*flex-start/);
+});
+
 test("a danger button is a hairline and text in warn", () => {
   expect(declarations(".button-danger")).toMatch(/border-color:\s*var\(--warn\)/);
   expect(declarations(".button-danger")).toMatch(/color:\s*var\(--warn\)/);
