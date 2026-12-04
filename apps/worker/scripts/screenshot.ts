@@ -1207,6 +1207,15 @@ function screens(ids: Map<string, number>): Screen[] {
       overlay: true,
     },
     { name: "recipes-ready-made-new", open: readyMadeForm("Frozen Pierogi", "frozen potato pierogi") },
+    // Added with no Allergens ticked: the refusal under the picker, which takes the focus.
+    {
+      name: "recipes-ready-made-refused",
+      open: async (page) => {
+        await readyMadeForm("Frozen Pierogi", "frozen potato pierogi")(page);
+        await page.locator('form button[type="submit"]').click();
+      },
+      focus: (page) => page.locator("form fieldset"),
+    },
     {
       name: "recipes-ready-made-known",
       open: readyMadeForm("Dumpling Night", READY_MADE.product),
@@ -1267,7 +1276,7 @@ function screens(ids: Map<string, number>): Screen[] {
     },
     // New Recipe, the list's first button, blank.
     { name: "recipe-new", open: newRecipe },
-    // Its Save pressed with nothing typed: where the browser says what's missing.
+    // Its Save pressed with nothing typed: Mise says what's missing under the Title, which takes the focus.
     {
       name: "recipe-new-refused",
       open: async (page) => {
