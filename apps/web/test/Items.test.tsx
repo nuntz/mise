@@ -237,7 +237,7 @@ test("taking an Allergen away has to be confirmed, and taking them all away said
   await user.click(within(mine).getByRole("button", { name: "Save" }));
 
   expect(within(mine).getByRole("alert").textContent).toBe(
-    'Tick the Allergens it contains, or "Contains none of these".',
+    "Tick the Allergens it contains, or “Contains none of these”.",
   );
   expect(updates(calls)).toEqual([]);
 

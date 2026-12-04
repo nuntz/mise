@@ -348,19 +348,37 @@ test("a Recipe row on the Recipes screen is never flagged for a Conflict: only C
   expect(String(row.getAttribute("aria-describedby")).split(" ")).toHaveLength(2);
 });
 
-test("a Recipe's tags, cuisine and main protein are sentence-cased, and its lines are not", async () => {
+test("a Recipe's tags and cuisine are sentence-cased, and its lines are not", async () => {
   const user = userEvent.setup();
-  const tagged = { ...rice, tags: ["weeknight"], cuisine: "mediterranean", mainProtein: "chicken" };
+  const tagged = { ...rice, tags: ["weeknight"], cuisine: "mediterranean" };
   const { client } = fakeClient([tagged]);
   await openRecipes(client);
 
   expect(await screen.findByText("Weeknight · 5 minutes")).toBeTruthy();
   await user.click(screen.getByRole("button", { name: "Rice" }));
 
-  expect(await screen.findByText(/Mediterranean · Chicken/)).toBeTruthy();
+  expect(await screen.findByText("Serves 2 · 5 minutes · Mediterranean")).toBeTruthy();
   expect(screen.getByText("Weeknight")).toBeTruthy();
   const lines = within(screen.getByRole("list", { name: "Ingredients" })).getAllByRole("listitem");
   expect(lines[0]?.textContent).toMatch(/^1 cup rice/);
+});
+
+test("a Recipe's Main protein is left out of its page's meta line, so it never reads as an Allergen, and stays in its edit view", async () => {
+  const user = userEvent.setup();
+  const egg: Recipe = {
+    ...rice,
+    cuisine: "japanese",
+    mainProtein: "egg",
+    allergens: { kind: "known", allergens: ["egg"] },
+  };
+  await openRecipes(fakeClient([egg]).client);
+
+  await user.click(await screen.findByRole("button", { name: "Rice" }));
+  const heading = await screen.findByRole("heading", { name: "Rice" });
+
+  expect(heading.nextElementSibling?.textContent).toBe("Serves 2 · 5 minutes · Japanese");
+  await user.click(screen.getByRole("button", { name: "Edit Recipe" }));
+  expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Main protein" }).value).toBe("egg");
 });
 
 test("a Recipe whose lines all resolved lists its Allergens", async () => {
@@ -393,12 +411,12 @@ test("a new Recipe is created from its lines and fields", async () => {
 
   await user.click(await screen.findByRole("button", { name: "New Recipe" }));
   await user.type(screen.getByRole("textbox", { name: "Title" }), "Dal");
-  await user.clear(screen.getByRole("spinbutton", { name: "Servings" }));
-  await user.type(screen.getByRole("spinbutton", { name: "Servings" }), "6");
+  await user.clear(screen.getByRole("spinbutton", { name: "Serves" }));
+  await user.type(screen.getByRole("spinbutton", { name: "Serves" }), "6");
   await user.type(screen.getByRole("textbox", { name: "Ingredients" }), "1 cup red lentils{enter}1 tbsp ghee");
   await user.type(screen.getByRole("textbox", { name: "Steps" }), "Rinse.{enter}{enter}Simmer.");
   await user.type(screen.getByRole("textbox", { name: "Tags" }), "vegetarian, weeknight");
-  await user.type(screen.getByRole("spinbutton", { name: "Effort (minutes)" }), "40");
+  await user.type(screen.getByRole("spinbutton", { name: "Time (minutes)" }), "40");
   await user.selectOptions(screen.getByRole("combobox", { name: "Course" }), "Main dish");
   await user.selectOptions(screen.getByRole("combobox", { name: "Recurring" }), "monday");
   await user.click(screen.getByRole("checkbox", { name: "Yields Leftovers" }));
@@ -644,7 +662,7 @@ test("editing a Recipe starts from what it has and saves the changes", async () 
   await user.clear(title);
   await user.type(title, "Buttered toast");
   // An unknown effort stays unknown.
-  await user.clear(screen.getByRole("spinbutton", { name: "Effort (minutes)" }));
+  await user.clear(screen.getByRole("spinbutton", { name: "Time (minutes)" }));
   await user.click(screen.getByRole("button", { name: "Save Recipe" }));
 
   expect(calls.find((call) => call.name === "update_recipe")?.input).toMatchObject({
@@ -859,11 +877,13 @@ test("each hint under a Recipe form's field is read with the field", async () =>
   await user.click(await screen.findByRole("button", { name: "New Recipe" }));
 
   expect(description(screen.getByRole("textbox", { name: "Ingredients" }))).toBe(
-    'One per line, such as "2 cloves garlic, minced".',
+    "One per line, such as “2 cloves garlic, minced”.",
   );
   expect(description(screen.getByRole("textbox", { name: "Steps" }))).toBe("One per line.");
   expect(description(screen.getByRole("textbox", { name: "Tags" }))).toBe("Separated by commas.");
-  expect(description(screen.getByRole("spinbutton", { name: "Effort (minutes)" }))).toBe("Leave empty if unknown.");
+  expect(description(screen.getByRole("spinbutton", { name: "Time (minutes)" }))).toBe(
+    "From starting to eating. Leave empty if unknown.",
+  );
   expect(description(screen.getByRole("combobox", { name: "Course" }))).toBe(
     "Only a main dish, or a Recipe whose Course is unknown, is proposed for dinner.",
   );
