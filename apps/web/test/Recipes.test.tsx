@@ -144,7 +144,7 @@ function fakeClient(
   const release = () => {
     for (const go of waiting.splice(0)) go();
   };
-  const { client, notify } = createFakeClient(
+  const { client, notify, goOffline, goOnline } = createFakeClient(
     async (name: string, input: Record<string, unknown>) => {
       calls.push({ name, input });
       if (held.includes(name)) await new Promise<void>((resolve) => waiting.push(resolve));
@@ -206,7 +206,7 @@ function fakeClient(
       },
     },
   );
-  return { client, calls, photos, release };
+  return { client, calls, photos, release, goOffline, goOnline };
 }
 
 test("the Recipes are listed, and searching narrows them", async () => {
@@ -237,6 +237,25 @@ test("the two ways to add a Recipe come before the search, and the Recipes follo
     .sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))
     .map((element) => (element === search ? "search" : element === list ? "list" : element.textContent));
   expect(order).toEqual(["New Recipe", "Add a Ready-made dish", "search", "list"]);
+});
+
+test("offline, New Recipe and Add a Ready-made dish are disabled, with one line under the pair saying why", async () => {
+  const fake = fakeClient([toast, rice]);
+  await openRecipes(fake.client);
+  await screen.findByRole("button", { name: "Toast" });
+  fake.goOffline();
+
+  const add = [
+    screen.getByRole("button", { name: "New Recipe" }),
+    screen.getByRole("button", { name: "Add a Ready-made dish" }),
+  ] as HTMLButtonElement[];
+  await waitFor(() => expect(add.map((button) => button.disabled)).toEqual([true, true]));
+  expect(add.map(description)).toEqual(["Needs a connection.", "Needs a connection."]);
+  expect(screen.getAllByText("Needs a connection.")).toHaveLength(1);
+
+  fake.goOnline();
+  await waitFor(() => expect(add.map((button) => button.disabled)).toEqual([false, false]));
+  expect(add.map((button) => button.getAttribute("aria-describedby"))).toEqual([null, null]);
 });
 
 test("with no Recipes, the list says where they come from and its one primary, Import, opens Import", async () => {
@@ -654,6 +673,70 @@ test("each Recipe form holds its save and Cancel together in the foot held at th
   await user.click(await screen.findByRole("button", { name: "Toast" }));
   await user.click(await screen.findByRole("button", { name: "Edit Recipe" }));
   foot("Save Recipe");
+});
+
+test("a Recipe form half filled when the connection drops keeps what was typed, its Save disabled until it comes back", async () => {
+  const user = userEvent.setup();
+  const fake = fakeClient([]);
+  await openRecipes(fake.client);
+  await user.click(await screen.findByRole("button", { name: "New Recipe" }));
+  await user.type(screen.getByRole("textbox", { name: "Title" }), "Dal");
+  await user.type(screen.getByRole("textbox", { name: "Ingredients" }), "1 cup red lentils");
+  fake.goOffline();
+
+  const save = screen.getByRole("button", { name: "Save Recipe" }) as HTMLButtonElement;
+  await waitFor(() => expect(save.disabled).toBe(true));
+  expect(description(save)).toBe("Needs a connection.");
+  expect(screen.getByRole("button", { name: "Cancel" })).toHaveProperty("disabled", false);
+
+  fake.goOnline();
+  await waitFor(() => expect(save.disabled).toBe(false));
+  expect(save.getAttribute("aria-describedby")).toBeNull();
+  expect(screen.getByRole("textbox", { name: "Title" })).toHaveProperty("value", "Dal");
+  expect(screen.getByRole("textbox", { name: "Ingredients" })).toHaveProperty("value", "1 cup red lentils");
+  await user.click(save);
+
+  expect(fake.calls.find((call) => call.name === "create_recipe")?.input).toMatchObject({
+    title: "Dal",
+    ingredients: ["1 cup red lentils"],
+  });
+});
+
+test("offline, the Ready-made form's Add dish is disabled, saying why, and keeps what was typed", async () => {
+  const user = userEvent.setup();
+  const fake = fakeClient([]);
+  await openRecipes(fake.client);
+  await user.click(await screen.findByRole("button", { name: "Add a Ready-made dish" }));
+  await user.type(screen.getByRole("textbox", { name: "Title" }), "Costco lasagna");
+  fake.goOffline();
+
+  const add = screen.getByRole("button", { name: "Add dish" }) as HTMLButtonElement;
+  await waitFor(() => expect(add.disabled).toBe(true));
+  expect(description(add)).toBe("Needs a connection.");
+
+  fake.goOnline();
+  await waitFor(() => expect(add.disabled).toBe(false));
+  expect(screen.getByRole("textbox", { name: "Title" })).toHaveProperty("value", "Costco lasagna");
+});
+
+test("offline, a Recipe's edit view disables Save Recipe, Delete Recipe and Remove photo, each saying why", async () => {
+  const user = userEvent.setup();
+  const fake = fakeClient([{ ...toast, photoKey: "p1" }]);
+  await openRecipes(fake.client);
+  await user.click(await screen.findByRole("button", { name: "Toast" }));
+  await user.click(await screen.findByRole("button", { name: "Edit Recipe" }));
+  await user.type(screen.getByRole("textbox", { name: "Title" }), " soldiers");
+  fake.goOffline();
+
+  const controls = ["Save Recipe", "Delete Recipe", "Remove photo"].map(
+    (name) => screen.getByRole("button", { name }) as HTMLButtonElement,
+  );
+  await waitFor(() => expect(controls.map((control) => control.disabled)).toEqual([true, true, true]));
+  expect(controls.map(description)).toEqual(["Needs a connection.", "Needs a connection.", "Needs a connection."]);
+
+  fake.goOnline();
+  await waitFor(() => expect(controls.map((control) => control.disabled)).toEqual([false, false, false]));
+  expect(screen.getByRole("textbox", { name: "Title" })).toHaveProperty("value", "Toast soldiers");
 });
 
 test("each Recipe form starts with All Recipes, which leaves it without saving, as Cancel does", async () => {
@@ -1161,6 +1244,24 @@ test("a Recipe's photo picker sits in one row with Edit Recipe, and its page has
   const row = (await screen.findByRole("button", { name: "Edit Recipe" })).parentElement;
   expect(row?.contains(screen.getByLabelText("Add or replace photo"))).toBe(true);
   expect(screen.queryByRole("button", { name: "Remove photo" })).toBeNull();
+});
+
+test("offline, a Recipe's Edit Recipe and Add or replace photo are disabled, with one line under their row saying why", async () => {
+  const fake = fakeClient([{ ...rice, photoKey: "p1" }]);
+  await openRecipes(fake.client);
+  await userEvent.click(await screen.findByRole("button", { name: "Rice" }));
+  const edit = (await screen.findByRole("button", { name: "Edit Recipe" })) as HTMLButtonElement;
+  const photo = screen.getByLabelText("Add or replace photo") as HTMLInputElement;
+  fake.goOffline();
+
+  await waitFor(() => expect([edit.disabled, photo.disabled]).toEqual([true, true]));
+  expect([edit, photo].map(description)).toEqual(["Needs a connection.", "Needs a connection."]);
+  // One line for the row, and Plan it's own.
+  const row = edit.closest(".recipe-actions")?.parentElement as HTMLElement;
+  expect(within(row).getAllByText("Needs a connection.")).toHaveLength(1);
+
+  fake.goOnline();
+  await waitFor(() => expect([edit.disabled, photo.disabled]).toEqual([false, false]));
 });
 
 test("Remove photo is in the edit view, by the photo, and removes it only from Mise's confirm sheet", async () => {

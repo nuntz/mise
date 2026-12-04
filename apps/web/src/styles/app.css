@@ -1224,6 +1224,11 @@ fieldset > .toggle-chip {
   flex-basis: 100%;
 }
 
+/* Offline, why the save waits: a line of its own under the two, so they keep sharing theirs. */
+.form-foot > .control-reason {
+  flex-basis: 100%;
+}
+
 /* Delete Recipe, at the edit view's end: a section's space and a rule set it apart from the held foot,
    so a thumb going for Cancel lands nowhere near it. */
 .form-end {
@@ -1233,6 +1238,11 @@ fieldset > .toggle-chip {
   margin-top: calc(var(--space-6) - var(--space-4));
   padding-top: var(--space-6);
   border-top: var(--hairline) solid var(--line);
+}
+
+/* Delete Recipe and, offline, why it can't be used: the button keeps the section's width over its reason. */
+.form-end > .control {
+  align-items: stretch;
 }
 
 /* A field focused under the held foot, as the keyboard's Tab or a refusal brings it, scrolls into view
@@ -2726,6 +2736,11 @@ form.row {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
+}
+
+/* Offline, why Remove photo can't be used, on a line of its own under the photo's row. */
+.photo-edit > .control-reason {
+  flex-basis: 100%;
 }
 
 /* The Recipes list's New Recipe and Add a Ready-made dish, row buttons on one line between the title and
