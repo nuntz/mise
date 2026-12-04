@@ -9,7 +9,8 @@ export type ConflictWho = z.infer<typeof ConflictWho>;
 
 /**
  * A Hard Constraint of someone eating a Slot that its Recipe violates. "contains": the Recipe contains
- * the Allergen. "unknown": the Recipe has Unresolved Ingredients and might, so it fails closed.
+ * the Allergen. "unknown": the Recipe has Unresolved Ingredients, or none at all, and might, so it
+ * fails closed (ADR 0034).
  */
 export const Conflict = z.object({
   who: ConflictWho,

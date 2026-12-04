@@ -368,9 +368,13 @@ describe("the Day Sheet", () => {
     const { token } = await pair();
     await clearDays();
     const [date, tomorrow] = [today(), addDays(today(), 1)];
-    const beans = await createRecipe({ title: "Black bean soup", prepAhead: "Soak the beans overnight." });
-    const dough = await createRecipe({ title: "Pizza", prepAhead: "Make the dough." });
-    const bread = await createRecipe({ title: "Flatbread", prepAhead: "Start the starter." });
+    const beans = await createRecipe({
+      title: "Black bean soup",
+      ingredients: ["1 onion"],
+      prepAhead: "Soak the beans overnight.",
+    });
+    const dough = await createRecipe({ title: "Pizza", ingredients: ["1 onion"], prepAhead: "Make the dough." });
+    const bread = await createRecipe({ title: "Flatbread", ingredients: ["1 onion"], prepAhead: "Start the starter." });
     succeeded(
       await household.callTool("set_slot", { date: tomorrow, meal: "dinner", kind: "recipe", recipeId: beans.id }),
     );
@@ -394,7 +398,7 @@ describe("the Day Sheet", () => {
   test("an unchanged Day Sheet keeps its ETag, and costs a 304 to check", async () => {
     const { token } = await pair();
     const date = today();
-    const toast = await createRecipe({ title: "Toast" });
+    const toast = await createRecipe({ title: "Toast", ingredients: ["1 onion"] });
     succeeded(await household.callTool("set_slot", { date, meal: "breakfast", kind: "recipe", recipeId: toast.id }));
     const first = await fetchDaySheet(token);
     const etag = first.headers.get("ETag") as string;
@@ -438,8 +442,8 @@ describe("the Day Sheet", () => {
     const date = today();
     const step = (n: number) => `Étape ${n} : remuez la crème brûlée doucement. `.repeat(80).trim();
     const long = Array.from({ length: 40 }, (_, n) => step(n + 1));
-    const feast = await createRecipe({ title: "Grand festin", steps: long });
-    const toast = await createRecipe({ title: "Toast", steps: ["Toast the bread."] });
+    const feast = await createRecipe({ title: "Grand festin", ingredients: ["1 onion"], steps: long });
+    const toast = await createRecipe({ title: "Toast", ingredients: ["1 onion"], steps: ["Toast the bread."] });
     succeeded(await household.callTool("set_slot", { date, meal: "breakfast", kind: "recipe", recipeId: toast.id }));
     succeeded(await household.callTool("set_slot", { date, meal: "lunch", kind: "skip" }));
     succeeded(await household.callTool("set_slot", { date, meal: "dinner", kind: "recipe", recipeId: feast.id }));

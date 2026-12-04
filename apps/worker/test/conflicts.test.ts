@@ -98,6 +98,30 @@ describe("putting a Recipe in a Slot", () => {
     expect(refused.ok || refused.error.message).toContain("Unresolved");
   });
 
+  test("a Recipe with no Ingredients has unknown Allergens, so it conflicts with every Hard Constraint (ADR 0034)", async () => {
+    const household = await setUpHousehold();
+    const created = (await household.callTool("create_recipe", {
+      title: "Mystery soup",
+      baseServings: 4,
+      ingredients: [],
+    })) as ToolResult<{ id: number }>;
+    if (!created.ok) throw new Error(created.error.message);
+
+    const refused = await household.callTool("set_slot", { ...dinner, kind: "recipe", recipeId: created.value.id });
+
+    expect(refused).toMatchObject({
+      ok: false,
+      error: {
+        code: "constraint_conflict",
+        conflicts: [
+          { ...dinner, who: 1, allergen: "peanut", constraint: "allergy", cause: "unknown" },
+          { ...dinner, who: 2, allergen: "milk", constraint: "intolerance", cause: "unknown" },
+        ],
+      },
+    });
+    expect(refused.ok || refused.error.message).toContain("Mystery soup has no Ingredients yet");
+  });
+
   test("a Recipe with two Diners' Conflicts is refused naming both, and an Override for one leaves only the other", async () => {
     const household = await setUpHousehold();
     const created = (await household.callTool("create_recipe", {

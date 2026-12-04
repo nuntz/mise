@@ -6,6 +6,7 @@ import {
   type Member,
   type Recipe,
   type RecipeSummary,
+  recipeAllergens,
   type Slot,
   STORE_SECTIONS,
   type ToolResult,
@@ -567,6 +568,44 @@ test("a Recipe with Unresolved Ingredients flags every day where someone eating 
   expect(
     within(sheet).getAllByRole("button", { name: /Sesame noodles may not be safe here for Robin \(Milk\)/ }),
   ).toContain(row(sheet, "Thu 12"));
+});
+
+test("a Recipe with no Ingredients flags every day where someone eating has a Hard Constraint, and its refusal says why (ADR 0034)", async () => {
+  // Its Allergens as the household derives them from no Ingredients at all.
+  const empty: Recipe = { ...noodles, ingredients: [], allergens: recipeAllergens([]) };
+  const home: Household = {
+    ...household,
+    members: [{ ...robin, constraints: [{ kind: "intolerance", allergen: "milk" }] }, alex],
+  };
+  const robinsMilk = { who: 1, allergen: "milk", constraint: "intolerance", cause: "unknown" } as const;
+  const fake = fakeClient(
+    empty,
+    {
+      set_slot: () => ({
+        ok: false,
+        error: {
+          code: "constraint_conflict",
+          message: "Refused",
+          conflicts: [{ date: "2026-11-12", meal: "dinner", ...robinsMilk }],
+        },
+      }),
+    },
+    home,
+  );
+  fake.weeks.set("2026-11-13", "dinner", { diners: [2], dinersAreDefault: false });
+  const user = await openRecipe(fake.client);
+  const sheet = await openSheet(user);
+
+  await waitFor(() => expect(chip(row(sheet, "Thu 12"))).toBe("Robin · Milk"));
+  expect(chip(row(sheet, "Fri 13"))).toBeNull();
+
+  await user.click(row(sheet, "Thu 12"));
+  const refusal = await screen.findByRole("dialog", { name: "Robin may not be able to eat this" });
+  expect(
+    within(refusal).getByText(
+      "Maybe not safe for Robin (Milk, Intolerance): Sesame noodles has no Ingredients yet, so its Allergens are unknown.",
+    ),
+  ).toBeTruthy();
 });
 
 test("a flagged day's name says the Recipe planned isn't safe there, not the dish it holds now", async () => {
