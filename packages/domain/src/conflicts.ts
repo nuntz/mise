@@ -60,12 +60,13 @@ export type FlagCheck = Omit<ConflictCheck, "allergens"> & {
 };
 
 /**
- * The Conflict the Week's card would flag once the Slot holds the Recipe, with these people eating it: the
- * first with no Override. The Slot's Overrides count only while it keeps the Recipe it holds now (its own,
- * or for Leftovers the one they were cooked from); with any other, every Conflict counts (ADR 0012).
+ * The Conflicts the Week's card would flag once the Slot holds the Recipe, with these people eating it:
+ * every one with no Override, in `slotConflicts`'s order. The Slot's Overrides count only while it keeps
+ * the Recipe it holds now (its own, or for Leftovers the one they were cooked from); with any other, every
+ * Conflict counts (ADR 0012).
  */
-export function wouldFlag({ recipe, slot, ...eating }: FlagCheck): Conflict | undefined {
-  return slotConflicts({ allergens: recipe.allergens, ...eating }).find(
+export function wouldFlag({ recipe, slot, ...eating }: FlagCheck): Conflict[] {
+  return slotConflicts({ allergens: recipe.allergens, ...eating }).filter(
     (conflict) => coveringOverride(slot, recipe.id, conflict) === null,
   );
 }

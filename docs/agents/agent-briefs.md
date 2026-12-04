@@ -21,10 +21,10 @@ up against the screens and the tools.
   Slot holds: Nothing planned and a pencilled dinner are planned in one tap; the Household's own (a
   Recipe, Leftovers, Eating out, No meal) asks "{title} is yours. Replace it with {recipe}?" with
   "Replace {title}"; a cooked one can't be picked. A day the Recipe isn't safe for carries the Week's
-  Conflict chip ("Robin · Peanut") before it's tapped, and can still be tapped. The chip is the
-  Conflict `wouldFlag` (`conflicts.ts`) returns: a Slot's Override hides it only while the Slot keeps
-  its Recipe, or for Leftovers the one they were cooked from (ADR 0012). Once planned, the
-  page's "On the plan" line has "Show the Week". Wording that tells someone to plan from a Recipe names these.
+  Conflict chips ("Robin · Peanut", "Alex · Milk") before it's tapped, and can still be tapped. The
+  chips are the Conflicts `wouldFlag` (`conflicts.ts`) returns, one each: a Slot's Override hides its
+  own only while the Slot keeps its Recipe, or for Leftovers the one they were cooked from (ADR 0012).
+  Once planned, the page's "On the plan" line has "Show the Week". Wording that tells someone to plan from a Recipe names these.
 - **The agent, planning a Slot.** Plan it's "Replace {title}" is a step on the screen, not a held call.
   A `set_slot` from the agent waits for a tap only when it carries an Override (ADR 0024). Over the
   Household's own dinner it asks in words, replace or swap; over Nothing planned or a pencilled
@@ -32,7 +32,7 @@ up against the screens and the tools.
   quotes these, or says which one it changes.
 - **Choose a Recipe, from the Slot form's Recipe field.** A Recipe that would bring the Slot a
   Conflict, with the Diners and Guests as the form has them (saved or not), carries the Week's
-  Conflict chip ("Robin · Peanut") on its row, and can still be picked. It is `wouldFlag`'s Conflict,
-  as in Plan it.
+  Conflict chips ("Robin · Peanut") on its row, one per Conflict, and can still be picked. They are
+  the Conflicts `wouldFlag` returns, as in Plan it.
 - **English only.** The pseudo-locale is generated from the English messages (`pseudoText` in
   `messages.ts`), so a change to a message changes it there too.
