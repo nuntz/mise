@@ -233,6 +233,13 @@ textarea:focus {
   border-color: var(--plum);
 }
 
+/* A placeholder is muted ink, never the browser's grey, which Safari draws at about 2.3:1 on the surface. */
+input::placeholder,
+textarea::placeholder {
+  color: var(--ink-muted);
+  opacity: 1;
+}
+
 input[type="checkbox"],
 input[type="radio"] {
   width: var(--icon);
@@ -1640,15 +1647,6 @@ fieldset > .toggle-chip {
   height: 12px;
 }
 
-/* A row of actions on one line, in from the thumb: a Recipe's Edit and photo buttons in its sheet. */
-.slot-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  padding-inline-start: calc(var(--thumb) + var(--space-3));
-}
-
 /* In a Recipe's sheet, why Mise pencilled the dinner: the chip, the reason, then Keep at the left edge. */
 .slot-reason {
   display: flex;
@@ -2613,6 +2611,22 @@ form.row {
   border-bottom: var(--hairline) solid var(--line);
 }
 
+/* A line and its Unresolved chip on a Recipe's page: the chip centred on the line beside it rather than
+ * hung below it, in every theme. A long line wraps beside the chip, which never drops under it. */
+.ingredients li:has(> .chip-button) {
+  flex-wrap: nowrap;
+  align-items: center;
+}
+
+.ingredients li:has(> .chip-button) > :not(.chip-button) {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ingredients li > .chip-button {
+  flex: none;
+}
+
 .steps {
   counter-reset: step;
 }
@@ -2630,6 +2644,40 @@ form.row {
   content: counter(step);
   font: var(--type-numeral);
   color: var(--plum);
+}
+
+/* A Recipe page's Edit and photo buttons, side by side from the page's edge, wrapping as a long language
+ * needs: the page has no thumb to start in from, as a sheet's row does. */
+.recipe-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+/* A loading Recipe row's title and its lines, a line each in their own type, so they grow with kitchen
+ * mode as the row does. */
+.sk-row-title {
+  font: var(--type-title-sm);
+  height: 1lh;
+  width: 60%;
+}
+
+.sk-row-meta {
+  font: var(--type-meta);
+  height: 1lh;
+  width: 40%;
+}
+
+.rows > li:nth-child(even) .sk-row-title {
+  width: 48%;
+}
+
+/* A loading Recipe page's title, a line of the display type. */
+.sk-page-title {
+  font: var(--type-display);
+  height: 1lh;
+  width: 70%;
 }
 
 /* A Draft's actions on one line, Discard pushed to the far end, away from Accept and Edit. */

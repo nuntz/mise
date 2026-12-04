@@ -32,6 +32,8 @@ import {
   type GroceryLine,
   type GroceryList,
   HOUSEHOLD_AGENT,
+  localDate,
+  PAPRIKA_UPLOAD_PATH,
   recipePhotoPath,
   type ToolResult,
   type VoiceAvailability,
@@ -40,6 +42,7 @@ import {
 } from "@mise/domain";
 import { AgentClient } from "agents/client";
 import { type Browser, chromium, devices, type Locator, type Page, type WebSocketRoute } from "playwright";
+import { paprikaExport } from "../../../fixtures/paprika";
 import sampleHousehold from "../../../fixtures/sample-household.json";
 import sampleWeek from "../../../fixtures/sample-week.json";
 
@@ -238,7 +241,10 @@ async function seedTheRest(agent: AgentClient, ids: Map<string, number>) {
   // A link Mise can't read becomes a link-only Draft; without a reachable model it may refuse instead.
   // Its host never resolves, and the error workerd logs for that is the one `passOnErrors` leaves out.
   try {
-    await call(agent, "import_url", { url: "https://recipes.example.invalid/grandmas-dumplings" });
+    const imported = (await call(agent, "import_url", {
+      url: "https://recipes.example.invalid/grandmas-dumplings",
+    })) as { recipe: { id: number } };
+    ids.set(DRAFT, imported.recipe.id);
   } catch (error) {
     console.warn(`No Draft to review: ${error}`);
   }
@@ -325,28 +331,28 @@ async function liveIn(agent: AgentClient, ids: Map<string, number>) {
     id: robin.id,
     constraints: [...robin.constraints, { kind: "allergy", allergen: "fish" }],
   });
-  const shiso = {
-    date: addDays(thisWeek.startDate, 4),
-    meal: "dinner",
-    kind: "recipe",
-    recipeId: ids.get("Shiso Rice Bowls"),
-  };
+  await planOverriding(
+    agent,
+    { date: addDays(thisWeek.startDate, 4), meal: "dinner", kind: "recipe", recipeId: ids.get("Shiso Rice Bowls") },
+    "We checked the furikake and ginger labels",
+  );
+}
+
+/** `slot` set though it's refused for its Conflicts, with `reason` for each person and Allergen. */
+async function planOverriding(agent: AgentClient, slot: Record<string, unknown>, reason = "We checked the label") {
   // Refused first, for the Conflicts to override: one Override per person and Allergen.
-  const refused = (await agent.call("callTool", ["set_slot", shiso])) as {
+  const refused = (await agent.call("callTool", ["set_slot", slot])) as {
     ok: boolean;
     error?: { code: string; conflicts?: { who: number | "guests"; allergen: string }[] };
   };
   if (refused.ok || refused.error?.code !== "constraint_conflict")
-    throw new Error("Shiso Rice Bowls was expected to be refused for its Conflicts");
+    throw new Error(`${JSON.stringify(slot)} was expected to be refused for its Conflicts`);
   const overrides = [
     ...new Map(
-      (refused.error.conflicts ?? []).map(({ who, allergen }) => [
-        `${who}:${allergen}`,
-        { who, allergen, reason: "We checked the furikake and ginger labels" },
-      ]),
+      (refused.error.conflicts ?? []).map(({ who, allergen }) => [`${who}:${allergen}`, { who, allergen, reason }]),
     ).values(),
   ];
-  await call(agent, "set_slot", { ...shiso, overrides });
+  await call(agent, "set_slot", { ...slot, overrides });
 }
 
 /**
@@ -415,14 +421,97 @@ async function changeUnderList(agent: AgentClient) {
   });
 }
 
+/** The link-only Draft `seedTheRest` imports, by this name in `ids`. */
+const DRAFT = "Draft";
+
+/**
+ * A Recipe with every part its page can show, imported from a fictional Paprika export so it has notes and
+ * a source, then edited in Mise: marked Ready-made, recurring on Fridays, yielding Leftovers, a side dish so
+ * no Proposal chooses it, with tags, a Prep-ahead note and a photo. Its one line names no Item, so its
+ * Allergens are unknown.
+ */
+const FULLEST = {
+  title: "Spinach Lasagna from the Deli",
+  paprika: {
+    uid: "3C4D5E6F-7A8B-4C9D-8E0F-1A2B3C4D5E6F",
+    name: "Spinach Lasagna from the Deli",
+    ingredients: "1 package deli spinach lasagna",
+    directions: "Heat covered at 180 °C for 45 minutes.\nUncover for the last 10 minutes.",
+    notes: "The deli makes it on Thursdays.\nAsk for the corner piece: it has the crispiest edges.",
+    servings: "6",
+    total_time: "55 min",
+    categories: ["Sides"],
+    source: "The Example Deli",
+    source_url: "https://deli.example.com/lasagna",
+    in_trash: false,
+    hash: "5e6f7a8b9c0d1e2f3a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f9a0b",
+    created: "2026-09-01 12:00:00",
+  },
+  edits: {
+    baseServings: 6,
+    ingredients: ["1 package deli spinach lasagna"],
+    steps: ["Heat covered at 180 °C for 45 minutes.", "Uncover for the last 10 minutes."],
+    tags: ["comfort", "vegetarian"],
+    effortMinutes: 5,
+    cuisine: "italian",
+    mainProtein: "cheese",
+    course: "side",
+    recurring: { weekday: "friday" },
+    yieldsLeftovers: true,
+    readyMade: true,
+    prepAhead: "Take it out of the freezer the night before.",
+    notes: "The deli makes it on Thursdays.\nAsk for the corner piece: it has the crispiest edges.",
+  },
+};
+
+/**
+ * After every other stage, so no screen before it changes: `FULLEST`, imported, photographed and planned on
+ * Next Week's last dinner; and today's dinner a Recipe, cooked, so Plan it shows a day it can't pick.
+ */
+async function fillRecipes(agent: AgentClient, ids: Map<string, number>) {
+  const upload = await fetch(`http://${host}${PAPRIKA_UPLOAD_PATH}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/octet-stream" },
+    body: await paprikaExport([FULLEST.paprika]),
+  });
+  if (!upload.ok) throw new Error(`Uploading the Paprika export: ${upload.status}`);
+  await call(agent, "run_paprika_import", { upload: ((await upload.json()) as { upload: string }).upload });
+  const [found] = (await call(agent, "search_recipes", { query: FULLEST.title })) as { id: number }[];
+  if (!found) throw new Error(`No imported ${FULLEST.title}`);
+  ids.set(FULLEST.title, found.id);
+  await call(agent, "update_recipe", { id: found.id, title: FULLEST.title, ...FULLEST.edits });
+  const photo = await fetch(`http://${host}${recipePhotoPath(found.id)}`, {
+    method: "PUT",
+    headers: { "Content-Type": "image/jpeg" },
+    body: Bun.file(join(repo, "fixtures/photos/sample-dish.jpg")),
+  });
+  if (!photo.ok) throw new Error(`Photographing ${FULLEST.title}: ${photo.status}`);
+  const thisWeek = (await call(agent, "get_week", {})) as Week;
+  // Its Allergens are unknown, so it conflicts with every Hard Constraint: planned with a reason for each.
+  await planOverriding(agent, {
+    date: addDays(thisWeek.startDate, 13),
+    meal: "dinner",
+    kind: "recipe",
+    recipeId: found.id,
+  });
+  const { timezone } = (await call(agent, "get_household", {})) as { timezone: string };
+  const today = { date: localDate(new Date(), timezone), meal: "dinner" };
+  const slot = thisWeek.slots.find((each) => each.date === today.date && each.meal === "dinner");
+  if (slot?.cookedAt) return;
+  if (slot?.recipe === null || slot?.recipe === undefined)
+    await call(agent, "set_slot", { ...today, kind: "recipe", recipeId: ids.get("Minestrone") });
+  await call(agent, "mark_cooked", today);
+}
+
 /**
  * How far the sample Household is seeded when a screen is taken, in the order the run seeds them:
  * `setup` before the Household exists, `empty` set up with nothing planned, `before-propose` with every
  * sample Recipe, dinner and the rest in but neither Week proposed, `proposed` with both proposed,
  * `lived-in` with a dinner cooked and Conflicts on the Week, `shopping` with this Week's Grocery List
- * rebuilt and half ticked, and `changed` as the seed ends, with the plan and the Staples changed under it.
+ * rebuilt and half ticked, `changed` with the plan and the Staples changed under it, and `filled` as the
+ * seed ends, with a Recipe showing every part its page has and today's dinner cooked.
  */
-const STAGES = ["setup", "empty", "before-propose", "proposed", "lived-in", "shopping", "changed"] as const;
+const STAGES = ["setup", "empty", "before-propose", "proposed", "lived-in", "shopping", "changed", "filled"] as const;
 type Stage = (typeof STAGES)[number];
 
 /** What seeding on to each stage from the one before it adds. */
@@ -436,6 +525,7 @@ const SEED_TO: Record<Exclude<Stage, "setup">, (agent: AgentClient, ids: Map<str
   "lived-in": liveIn,
   shopping: goShopping,
   changed: changeUnderList,
+  filled: fillRecipes,
 };
 
 /** The Ready-made dish seeded, whose product the add-dish form then finds already an Item. */
@@ -648,8 +738,10 @@ function screens(ids: Map<string, number>): Screen[] {
   // `holdAnswers`, as `setOffline` alone leaves an open WebSocket working.
   const held = { on: false };
   const sockets: WebSocketRoute[] = [];
-  // Each screen's page is new, so the sockets of the screen before, closed with its page, are let go.
+  // Each screen's page is new, so the sockets of the screen before, closed with its page, are let go. Its
+  // answers flow until the screen sets `held.on`, whatever the screen before left held.
   const holdAnswers = (page: Page) => {
+    held.on = false;
     sockets.length = 0;
     return page.routeWebSocket(/./, (ws) => {
       sockets.push(ws);
@@ -814,7 +906,22 @@ function screens(ids: Map<string, number>): Screen[] {
   const planIt = async (page: Page) => {
     await page.locator("article button.button-secondary").first().click();
     await page.locator(".plan-row").first().waitFor();
+    // The sheet's rise ends: tapped while it moves, Playwright scrolls the sheet to what it taps.
+    await page.waitForTimeout(400);
   };
+  // The Recipes list with `query` typed in its search, once the search has answered.
+  const searchRecipes = (query: string) => async (page: Page) => {
+    await nav(1)(page);
+    await page.locator(".recipe-row").first().waitFor();
+    await page.locator("main input[type='search']").fill(query);
+  };
+  // New Recipe, the list's first button.
+  const newRecipe = async (page: Page) => {
+    await nav(1)(page);
+    await page.locator("main button.button-secondary").first().click();
+  };
+  // A Recipe's Edit, the first of the row of actions after its notes.
+  const editRecipe = (page: Page) => page.locator("article .recipe-actions button").first().click();
   // Numbered from 00, by place in this list.
   return [
     { name: "setup", stage: "setup" },
@@ -1125,6 +1232,138 @@ function screens(ids: Map<string, number>): Screen[] {
       focus: (page) => page.locator(".recipe-row:has(.chip:not(.chip-amber))").first(),
     },
     { name: "recipe-ready-made", path: `/?recipe=${ids.get(READY_MADE.title)}` },
+    // The Recipes surface's states past a lived-in list, each opened by markup, as the pseudo-locale renames
+    // every control.
+    { name: "recipes-empty", stage: "empty", open: nav(1) },
+    { name: "recipes-search", open: searchRecipes("bowls") },
+    { name: "recipes-search-none", open: searchRecipes("saffron") },
+    {
+      name: "recipes-loading",
+      // The list opened with the household's answers held back: what shows before the Recipes land.
+      before: holdAnswers,
+      open: async (page) => {
+        await page.locator(".week-screen section.day").first().waitFor();
+        held.on = true;
+        await nav(1)(page);
+      },
+    },
+    {
+      name: "recipe-loading",
+      // A Recipe opened from the list with the household's answers held back, once the list has shown:
+      // Tomato Soup, planned nowhere, so this device keeps no copy of it to show at once.
+      before: holdAnswers,
+      open: async (page) => {
+        await nav(1)(page);
+        await page.locator(".recipe-row").first().waitFor();
+        held.on = true;
+        await page.locator(".recipe-row", { hasText: "Tomato Soup" }).click();
+      },
+    },
+    // New Recipe, the list's first button, blank.
+    { name: "recipe-new", open: newRecipe },
+    // Its Save pressed with nothing typed: where the browser says what's missing.
+    {
+      name: "recipe-new-refused",
+      open: async (page) => {
+        await newRecipe(page);
+        await page.locator('form button[type="submit"]').click();
+      },
+      overlay: true,
+    },
+    // The edit view of a Recipe with Unresolved lines, a screenful at a time down to its Items and Delete.
+    { name: "recipe-edit", path: `/?recipe=${ids.get("Shiso Rice Bowls")}`, open: editRecipe },
+    {
+      name: "recipe-edit-delete",
+      path: `/?recipe=${ids.get("Shiso Rice Bowls")}`,
+      open: async (page) => {
+        await editRecipe(page);
+        await page.locator("main .button-danger").click();
+      },
+      overlay: true,
+    },
+    { name: "recipe-no-photo", path: `/?recipe=${ids.get("Black Bean Burrito Bowls")}` },
+    { name: "recipe-draft", path: `/?recipe=${ids.get(DRAFT)}` },
+    {
+      name: "recipe-offline",
+      // Offline on a Recipe's page: Plan it disabled with its reason.
+      path: `/?recipe=${recipe}`,
+      before: answering({}),
+      open: async (page) => {
+        await page.locator("article button.button-secondary:enabled").first().waitFor();
+        await cutOff(page);
+        await page.locator("article button.button-secondary:disabled").first().waitFor();
+      },
+      // From Cook, so Plan it and its reason show under it.
+      focus: (page) => page.locator("article .button-primary"),
+    },
+    {
+      name: "recipes-offline",
+      // The list offline, after a Recipe was viewed: it offers that Recipe, kept on this device.
+      path: `/?recipe=${recipe}`,
+      before: answering({}),
+      open: async (page) => {
+        await page.locator("article .steps li").first().waitFor();
+        await cutOff(page);
+        await page.locator("main button.back").click();
+      },
+      focus: pageTop,
+    },
+    {
+      name: "recipe-plan-next",
+      path: `/?recipe=${recipe}`,
+      open: async (page) => {
+        await planIt(page);
+        await page.locator(".sheet .segmented").first().locator("button").nth(1).click();
+      },
+      overlay: true,
+    },
+    {
+      name: "recipe-plan-override",
+      // A flagged day on Next Week tapped, asked first if it's the Household's own, and refused: the
+      // Override sheet over the days.
+      path: `/?recipe=${ids.get("Shiso Rice Bowls")}`,
+      open: async (page) => {
+        await planIt(page);
+        await page.locator(".sheet .segmented").first().locator("button").nth(1).click();
+        await page.locator(".plan-row:enabled:has(.chip-warn)").first().click();
+        const replace = page.locator(".plan-confirm .button-primary");
+        if (await replace.isVisible()) await replace.click();
+        await page.locator(".sheet-header-warn").waitFor();
+      },
+      overlay: true,
+    },
+    // A Recipe showing every part its page has, a screenful at a time, and in the order a page reads.
+    { name: "recipe-fullest", stage: "filled", path: `/?recipe=${ids.get(FULLEST.title)}` },
+    {
+      name: "recipe-fullest-banners",
+      // Its three banners together, from the chips over them down: the screenfuls above cut between them.
+      stage: "filled",
+      path: `/?recipe=${ids.get(FULLEST.title)}`,
+      focus: (page) => page.locator("article > .chips"),
+    },
+    {
+      name: "recipe-plan-cooked",
+      // Today's dinner cooked: its day can't be picked.
+      stage: "filled",
+      path: `/?recipe=${ids.get(FULLEST.title)}`,
+      open: async (page) => {
+        await planIt(page);
+        // Its Course is a side, so the days shown are dinners.
+        await page.locator(".sheet .segmented").first().locator("button").nth(0).click();
+      },
+      overlay: true,
+    },
+    {
+      name: "recipe-photo-chosen",
+      // A photo chosen with Mise's file picker: it names the file. It uploads, so it is the Recipe's own again.
+      stage: "filled",
+      path: `/?recipe=${ids.get(FULLEST.title)}`,
+      open: async (page) => {
+        await page.locator(".file-picker input").setInputFiles(join(repo, "fixtures/photos/sample-dish.jpg"));
+        await page.locator(".file-picker .meta").waitFor();
+      },
+      focus: (page) => page.locator(".steps"),
+    },
     {
       name: "week-cook-for-leftovers",
       // From the title of the Wednesday cooked for Thursday's Leftovers, so the two show together.
@@ -1208,10 +1447,7 @@ function screens(ids: Map<string, number>): Screen[] {
       // Offline before next Week was ever kept on this device: This Week, with Next Week's tab
       // disabled. The Weeks' keeper saves both on loading, so next Week is taken out of what this
       // device keeps, once no answer can save it again and before the connection drops.
-      before: (page) => {
-        held.on = false;
-        return holdAnswers(page);
-      },
+      before: holdAnswers,
       open: async (page) => {
         // Cut off once This Week has shown, or the page has no Week to switch from.
         await page.locator(".week-screen section.day").first().waitFor();
@@ -1345,10 +1581,7 @@ function screens(ids: Map<string, number>): Screen[] {
     {
       name: "grocery-loading",
       // Groceries opened with no list kept on this device, while nothing the household says reaches the page.
-      before: (page) => {
-        held.on = false;
-        return holdAnswers(page);
-      },
+      before: holdAnswers,
       open: async (page) => {
         await page.locator(".week-screen section.day").first().waitFor();
         held.on = true;
@@ -1361,10 +1594,7 @@ function screens(ids: Map<string, number>): Screen[] {
       name: "grocery-offline-not-kept",
       // Offline before this device kept either Week's list: taken out of what it keeps once no answer can
       // save it again, and before the connection drops.
-      before: (page) => {
-        held.on = false;
-        return holdAnswers(page);
-      },
+      before: holdAnswers,
       open: async (page) => {
         await page.locator(".week-screen section.day").first().waitFor();
         held.on = true;
@@ -1610,6 +1840,10 @@ async function screenshotEveryScreen(browser: Browser): Promise<string[]> {
       .map(stageOf),
   );
   const last = Math.max(-1, ...[...stagesWanted].map((stage) => STAGES.indexOf(stage)));
+  // One line per screen as it's taken, so a long run shows where it is and a failure shows when it happens.
+  const total = screens(ids).filter((screen) => wanted(screen.name)).length * variants.length;
+  let done = 0;
+  const progress = (key: string, outcome = "") => console.log(`[${++done}/${total}] ${key}${outcome}`);
   for (const stage of STAGES.slice(0, last + 1)) {
     if (stage !== "setup") await withAgent((agent) => SEED_TO[stage](agent, ids));
     if (!stagesWanted.has(stage)) continue;
@@ -1623,6 +1857,7 @@ async function screenshotEveryScreen(browser: Browser): Promise<string[]> {
         const failure = failed.get(screen.name);
         if (failure !== undefined) {
           taken[key] = failure;
+          progress(key, " skipped: failed in an earlier variant");
           continue;
         }
         const context = await phone(browser, variant);
@@ -1632,11 +1867,13 @@ async function screenshotEveryScreen(browser: Browser): Promise<string[]> {
           await removeEarlier(dir, screen.name);
           saved.push(...(await capture(page, screen, variant.query, base)));
           taken[key] = source;
+          progress(key);
         } catch (error) {
           // Its first line: a Playwright error goes on with its call log.
           taken[key] = `${FAILED}${String(error).split("\n")[0]}`;
           failed.set(screen.name, taken[key]);
           failures.push(`${key}: ${error}`);
+          progress(key, ` failed: ${taken[key].slice(FAILED.length)}`);
         } finally {
           await context.close();
           await screen.after?.();

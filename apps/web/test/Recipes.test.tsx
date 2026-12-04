@@ -123,13 +123,19 @@ function unresolvedGroups(recipes: Recipe[]): UnresolvedGroup[] {
  * A client over a fixed set of Recipes that records every tool call made and every photo uploaded;
  * offline, every call fails.
  */
-function fakeClient(stored: Recipe[], { online = true, home = household } = {}) {
+function fakeClient(stored: Recipe[], { online = true, home = household, held = [] as string[] } = {}) {
   let recipes = stored;
   const calls: { name: string; input: unknown }[] = [];
   const photos: { recipeId: number; photo: Blob }[] = [];
+  // The calls to the tools `held` wait here until `release` lets them through.
+  const waiting: (() => void)[] = [];
+  const release = () => {
+    for (const go of waiting.splice(0)) go();
+  };
   const { client, notify } = createFakeClient(
     async (name: string, input: Record<string, unknown>) => {
       calls.push({ name, input });
+      if (held.includes(name)) await new Promise<void>((resolve) => waiting.push(resolve));
       switch (name) {
         case "get_household":
           return { ok: true, value: home };
@@ -179,7 +185,7 @@ function fakeClient(stored: Recipe[], { online = true, home = household } = {}) 
       },
     },
   );
-  return { client, calls, photos };
+  return { client, calls, photos, release };
 }
 
 test("the Recipes are listed, and searching narrows them", async () => {
@@ -668,6 +674,11 @@ test("the last Recipe viewed stays readable offline", async () => {
   cleanup();
 
   await openRecipes(fakeClient([toast, rice], { online: false }).client);
+  // Nothing loads offline, so nothing says it is loading: the gap says why instead.
+  expect(screen.queryByText("Loading the Recipes…")).toBeNull();
+  expect(
+    screen.getByText("The Recipes aren't kept on this device. They load when the connection comes back."),
+  ).toBeTruthy();
   await user.click(await screen.findByRole("button", { name: "Last viewed: Toast" }));
   expect(await screen.findByRole("heading", { name: "Toast" })).toBeTruthy();
   expect(screen.getByText("Butter it.")).toBeTruthy();
@@ -691,4 +702,153 @@ test("a Recipe read from a Google Doc links to the Doc", async () => {
   await userEvent.click(await screen.findByRole("button", { name: "Toast" }));
 
   expect(await screen.findByText(`Read by AI from a Google Doc in the Drive folder: ${doc}.`)).toBeTruthy();
+});
+
+test("while the Recipes load, still rows hold their place with nothing to tap, and the Recipes land in them", async () => {
+  const { client, release } = fakeClient([toast, rice], { held: ["search_recipes"] });
+  await openRecipes(client);
+
+  expect(await screen.findByText("Loading the Recipes…")).toBeTruthy();
+  // Only what the list never waits for: the search and the two ways to add one.
+  const main = screen.getByRole("main");
+  expect(
+    within(main)
+      .getAllByRole("button")
+      .map((button) => button.textContent),
+  ).toEqual(["New Recipe", "Add a Ready-made dish"]);
+  expect(screen.queryByText("No Recipes yet.")).toBeNull();
+
+  release();
+  expect(await screen.findByRole("button", { name: "Toast" })).toBeTruthy();
+  expect(screen.queryByText("Loading the Recipes…")).toBeNull();
+});
+
+test("a Recipe's page holds its photo and title's place while it loads, and says so", async () => {
+  const user = userEvent.setup();
+  const { client, release } = fakeClient([toast, rice], { held: ["get_recipe"] });
+  await openRecipes(client);
+  await user.click(await screen.findByRole("button", { name: "Rice" }));
+
+  expect(await screen.findByText("Loading the Recipe…")).toBeTruthy();
+  expect(screen.queryByRole("heading", { name: "Rice" })).toBeNull();
+
+  release();
+  expect(await screen.findByRole("heading", { name: "Rice" })).toBeTruthy();
+  expect(screen.queryByText("Loading the Recipe…")).toBeNull();
+});
+
+test("a Recipe the Household no longer has says so, with no placeholder left loading under it", async () => {
+  window.history.replaceState(null, "", "/?recipe=99");
+  onTestFinished(() => window.history.replaceState(null, "", "/"));
+  render(() => <App client={fakeClient([toast]).client} />);
+
+  expect(await screen.findByText("That Recipe no longer exists.")).toBeTruthy();
+  expect(screen.queryByText("Loading the Recipe…")).toBeNull();
+});
+
+/** The text of what describes `field`, its hints and reasons, in order. */
+function description(field: HTMLElement): string {
+  return (field.getAttribute("aria-describedby") ?? "")
+    .split(" ")
+    .filter(Boolean)
+    .map((id) => document.getElementById(id)?.textContent ?? "")
+    .join(" ");
+}
+
+test("each hint under a Recipe form's field is read with the field", async () => {
+  const user = userEvent.setup();
+  const { client } = fakeClient([toast]);
+  await openRecipes(client);
+  await user.click(await screen.findByRole("button", { name: "New Recipe" }));
+
+  expect(description(screen.getByRole("textbox", { name: "Ingredients" }))).toBe(
+    'One per line, such as "2 cloves garlic, minced".',
+  );
+  expect(description(screen.getByRole("textbox", { name: "Steps" }))).toBe("One per line.");
+  expect(description(screen.getByRole("textbox", { name: "Tags" }))).toBe("Separated by commas.");
+  expect(description(screen.getByRole("spinbutton", { name: "Effort (minutes)" }))).toBe("Leave empty if unknown.");
+  expect(description(screen.getByRole("combobox", { name: "Course" }))).toBe(
+    "Only a main dish, or a Recipe whose Course is unknown, is proposed for dinner.",
+  );
+});
+
+test("each hint under the Ready-made form's field is read with the field", async () => {
+  const user = userEvent.setup();
+  const { client } = fakeClient([toast]);
+  await openRecipes(client);
+  await user.click(await screen.findByRole("button", { name: "Add a Ready-made dish" }));
+
+  expect(description(screen.getByRole("textbox", { name: "How to heat it" }))).toBe(
+    "One step per line. Leave empty if it is eaten as it is.",
+  );
+  expect(description(screen.getByRole("spinbutton", { name: "Hands-on time (minutes)" }))).toBe(
+    "The minutes someone spends on it, not the oven's. Leave empty if unknown.",
+  );
+});
+
+test("offline, a Recipe this device kept no copy of says why it is missing, with no placeholder waiting for it", async () => {
+  // A visit online keeps the Household on this device, and Toast as the last Recipe viewed.
+  await openRecipes(fakeClient([toast, rice]).client);
+  await userEvent.click(await screen.findByRole("button", { name: "Toast" }));
+  await screen.findByText("Butter it.");
+  cleanup();
+
+  window.history.replaceState(null, "", `/?recipe=${rice.id}`);
+  onTestFinished(() => window.history.replaceState(null, "", "/"));
+  render(() => <App client={fakeClient([toast, rice], { online: false }).client} />);
+
+  expect(await screen.findByRole("button", { name: "All Recipes" })).toBeTruthy();
+  expect(screen.queryByText("Loading the Recipe…")).toBeNull();
+  expect(
+    screen.getByText(
+      "This Recipe wasn't kept on this device before going offline. It loads when the connection comes back.",
+    ),
+  ).toBeTruthy();
+});
+
+test("a Recipe with no chips and no tags goes from its title straight to its Allergens, with no empty row between", async () => {
+  const plain: Recipe = {
+    ...rice,
+    tags: [],
+    readyMade: false,
+    recurring: null,
+    yieldsLeftovers: false,
+    prepAhead: null,
+    allergens: { kind: "known", allergens: [] },
+  };
+  await openRecipes(fakeClient([plain]).client);
+  await userEvent.click(await screen.findByRole("button", { name: "Rice" }));
+
+  const title = await screen.findByRole("heading", { name: "Rice", level: 1 });
+  const heading = title.parentElement;
+  expect(heading?.nextElementSibling?.textContent).toBe("No Allergens.");
+});
+
+test("a Recipe's photo picker sits in one row with Edit Recipe and Remove photo", async () => {
+  const photographed: Recipe = { ...rice, photoKey: "p1" };
+  await openRecipes(fakeClient([photographed]).client);
+  await userEvent.click(await screen.findByRole("button", { name: "Rice" }));
+
+  const row = (await screen.findByRole("button", { name: "Edit Recipe" })).parentElement;
+  expect(row?.contains(screen.getByRole("button", { name: "Remove photo" }))).toBe(true);
+  expect(row?.contains(screen.getByLabelText("Add or replace photo"))).toBe(true);
+});
+
+test("a Recipe's page leaves out a section with nothing in it, so no head stands over nothing", async () => {
+  const user = userEvent.setup();
+  const linkOnly: Recipe = { ...rice, id: 4, title: "Grandma's dumplings", ingredients: [], steps: [], draft: true };
+  const heated: Recipe = { ...rice, id: 5, title: "Deli lasagna", steps: [] };
+  const { client } = fakeClient([linkOnly, heated]);
+  await openRecipes(client);
+
+  await user.click(await screen.findByRole("button", { name: "Grandma's dumplings" }));
+  await screen.findByRole("heading", { name: "Grandma's dumplings" });
+  expect(screen.queryByRole("heading", { name: "Ingredients" })).toBeNull();
+  expect(screen.queryByRole("heading", { name: "Steps" })).toBeNull();
+
+  await user.click(screen.getByRole("button", { name: "All Recipes" }));
+  await user.click(await screen.findByRole("button", { name: "Deli lasagna" }));
+  await screen.findByRole("heading", { name: "Deli lasagna" });
+  expect(screen.getByRole("heading", { name: "Ingredients" })).toBeTruthy();
+  expect(screen.queryByRole("heading", { name: "Steps" })).toBeNull();
 });

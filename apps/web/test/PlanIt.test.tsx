@@ -413,6 +413,22 @@ test("Plan it is disabled offline, with the reason under it", async () => {
   expect(reason?.textContent).toBe("Needs a connection.");
 });
 
+test("Plan it whose Weeks failed to load is disabled with the reason under it, not left to wait silently", async () => {
+  const fake = fakeClient(noodles, {
+    // The household answering with a server error: the call rejects, as the real client's does.
+    get_week: () => {
+      throw new Error("500 Internal Server Error");
+    },
+  });
+  await openRecipe(fake.client);
+
+  const planIt = await screen.findByRole("button", { name: "Plan it" });
+  expect((planIt as HTMLButtonElement).disabled).toBe(true);
+  await waitFor(() => expect(planIt.getAttribute("aria-describedby")).toBeTruthy());
+  const reason = document.getElementById(planIt.getAttribute("aria-describedby") ?? "");
+  expect(reason?.textContent).toBe("The Weeks couldn't be loaded, so there's no day to pick yet.");
+});
+
 test("a Draft Recipe has no Plan it and no On the plan line: it is never planned", async () => {
   const fake = fakeClient({ ...noodles, draft: true });
   fake.weeks.set("2026-11-13", "dinner", { kind: "recipe", recipe: dish(7, "Sesame noodles") });
