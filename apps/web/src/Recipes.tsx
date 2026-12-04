@@ -41,6 +41,8 @@ export function RecipesPage(props: {
   onCook: (recipe: RecipeId) => void;
   /** Opens Resolve Ingredients, at the Unresolved group `text` when given. */
   onResolve: (text?: string) => void;
+  /** Opens Household → Import. */
+  onImport: () => void;
   /** Opens This Week, or Next Week when `next`. */
   onWeek: (next: boolean) => void;
   /** Told the Recipe whose page shows, or none, as that changes: the chat says it was opened there. */
@@ -66,6 +68,7 @@ export function RecipesPage(props: {
             onOpen={show}
             onNew={() => setView({ kind: "new" })}
             onNewReadyMade={() => setView({ kind: "readyMade" })}
+            onImport={props.onImport}
           />
         </Match>
         <Match when={view().kind === "readyMade"}>
@@ -121,6 +124,7 @@ function RecipeList(props: {
   onOpen: (recipe: { id: RecipeId }) => void;
   onNew: () => void;
   onNewReadyMade: () => void;
+  onImport: () => void;
 }) {
   const [query, setQuery] = createSignal("");
   const [recipes, setRecipes] = createSignal<RecipeSummary[]>();
@@ -137,6 +141,13 @@ function RecipeList(props: {
     () => setFailed(true),
   );
   createEffect(on(query, refetch, { defer: true }));
+
+  let search!: HTMLInputElement;
+  // The button goes with the list it cleared, so the focus goes back to the search, ready for another.
+  const clearSearch = () => {
+    setQuery("");
+    search.focus();
+  };
 
   return (
     <>
@@ -160,6 +171,7 @@ function RecipeList(props: {
       <label>
         {t("recipes.search")}
         <input
+          ref={search}
           type="search"
           placeholder={t("recipes.searchPlaceholder")}
           value={query()}
@@ -193,7 +205,16 @@ function RecipeList(props: {
         {(found) => (
           <Show
             when={found().length > 0}
-            fallback={<p class="empty">{query().trim() ? t("recipes.noMatch") : t("recipes.none")}</p>}
+            fallback={
+              <Show when={query().trim()} fallback={<NoRecipes onImport={props.onImport} />}>
+                <div class="empty">
+                  <p>{t("recipes.noMatch")}</p>
+                  <button type="button" class="button-link" onClick={clearSearch}>
+                    {t("recipes.clearSearch")}
+                  </button>
+                </div>
+              </Show>
+            }
           >
             <ul class="rows">
               <For each={found()}>
@@ -208,6 +229,22 @@ function RecipeList(props: {
         )}
       </Show>
     </>
+  );
+}
+
+/**
+ * No Recipes at all: where they mostly come from, and Import, the screen's one primary. New Recipe and Add a
+ * Ready-made dish stay above the search as its secondaries.
+ */
+function NoRecipes(props: { onImport: () => void }) {
+  return (
+    <div class="empty">
+      <Icon name="recipes" />
+      <p>{t("recipes.noneImport")}</p>
+      <button type="button" class="button-primary" onClick={() => props.onImport()}>
+        {t("nav.import")}
+      </button>
+    </div>
   );
 }
 

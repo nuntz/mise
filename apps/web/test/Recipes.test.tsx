@@ -159,6 +159,7 @@ function fakeClient(stored: Recipe[], { online = true, home = household, held = 
         case "list_suggestions":
         case "list_drafts":
         case "list_import_flags":
+        case "list_import_runs":
         case "list_untagged_recipes":
           return { ok: true, value: [] };
         case "create_recipe":
@@ -216,6 +217,36 @@ test("the two ways to add a Recipe come before the search, and the Recipes follo
     .sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))
     .map((element) => (element === search ? "search" : element === list ? "list" : element.textContent));
   expect(order).toEqual(["New Recipe", "Add a Ready-made dish", "search", "list"]);
+});
+
+test("with no Recipes, the list says where they come from and its one primary, Import, opens Import", async () => {
+  const user = userEvent.setup();
+  const { client } = fakeClient([]);
+  await openRecipes(client);
+
+  expect(await screen.findByText("No Recipes yet. Import them, or add one.")).toBeTruthy();
+  expect(primaries()).toEqual(["Import"]);
+
+  await user.click(screen.getByRole("button", { name: "Import" }));
+
+  expect(await screen.findByText("Household · Import")).toBeTruthy();
+});
+
+test("a search that matches nothing can be cleared, which lists the Recipes again with the focus back in the search", async () => {
+  const user = userEvent.setup();
+  const { client } = fakeClient([toast, rice]);
+  await openRecipes(client);
+  await screen.findByRole("button", { name: "Toast" });
+  const search = screen.getByRole("searchbox", { name: "Search Recipes" });
+
+  await user.type(search, "saffron");
+  expect(await screen.findByText("No Recipes match.")).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "Clear search" }));
+
+  expect(search).toHaveProperty("value", "");
+  expect(await screen.findByRole("button", { name: "Toast" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Rice" })).toBeTruthy();
+  expect(document.activeElement).toBe(search);
 });
 
 test("the Recipes list loads its photos only as they scroll into view", async () => {
@@ -793,7 +824,7 @@ test("while the Recipes load, still rows hold their place with nothing to tap, a
       .getAllByRole("button")
       .map((button) => button.textContent),
   ).toEqual(["New Recipe", "Add a Ready-made dish"]);
-  expect(screen.queryByText("No Recipes yet.")).toBeNull();
+  expect(screen.queryByText("No Recipes yet. Import them, or add one.")).toBeNull();
 
   release();
   expect(await screen.findByRole("button", { name: "Toast" })).toBeTruthy();
