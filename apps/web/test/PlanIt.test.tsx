@@ -643,7 +643,7 @@ test("a refusal whose Allergens are unknown offers Resolve them, which opens Res
   const unresolved: Recipe = {
     ...noodles,
     ingredients: [
-      { ...(noodles.ingredients[0] as Recipe["ingredients"][number]), item: "noodles" },
+      { ...(noodles.ingredients[0] as Recipe["ingredients"][number]), item: "pasta" },
       { raw: "2 tbsp tahini", amount: { min: 2, max: 2 }, unit: "tbsp", name: "tahini", note: null, item: null },
       { raw: "1 tsp gochugaru", amount: { min: 1, max: 1 }, unit: "tsp", name: "gochugaru", note: null, item: null },
     ],
