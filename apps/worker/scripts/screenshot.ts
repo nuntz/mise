@@ -1212,6 +1212,12 @@ function screens(ids: Map<string, number>): Screen[] {
       open: readyMadeForm("Dumpling Night", READY_MADE.product),
       focus: productField,
     },
+    // A product naming an Item Mise ships: its Allergens AI-drafted, and the label to check.
+    {
+      name: "recipes-ready-made-shipped",
+      open: readyMadeForm("Sardines on Toast", "sardines"),
+      focus: productField,
+    },
     {
       name: "recipes-ready-made-weighed",
       open: readyMadeForm("Grilled Chicken", "chicken breasts"),
