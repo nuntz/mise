@@ -25,6 +25,7 @@ export function createFakeClient(
       MiseClient,
       | "photoUrl"
       | "uploadPhoto"
+      | "removePhoto"
       | "uploadExport"
       | "uploadScreenshot"
       | "chat"

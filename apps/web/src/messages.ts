@@ -665,8 +665,14 @@ const en = {
   "course.snack": "Snack",
   "recipe.photoAlt": "Photo of {title}",
   "recipe.photoUpload": "Add or replace photo",
-  "recipe.photoRemove": "Remove photo",
+  "recipe.photoUploading": "Uploading…",
+  "recipe.photoSaved": "Photo saved.",
   "recipe.photoFailed": "The photo could not be saved.",
+  "recipe.photoRemove": "Remove photo",
+  "recipe.photoRemoveTitle": "Remove the photo?",
+  "recipe.photoRemoveLost": "The photo of {title} goes for good.",
+  "recipe.photoRemoved": "Photo removed.",
+  "recipe.photoRemoveFailed": "The photo could not be removed.",
   "recipe.imported": "Imported from Paprika.",
   "recipe.importedFrom": "Imported from Paprika; source: {from}.",
   "recipe.importedLink": "Imported from {url}.",
@@ -718,6 +724,9 @@ const en = {
   "recipeForm.save": "Save Recipe",
   "recipeForm.saving": "Saving…",
   "recipeForm.cancel": "Cancel",
+  // Under a needed field left empty at Save, as its description.
+  "recipeForm.titleMissing": "Give it a title.",
+  "recipeForm.servesMissing": "Say how many it serves.",
 
   "readyMade.intro":
     "A Ready-made dish is bought finished and only heated, such as a lasagna from Costco. Mise plans, shops and checks it like any Recipe.",
@@ -736,6 +745,7 @@ const en = {
     "That product names an Item that is weighed or measured, not bought whole. Name it as it is sold, such as “Costco rotisserie chicken”.",
   "readyMade.save": "Add dish",
   "readyMade.saving": "Adding…",
+  "readyMade.productMissing": "Name the product as it's sold.",
 
   "week.this": "This Week",
   "week.next": "Next Week",

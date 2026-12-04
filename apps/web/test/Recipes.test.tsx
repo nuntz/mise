@@ -127,7 +127,14 @@ function unresolvedGroups(recipes: Recipe[]): UnresolvedGroup[] {
  */
 function fakeClient(
   stored: Recipe[],
-  { online = true, home = household, held = [] as string[], items = ITEMS as readonly Item[] } = {},
+  {
+    online = true,
+    home = household,
+    held = [] as string[],
+    items = ITEMS as readonly Item[],
+    photoSaved = async () => true,
+    photoRemoved = async () => true,
+  } = {},
 ) {
   let recipes = stored;
   const calls: { name: string; input: unknown }[] = [];
@@ -191,7 +198,11 @@ function fakeClient(
       online,
       uploadPhoto: async (recipeId, photo) => {
         photos.push({ recipeId, photo });
-        return true;
+        return photoSaved();
+      },
+      removePhoto: async (recipeId) => {
+        calls.push({ name: "removePhoto", input: { recipeId } });
+        return photoRemoved();
       },
     },
   );
@@ -501,17 +512,43 @@ test("a Recipe whose lines all resolved lists its Allergens", async () => {
   expect(await screen.findByText("No Allergens.")).toBeTruthy();
 });
 
-test("a Recipe's photo is chosen with Mise's file picker, which names the file chosen", async () => {
+test("a Recipe's photo is chosen with Mise's file picker, which names it until beside it says the photo is saved", async () => {
   const user = userEvent.setup();
-  const { client, photos } = fakeClient([toast, rice]);
+  let save = (_saved: boolean) => {};
+  const { client, photos } = fakeClient([toast, rice], {
+    photoSaved: () => new Promise<boolean>((resolve) => (save = resolve)),
+  });
   await openRecipes(client);
   await user.click(await screen.findByRole("button", { name: "Toast" }));
 
   const photo = new File([new Uint8Array([0xff, 0xd8])], "toast.jpg", { type: "image/jpeg" });
   await user.upload(await screen.findByLabelText("Add or replace photo"), photo);
 
-  expect(await screen.findByText("Chosen: toast.jpg")).toBeTruthy();
+  const row = screen.getByRole("button", { name: "Edit Recipe" }).parentElement as HTMLElement;
+  expect(within(row).getByText("Chosen: toast.jpg")).toBeTruthy();
+  expect(within(row).getByRole("status").textContent).toBe("Uploading…");
   expect(photos).toEqual([{ recipeId: 1, photo }]);
+
+  save(true);
+
+  await waitFor(() => expect(within(row).getByRole("status").textContent).toBe("Photo saved."));
+  expect(screen.queryByText("Chosen: toast.jpg")).toBeNull();
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("a photo that fails to save says so beside its button, not at the page's top, and keeps the file's name", async () => {
+  const user = userEvent.setup();
+  const { client } = fakeClient([toast, rice], { photoSaved: async () => false });
+  await openRecipes(client);
+  await user.click(await screen.findByRole("button", { name: "Toast" }));
+
+  const photo = new File([new Uint8Array([0xff, 0xd8])], "toast.jpg", { type: "image/jpeg" });
+  await user.upload(await screen.findByLabelText("Add or replace photo"), photo);
+
+  const row = screen.getByRole("button", { name: "Edit Recipe" }).parentElement as HTMLElement;
+  await waitFor(() => expect(within(row).getByRole("status").textContent).toBe("The photo could not be saved."));
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(within(row).getByText("Chosen: toast.jpg")).toBeTruthy();
 });
 
 test("a new Recipe is created from its lines and fields", async () => {
@@ -573,6 +610,96 @@ test("a Ready-made dish is added in one call, saying whether it yields Leftovers
     effortMinutes: null,
     yieldsLeftovers: true,
   });
+});
+
+test("a Recipe saved with no Title says so under it, in Mise's words, with the focus moved there", async () => {
+  const user = userEvent.setup();
+  const { client, calls } = fakeClient([]);
+  await openRecipes(client);
+
+  await user.click(await screen.findByRole("button", { name: "New Recipe" }));
+  await user.click(screen.getByRole("button", { name: "Save Recipe" }));
+
+  const title = screen.getByRole("textbox", { name: "Title", description: "Give it a title." });
+  expect(document.activeElement).toBe(title);
+  expect(title.compareDocumentPosition(screen.getByText("Give it a title."))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  expect((title.closest("form") as HTMLFormElement).noValidate).toBe(true);
+  expect(calls.map((call) => call.name)).not.toContain("create_recipe");
+
+  // Once a title is typed, its sentence goes.
+  await user.type(title, "Dal");
+  expect(screen.queryByText("Give it a title.")).toBeNull();
+});
+
+test("a Recipe saved with Serves empty says so under it, with the focus moved there once the Title is in", async () => {
+  const user = userEvent.setup();
+  const { client, calls } = fakeClient([]);
+  await openRecipes(client);
+
+  await user.click(await screen.findByRole("button", { name: "New Recipe" }));
+  await user.clear(screen.getByRole("spinbutton", { name: "Serves" }));
+  await user.click(screen.getByRole("button", { name: "Save Recipe" }));
+
+  // Both say what's missing; the focus goes to the first.
+  const serves = screen.getByRole("spinbutton", { name: "Serves", description: "Say how many it serves." });
+  expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Title", description: "Give it a title." }));
+
+  await user.type(screen.getByRole("textbox", { name: "Title" }), "Dal");
+  await user.click(screen.getByRole("button", { name: "Save Recipe" }));
+  expect(document.activeElement).toBe(serves);
+  expect(calls.map((call) => call.name)).not.toContain("create_recipe");
+});
+
+test("a Ready-made saved with a needed field empty says so under each, with the focus moved to the first", async () => {
+  const user = userEvent.setup();
+  const { client, calls } = fakeClient([]);
+  await openRecipes(client);
+
+  await user.click(await screen.findByRole("button", { name: "Add a Ready-made dish" }));
+  await user.clear(screen.getByRole("spinbutton", { name: "Serves" }));
+  await user.click(screen.getByRole("button", { name: "Add dish" }));
+
+  const title = screen.getByRole("textbox", { name: "Title", description: "Give it a title." });
+  expect((title.closest("form") as HTMLFormElement).noValidate).toBe(true);
+  expect(document.activeElement).toBe(title);
+  // The Product's sentence is read before its hint, as it shows above it.
+  const product = screen.getByRole("textbox", { name: "Product" });
+  expect(description(product)).toBe(
+    "Name the product as it's sold. As it is sold, such as “Kirkland lasagna”. The Grocery List buys it by this name, in whole packs.",
+  );
+  const serves = screen.getByRole("spinbutton", { name: "Serves", description: "Say how many it serves." });
+
+  await user.type(title, "Costco lasagna");
+  await user.click(screen.getByRole("button", { name: "Add dish" }));
+  expect(document.activeElement).toBe(product);
+
+  await user.type(product, "Kirkland lasagna");
+  await user.click(screen.getByRole("button", { name: "Add dish" }));
+  expect(document.activeElement).toBe(serves);
+  expect(calls.map((call) => call.name)).not.toContain("create_ready_made_recipe");
+});
+
+test("a Ready-made saved with no Allergens ticked says so under the Allergen picker, with the focus moved to it", async () => {
+  const user = userEvent.setup();
+  const { client, calls } = fakeClient([]);
+  await openRecipes(client);
+
+  await user.click(await screen.findByRole("button", { name: "Add a Ready-made dish" }));
+  await user.type(screen.getByRole("textbox", { name: "Title" }), "Costco lasagna");
+  await user.type(screen.getByRole("textbox", { name: "Product" }), "Kirkland lasagna");
+  await user.click(screen.getByRole("button", { name: "Add dish" }));
+
+  const refusal = "Tick the Allergens it contains, or “Contains none of these”.";
+  const picker = screen.getByRole("group", { name: "Allergens", description: refusal });
+  expect(document.activeElement).toBe(picker);
+  // Directly under the picker, not over Add dish.
+  expect(picker.nextElementSibling).toBe(screen.getByText(refusal));
+  expect(screen.getByText(refusal).closest(".form-foot")).toBeNull();
+  expect(calls.map((call) => call.name)).not.toContain("create_ready_made_recipe");
+
+  // Once one is ticked, the refusal goes.
+  await user.click(screen.getByRole("checkbox", { name: "Contains none of these" }));
+  expect(screen.queryByText(refusal)).toBeNull();
 });
 
 test("the Recipe form and the Ready-made form each save with their one primary, and Cancel is secondary", async () => {
@@ -669,6 +796,27 @@ test("a Ready-made product naming a weighed Item is a caution, in amber, not war
     ".banner",
   ) as HTMLElement;
   expect(banner.classList.contains("banner-amber")).toBe(true);
+});
+
+test("what Mise says about a Ready-made's product comes directly under the Product's hint, before Serves", async () => {
+  const user = userEvent.setup();
+  await openRecipes(fakeClient([]).client);
+
+  await user.click(await screen.findByRole("button", { name: "Add a Ready-made dish" }));
+  const product = screen.getByRole("textbox", { name: "Product" });
+  const hint = screen.getByText(/^As it is sold, such as/);
+  expect(product.compareDocumentPosition(hint)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+
+  // A weighed Item, then a known whole-count one.
+  for (const [typed, notice] of [
+    ["chicken breasts", /names an Item that is weighed or measured/],
+    ["evaporated milk", /^This is your Item evaporated milk/],
+  ] as const) {
+    await user.clear(product);
+    await user.type(product, typed);
+    const banner = (await screen.findByText(notice)).closest(".banner");
+    expect(hint.nextElementSibling).toBe(banner);
+  }
 });
 
 test("a Ready-made product that is already an Item names its Allergens, in a sentence the Item doesn't open", async () => {
@@ -1116,14 +1264,61 @@ test("a Recipe with no photo starts at its overline, with no empty photo block o
   );
 });
 
-test("a Recipe's photo picker sits in one row with Edit Recipe and Remove photo", async () => {
+test("a Recipe's photo picker sits in one row with Edit Recipe, and its page has no Remove photo", async () => {
   const photographed: Recipe = { ...rice, photoKey: "p1" };
   await openRecipes(fakeClient([photographed]).client);
   await userEvent.click(await screen.findByRole("button", { name: "Rice" }));
 
   const row = (await screen.findByRole("button", { name: "Edit Recipe" })).parentElement;
-  expect(row?.contains(screen.getByRole("button", { name: "Remove photo" }))).toBe(true);
   expect(row?.contains(screen.getByLabelText("Add or replace photo"))).toBe(true);
+  expect(screen.queryByRole("button", { name: "Remove photo" })).toBeNull();
+});
+
+test("Remove photo is in the edit view, by the photo, and removes it only from Mise's confirm sheet", async () => {
+  const user = userEvent.setup();
+  const { client, calls } = fakeClient([{ ...toast, photoKey: "p1" }]);
+  await openRecipes(client);
+  await user.click(await screen.findByRole("button", { name: "Toast" }));
+  await user.click(await screen.findByRole("button", { name: "Edit Recipe" }));
+
+  const remove = screen.getByRole("button", { name: "Remove photo" });
+  const photo = screen.getByRole("img", { name: "Photo of Toast" });
+  expect(remove.closest("section")?.contains(photo)).toBe(true);
+  await user.click(remove);
+  const sheet = screen.getByRole("dialog", { name: "Remove the photo?" });
+  expect(within(sheet).getByRole("button", { name: "Remove photo" }).classList.contains("button-danger")).toBe(true);
+  await user.click(within(sheet).getByRole("button", { name: "Cancel" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(calls.map((call) => call.name)).not.toContain("removePhoto");
+
+  await user.click(screen.getByRole("button", { name: "Remove photo" }));
+  await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove photo" }));
+
+  expect(calls).toContainEqual({ name: "removePhoto", input: { recipeId: 1 } });
+  const status = await screen.findByText("Photo removed.");
+  expect(status.getAttribute("role")).toBe("status");
+  expect(screen.queryByRole("img", { name: "Photo of Toast" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Remove photo" })).toBeNull();
+  // The button it was on is gone: the focus goes to what became of it, not to the page.
+  expect(document.activeElement).toBe(status);
+});
+
+test("a photo that could not be removed says so by its button, and stays", async () => {
+  const user = userEvent.setup();
+  const { client } = fakeClient([{ ...toast, photoKey: "p1" }], { photoRemoved: async () => false });
+  await openRecipes(client);
+  await user.click(await screen.findByRole("button", { name: "Toast" }));
+  await user.click(await screen.findByRole("button", { name: "Edit Recipe" }));
+
+  await user.click(screen.getByRole("button", { name: "Remove photo" }));
+  await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove photo" }));
+
+  const section = screen.getByRole("button", { name: "Remove photo" }).closest("section") as HTMLElement;
+  await waitFor(() => expect(within(section).getByRole("status").textContent).toBe("The photo could not be removed."));
+  expect(screen.queryByText("The photo could not be saved.")).toBeNull();
+  expect(within(section).getByRole("img", { name: "Photo of Toast" })).toBeTruthy();
+  // The sheet gave the focus back to Remove photo, which is still there to try again.
+  expect(document.activeElement).toBe(within(section).getByRole("button", { name: "Remove photo" }));
 });
 
 test("a Recipe's page leaves out a section with nothing in it, so no head stands over nothing", async () => {

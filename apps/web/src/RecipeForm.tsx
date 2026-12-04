@@ -2,6 +2,7 @@ import { COURSES, type Course, type Recipe, type ToolInput, WEEKDAYS, type Weekd
 import { createSignal, createUniqueId, For, Match, Show, Switch } from "solid-js";
 import type { MiseClient } from "./client";
 import { errorText } from "./errors";
+import { describedBy, FieldMissing, focusFirstMissing } from "./FieldMissing";
 import { createItems } from "./items";
 import { t } from "./messages";
 import { FormFoot } from "./Sheet";
@@ -102,15 +103,33 @@ export function RecipeForm(props: {
   // Each hint under a field describes it, so a screen reader hears it with the field.
   const hint = createUniqueId();
   const hints = {
+    titleMissing: `${hint}-title-missing`,
+    servesMissing: `${hint}-serves-missing`,
     ingredients: `${hint}-ingredients`,
     steps: `${hint}-steps`,
     tags: `${hint}-tags`,
     effort: `${hint}-effort`,
     course: `${hint}-course`,
   };
+  // Set at the first Save: from then on, each needed field left empty says so under it.
+  const [checked, setChecked] = createSignal(false);
+  const missing = {
+    title: () => checked() && draft().title.trim() === "",
+    serves: () => checked() && draft().baseServings.trim() === "",
+  };
+  let titleField: HTMLInputElement | undefined;
+  let servesField: HTMLInputElement | undefined;
 
   const save = async (event: SubmitEvent) => {
     event.preventDefault();
+    setChecked(true);
+    if (
+      focusFirstMissing([
+        [missing.title(), titleField],
+        [missing.serves(), servesField],
+      ])
+    )
+      return;
     setBusy(true);
     setError(undefined);
     try {
@@ -128,22 +147,39 @@ export function RecipeForm(props: {
   };
 
   return (
-    <form onSubmit={save}>
+    <form novalidate onSubmit={save}>
       <label>
         {t("recipeForm.title")}
-        <input required maxLength={200} value={draft().title} onInput={(e) => update("title", e.currentTarget.value)} />
+        <input
+          ref={titleField}
+          required
+          maxLength={200}
+          aria-invalid={missing.title() || undefined}
+          aria-describedby={describedBy(missing.title() && hints.titleMissing)}
+          value={draft().title}
+          onInput={(e) => update("title", e.currentTarget.value)}
+        />
       </label>
+      <FieldMissing id={hints.titleMissing} when={missing.title()}>
+        {t("recipeForm.titleMissing")}
+      </FieldMissing>
       <label>
         {t("recipeForm.baseServings")}
         <input
+          ref={servesField}
           type="number"
           required
           min={1}
           max={100}
+          aria-invalid={missing.serves() || undefined}
+          aria-describedby={describedBy(missing.serves() && hints.servesMissing)}
           value={draft().baseServings}
           onInput={(e) => update("baseServings", e.currentTarget.value)}
         />
       </label>
+      <FieldMissing id={hints.servesMissing} when={missing.serves()}>
+        {t("recipeForm.servesMissing")}
+      </FieldMissing>
       <label>
         {t("recipeForm.ingredients")}
         <textarea

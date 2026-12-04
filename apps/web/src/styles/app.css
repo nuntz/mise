@@ -508,6 +508,15 @@ details[open] > summary::after {
   color: var(--ink-muted);
 }
 
+/* A needed field left empty at Save, in Mise's words under the field rather than the browser's bubble: a
+ * hint's size in the warn ink, so it stands out from the hints around it without a banner's fill. */
+.field-missing {
+  margin: 0;
+  font: var(--type-meta);
+  font-weight: 600;
+  color: var(--warn);
+}
+
 /* A field and, close under it, what became of what was last entered in it, such as Add a line's: there
  * before anything is entered, so a screen reader hears it change, and taking no room until then. */
 .field-status {
@@ -2706,6 +2715,26 @@ form.row {
   flex-wrap: wrap;
   align-items: flex-start;
   gap: var(--space-2);
+}
+
+/* What became of a photo chosen or removed, beside its button rather than at the page's top: a meta line
+ * centred on the button's row, in the warn ink when it failed. Empty until then, it keeps its place as a
+ * live region. */
+.photo-status {
+  align-self: center;
+}
+
+.photo-status-failed {
+  font: var(--type-meta);
+  color: var(--warn);
+}
+
+/* The edit view's photo, small, where the page shows it, with Remove photo and what became of it beside. */
+.photo-edit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
 }
 
 /* The Recipes list's New Recipe and Add a Ready-made dish, row buttons on one line between the title and
