@@ -38,6 +38,10 @@ A non-Member eating a particular Slot, counted by number with optional Constrain
 How many portions a Slot needs: one per Diner plus one per Guest.
 _Avoid_: Portions, covers
 
+**Base Servings**:
+How many a Recipe serves as written, which its amounts are scaled from to a Slot's Servings; a screen says "Serves".
+_Avoid_: Servings (when meaning a Recipe's), yield
+
 **Constraint**:
 A rule about what a Member or Guest can eat; either Hard or Soft.
 _Avoid_: Restriction, preference
@@ -66,7 +70,7 @@ _Avoid_: Meal, category (when meaning the Course), type
 
 **Item**:
 A canonical grocery thing ("garlic", "eggs", "soy sauce") with its aliases, store section and Allergens.
-_Avoid_: Product, food, ingredient (when meaning the canonical thing)
+_Avoid_: Product (except a Ready-made's), food, ingredient (when meaning the canonical thing)
 
 **Store Section**:
 An area of the store (produce, dairy, frozen, …); the Household orders its sections in walking order.
@@ -78,6 +82,9 @@ _Avoid_: Item (when meaning a recipe line)
 
 **Unresolved Ingredient**:
 An Ingredient not yet matched to an Item; its Allergens are unknown and treated as conflicting.
+
+**Allergens unknown**:
+A Recipe's Allergens while any of its Ingredients is Unresolved, or while it has no Ingredients at all: it conflicts with every Hard Constraint, never reads as having none (ADR 0034).
 
 **Suggestion**:
 An LLM's guess at the Item an Unresolved Ingredient refers to: an existing Item, or a new one with its Allergens. It changes nothing until a person accepts it.
@@ -137,11 +144,15 @@ A Recipe explicitly pinned to come back every week or on a given weekday.
 _Avoid_: Favourite (when meaning pinned)
 
 **Ready-made**:
-A Recipe for a dish bought finished and only heated, whose one Ingredient is the product itself; planned, shopped, cooked and rated like any Recipe (ADR 0026).
+A Recipe for a dish bought finished and only heated, whose one Ingredient is the product itself; planned, shopped, cooked and rated like any Recipe (ADR 0026). Its Product is the name it is sold under, which names its Item.
 _Avoid_: Store-bought, convenience meal, prepared meal
 
+**Effort**:
+The minutes a Recipe takes from starting to eating; for a Ready-made, only the minutes someone spends on it, not the oven's (ADR 0026). It is what an Effort Budget is measured against.
+_Avoid_: Cooking time, hands-on time (for a cooked Recipe), duration
+
 **Effort Budget**:
-The most cooking time the Household wants to spend on a given weekday's dinner.
+The most Effort the Household wants to spend on a given weekday's dinner.
 
 **Leftovers**:
 A Slot filled by food already cooked. When it names the earlier Slot it comes from, that Slot is cooked for both; otherwise it comes from food not planned in Mise, such as a batch in the freezer.
