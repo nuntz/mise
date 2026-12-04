@@ -697,6 +697,12 @@ article:not([class]) {
   flex: none;
 }
 
+/* Its button, such as the Override sheet's "Resolve them", hugs its label under the sentences, as a
+ * banner's button does beside one: full width, it would read as one more of the sheet's own actions. */
+.banner.stack > button {
+  align-self: flex-start;
+}
+
 /* A banner whose button stays beside its sentence, in every theme and language. */
 .banner-nowrap {
   flex-wrap: nowrap;

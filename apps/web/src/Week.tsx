@@ -1604,8 +1604,14 @@ export function ConflictOverrides(props: {
   /** Back to the form, to change what was refused. */
   onChangeIt: () => void;
   onCancel: () => void;
+  /**
+   * Where a Conflict of unknown cause is fixed, such as "Resolve them": a button in the banner while one
+   * is refused. It leaves the sheet without saving.
+   */
+  fix?: { label: string; onFix: () => void };
 }) {
   const titleId = createUniqueId();
+  const fix = () => (props.conflicts.some((conflict) => conflict.cause === "unknown") ? props.fix : undefined);
   const title = () => {
     const people = overridable(props.conflicts);
     const [only] = people;
@@ -1632,6 +1638,13 @@ export function ConflictOverrides(props: {
           <div class="banner banner-warn stack" role="alert">
             <p>{t("conflict.refused")}</p>
             <For each={props.conflicts}>{(conflict) => <p>{props.describe(conflict)}</p>}</For>
+            <Show when={fix()}>
+              {(shown) => (
+                <button type="button" onClick={() => shown().onFix()}>
+                  {shown().label}
+                </button>
+              )}
+            </Show>
           </div>
           <For each={overridable(props.conflicts)}>
             {(conflict) => (
