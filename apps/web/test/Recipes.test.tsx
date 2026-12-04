@@ -631,6 +631,96 @@ test("a Ready-made dish is added in one call, saying whether it yields Leftovers
   });
 });
 
+test("a Recipe saved with no Title says so under it, in Mise's words, with the focus moved there", async () => {
+  const user = userEvent.setup();
+  const { client, calls } = fakeClient([]);
+  await openRecipes(client);
+
+  await user.click(await screen.findByRole("button", { name: "New Recipe" }));
+  await user.click(screen.getByRole("button", { name: "Save Recipe" }));
+
+  const title = screen.getByRole("textbox", { name: "Title", description: "Give it a title." });
+  expect(document.activeElement).toBe(title);
+  expect(title.compareDocumentPosition(screen.getByText("Give it a title."))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  expect((title.closest("form") as HTMLFormElement).noValidate).toBe(true);
+  expect(calls.map((call) => call.name)).not.toContain("create_recipe");
+
+  // Once a title is typed, its sentence goes.
+  await user.type(title, "Dal");
+  expect(screen.queryByText("Give it a title.")).toBeNull();
+});
+
+test("a Recipe saved with Serves empty says so under it, with the focus moved there once the Title is in", async () => {
+  const user = userEvent.setup();
+  const { client, calls } = fakeClient([]);
+  await openRecipes(client);
+
+  await user.click(await screen.findByRole("button", { name: "New Recipe" }));
+  await user.clear(screen.getByRole("spinbutton", { name: "Serves" }));
+  await user.click(screen.getByRole("button", { name: "Save Recipe" }));
+
+  // Both say what's missing; the focus goes to the first.
+  const serves = screen.getByRole("spinbutton", { name: "Serves", description: "Say how many it serves." });
+  expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Title", description: "Give it a title." }));
+
+  await user.type(screen.getByRole("textbox", { name: "Title" }), "Dal");
+  await user.click(screen.getByRole("button", { name: "Save Recipe" }));
+  expect(document.activeElement).toBe(serves);
+  expect(calls.map((call) => call.name)).not.toContain("create_recipe");
+});
+
+test("a Ready-made saved with a needed field empty says so under each, with the focus moved to the first", async () => {
+  const user = userEvent.setup();
+  const { client, calls } = fakeClient([]);
+  await openRecipes(client);
+
+  await user.click(await screen.findByRole("button", { name: "Add a Ready-made dish" }));
+  await user.clear(screen.getByRole("spinbutton", { name: "Serves" }));
+  await user.click(screen.getByRole("button", { name: "Add dish" }));
+
+  const title = screen.getByRole("textbox", { name: "Title", description: "Give it a title." });
+  expect((title.closest("form") as HTMLFormElement).noValidate).toBe(true);
+  expect(document.activeElement).toBe(title);
+  // The Product's sentence is read before its hint, as it shows above it.
+  const product = screen.getByRole("textbox", { name: "Product" });
+  expect(description(product)).toBe(
+    "Name the product as it's sold. As it is sold, such as “Kirkland lasagna”. The Grocery List buys it by this name, in whole packs.",
+  );
+  const serves = screen.getByRole("spinbutton", { name: "Serves", description: "Say how many it serves." });
+
+  await user.type(title, "Costco lasagna");
+  await user.click(screen.getByRole("button", { name: "Add dish" }));
+  expect(document.activeElement).toBe(product);
+
+  await user.type(product, "Kirkland lasagna");
+  await user.click(screen.getByRole("button", { name: "Add dish" }));
+  expect(document.activeElement).toBe(serves);
+  expect(calls.map((call) => call.name)).not.toContain("create_ready_made_recipe");
+});
+
+test("a Ready-made saved with no Allergens ticked says so under the Allergen picker, with the focus moved to it", async () => {
+  const user = userEvent.setup();
+  const { client, calls } = fakeClient([]);
+  await openRecipes(client);
+
+  await user.click(await screen.findByRole("button", { name: "Add a Ready-made dish" }));
+  await user.type(screen.getByRole("textbox", { name: "Title" }), "Costco lasagna");
+  await user.type(screen.getByRole("textbox", { name: "Product" }), "Kirkland lasagna");
+  await user.click(screen.getByRole("button", { name: "Add dish" }));
+
+  const refusal = "Tick the Allergens it contains, or “Contains none of these”.";
+  const picker = screen.getByRole("group", { name: "Allergens", description: refusal });
+  expect(document.activeElement).toBe(picker);
+  // Directly under the picker, not over Add dish.
+  expect(picker.nextElementSibling).toBe(screen.getByText(refusal));
+  expect(screen.getByText(refusal).closest(".form-foot")).toBeNull();
+  expect(calls.map((call) => call.name)).not.toContain("create_ready_made_recipe");
+
+  // Once one is ticked, the refusal goes.
+  await user.click(screen.getByRole("checkbox", { name: "Contains none of these" }));
+  expect(screen.queryByText(refusal)).toBeNull();
+});
+
 test("the Recipe form and the Ready-made form each save with their one primary, and Cancel is secondary", async () => {
   const user = userEvent.setup();
   const { client } = fakeClient([toast]);
@@ -789,6 +879,27 @@ test("a Ready-made product naming a weighed Item is a caution, in amber, not war
     ".banner",
   ) as HTMLElement;
   expect(banner.classList.contains("banner-amber")).toBe(true);
+});
+
+test("what Mise says about a Ready-made's product comes directly under the Product's hint, before Serves", async () => {
+  const user = userEvent.setup();
+  await openRecipes(fakeClient([]).client);
+
+  await user.click(await screen.findByRole("button", { name: "Add a Ready-made dish" }));
+  const product = screen.getByRole("textbox", { name: "Product" });
+  const hint = screen.getByText(/^As it is sold, such as/);
+  expect(product.compareDocumentPosition(hint)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+
+  // A weighed Item, then a known whole-count one.
+  for (const [typed, notice] of [
+    ["chicken breasts", /names an Item that is weighed or measured/],
+    ["evaporated milk", /^This is your Item evaporated milk/],
+  ] as const) {
+    await user.clear(product);
+    await user.type(product, typed);
+    const banner = (await screen.findByText(notice)).closest(".banner");
+    expect(hint.nextElementSibling).toBe(banner);
+  }
 });
 
 test("a Ready-made product that is already an Item names its Allergens, in a sentence the Item doesn't open", async () => {

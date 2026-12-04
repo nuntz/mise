@@ -10,6 +10,7 @@ import { createSignal, createUniqueId, For, Show } from "solid-js";
 import { AllergenPicker, allergenSummary } from "./AllergenPicker";
 import type { MiseClient } from "./client";
 import { errorText } from "./errors";
+import { describedBy, FieldMissing, focusFirstMissing } from "./FieldMissing";
 import { createItems, itemNamed } from "./items";
 import { t } from "./messages";
 import { NeedsConnection } from "./NeedsConnection";
@@ -47,13 +48,39 @@ export function ReadyMadeForm(props: {
   const heatingHint = createUniqueId();
   const effortHint = createUniqueId();
   const saveReasonId = createUniqueId();
+  // Set at the first Save: from then on, each needed field left empty says so under it. The Allergens
+  // are needed unless the product is an Item, whose own they are.
+  const [checked, setChecked] = createSignal(false);
+  const missing = {
+    title: () => checked() && title().trim() === "",
+    product: () => checked() && product().trim() === "",
+    serves: () => checked() && servings().trim() === "",
+    allergens: () => checked() && !known() && allergens().length === 0 && !none(),
+  };
+  const missingId = createUniqueId();
+  const missingIds = {
+    title: `${missingId}-title`,
+    product: `${missingId}-product`,
+    serves: `${missingId}-serves`,
+    allergens: `${missingId}-allergens`,
+  };
+  let titleField: HTMLInputElement | undefined;
+  let productField: HTMLInputElement | undefined;
+  let servesField: HTMLInputElement | undefined;
+  let allergensField: HTMLFieldSetElement | undefined;
 
   const save = async (event: SubmitEvent) => {
     event.preventDefault();
-    if (!known() && allergens().length === 0 && !none()) {
-      setError(t("item.allergensUnstated"));
+    setChecked(true);
+    if (
+      focusFirstMissing([
+        [missing.title(), titleField],
+        [missing.product(), productField],
+        [missing.serves(), servesField],
+        [missing.allergens(), allergensField],
+      ])
+    )
       return;
-    }
     setBusy(true);
     setError(undefined);
     try {
@@ -77,54 +104,42 @@ export function ReadyMadeForm(props: {
   };
 
   return (
-    <form onSubmit={save}>
+    <form novalidate onSubmit={save}>
       <p>{t("readyMade.intro")}</p>
       <label>
         {t("recipeForm.title")}
         <input
+          ref={titleField}
           required
           maxLength={200}
           placeholder={t("readyMade.titlePlaceholder")}
+          aria-invalid={missing.title() || undefined}
+          aria-describedby={describedBy(missing.title() && missingIds.title)}
           value={title()}
           onInput={(e) => setTitle(e.currentTarget.value)}
         />
       </label>
+      <FieldMissing id={missingIds.title} when={missing.title()}>
+        {t("recipeForm.titleMissing")}
+      </FieldMissing>
       <label>
         {t("readyMade.product")}
         <input
+          ref={productField}
           required
           maxLength={100}
-          aria-describedby={productHint}
+          aria-invalid={missing.product() || undefined}
+          aria-describedby={describedBy(missing.product() && missingIds.product, productHint)}
           value={product()}
           onInput={(e) => setProduct(e.currentTarget.value)}
         />
       </label>
+      <FieldMissing id={missingIds.product} when={missing.product()}>
+        {t("readyMade.productMissing")}
+      </FieldMissing>
       <small id={productHint}>{t("readyMade.productHint")}</small>
-      <label>
-        {t("readyMade.serves")}
-        <input
-          type="number"
-          required
-          min={1}
-          max={100}
-          value={servings()}
-          onInput={(e) => setServings(e.currentTarget.value)}
-        />
-      </label>
-      <Show
-        when={known()}
-        fallback={
-          <>
-            <label>
-              {t("item.section")}
-              <select value={section()} onChange={(e) => setSection(e.currentTarget.value as StoreSection)}>
-                <For each={STORE_SECTIONS}>{(value) => <option value={value}>{t(`section.${value}`)}</option>}</For>
-              </select>
-            </label>
-            <AllergenPicker allergens={allergens()} none={none()} onAllergens={setAllergens} onNone={setNone} />
-          </>
-        }
-      >
+      {/* What Mise makes of the product, right under it: an Item the dish takes its Allergens from. */}
+      <Show when={known()}>
         {(item) => (
           <Show
             when={item().unitFamily === "count"}
@@ -152,6 +167,46 @@ export function ReadyMadeForm(props: {
             </Show>
           </Show>
         )}
+      </Show>
+      <label>
+        {t("readyMade.serves")}
+        <input
+          ref={servesField}
+          type="number"
+          required
+          min={1}
+          max={100}
+          aria-invalid={missing.serves() || undefined}
+          aria-describedby={describedBy(missing.serves() && missingIds.serves)}
+          value={servings()}
+          onInput={(e) => setServings(e.currentTarget.value)}
+        />
+      </label>
+      <FieldMissing id={missingIds.serves} when={missing.serves()}>
+        {t("recipeForm.servesMissing")}
+      </FieldMissing>
+      {/* A product that is no Item yet becomes one, with the Store Section and Allergens on its label. */}
+      <Show when={!known()}>
+        <label>
+          {t("item.section")}
+          <select value={section()} onChange={(e) => setSection(e.currentTarget.value as StoreSection)}>
+            <For each={STORE_SECTIONS}>{(value) => <option value={value}>{t(`section.${value}`)}</option>}</For>
+          </select>
+        </label>
+        <AllergenPicker
+          ref={(fieldset) => {
+            allergensField = fieldset;
+          }}
+          describedBy={describedBy(missing.allergens() && missingIds.allergens)}
+          allergens={allergens()}
+          none={none()}
+          onAllergens={setAllergens}
+          onNone={setNone}
+        />
+        {/* Under the Allergens it asks to tick, not over Add dish a screenful below. */}
+        <FieldMissing id={missingIds.allergens} when={missing.allergens()}>
+          {t("item.allergensUnstated")}
+        </FieldMissing>
       </Show>
       <label>
         {t("readyMade.heating")}

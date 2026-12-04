@@ -508,6 +508,15 @@ details[open] > summary::after {
   color: var(--ink-muted);
 }
 
+/* A needed field left empty at Save, in Mise's words under the field rather than the browser's bubble: a
+ * hint's size in the warn ink, so it stands out from the hints around it without a banner's fill. */
+.field-missing {
+  margin: 0;
+  font: var(--type-meta);
+  font-weight: 600;
+  color: var(--warn);
+}
+
 /* A field and, close under it, what became of what was last entered in it, such as Add a line's: there
  * before anything is entered, so a screen reader hears it change, and taking no room until then. */
 .field-status {

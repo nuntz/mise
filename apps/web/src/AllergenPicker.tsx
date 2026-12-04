@@ -11,12 +11,15 @@ export function AllergenPicker(props: {
   none: boolean;
   onAllergens: (allergens: Allergen[]) => void;
   onNone: (none: boolean) => void;
+  /** Given, the picker takes the focus when a form's refusal under it, `describedBy`, asks for a tick. */
+  ref?: (fieldset: HTMLFieldSetElement) => void;
+  describedBy?: string;
 }) {
   const toggle = (allergen: Allergen, on: boolean) =>
     props.onAllergens(on ? [...props.allergens, allergen] : props.allergens.filter((a) => a !== allergen));
 
   return (
-    <fieldset>
+    <fieldset ref={props.ref} tabIndex={props.ref ? -1 : undefined} aria-describedby={props.describedBy}>
       <legend>{t("item.allergens")}</legend>
       <p>{t("item.allergensHint")}</p>
       <div class="chips">
