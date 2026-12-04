@@ -1825,7 +1825,8 @@ function screens(ids: Map<string, number>): Screen[] {
       },
     },
     {
-      // Review offline: each Draft's Accept, Edit and Discard disabled, one line under them saying why.
+      // Review offline: each Draft's Accept, Edit and Discard disabled, one line under them saying why; a
+      // link-only Draft's screenshots and Fill in the Draft disabled too, each saying why.
       name: "household-review-offline",
       before: answering({}),
       open: async (page: Page) => {

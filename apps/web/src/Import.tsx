@@ -7,7 +7,7 @@ import {
   type ToolError,
   type ToolOutput,
 } from "@mise/domain";
-import { createEffect, createSignal, For, type JSX, Match, Show, Switch } from "solid-js";
+import { createEffect, createSignal, createUniqueId, For, type JSX, Match, onCleanup, Show, Switch } from "solid-js";
 import type { MiseClient } from "./client";
 import { whenText } from "./dates";
 import { errorText } from "./errors";
@@ -15,6 +15,7 @@ import { FilePicker } from "./FilePicker";
 import { keepFresh } from "./fresh";
 import { Icon } from "./icons";
 import { t } from "./messages";
+import { NeedsConnection } from "./NeedsConnection";
 
 /** Each way to import, a page of its own opened from the Import index, in the index's order. */
 export const IMPORT_METHODS = ["link", "paste", "screenshots", "paprika", "drive"] as const;
@@ -418,10 +419,17 @@ function linkError({ run }: ToolOutput<"import_url">, link: string): string | un
 /**
  * The text of the recipe at a link-only Draft's link, pasted for the model to read into that Draft,
  * or screenshots of it. Exported for the Review screen, which offers it on each link-only Draft.
+ * Offline both ways are disabled, each saying why, and what was typed stays: the model reads it on the
+ * household, so neither is queued.
  */
 export function FillDraft(props: { client: MiseClient; draft: { id: number; title: string }; onReview?: () => void }) {
   const [text, setText] = createSignal("");
   const [busy, setBusy] = createSignal(false);
+  // Followed here rather than passed in: Review, Import and Share each show it.
+  const [online, setOnline] = createSignal(true);
+  onCleanup(props.client.onConnection(setOnline));
+  const screenshotsReasonId = createUniqueId();
+  const fillReasonId = createUniqueId();
   const [error, setError] = createSignal<string>();
   const [made, setMade] = createSignal<string>();
 
@@ -451,18 +459,30 @@ export function FillDraft(props: { client: MiseClient; draft: { id: number; titl
       fallback={
         // Not a form of its own: it may sit inside the link's form.
         <div class="stack">
-          <ScreenshotPicker
-            label={t("fill.screenshots", { title: props.draft.title })}
-            disabled={busy()}
-            onPick={(files) => void fill(() => readScreenshots(props.client, files, props.draft.id))}
-          />
+          <div class="control">
+            <ScreenshotPicker
+              label={t("fill.screenshots", { title: props.draft.title })}
+              disabled={busy() || !online()}
+              describedBy={online() ? undefined : screenshotsReasonId}
+              onPick={(files) => void fill(() => readScreenshots(props.client, files, props.draft.id))}
+            />
+            <NeedsConnection id={screenshotsReasonId} online={online()} />
+          </div>
           <label>
             {t("fill.text", { title: props.draft.title })}
             <textarea rows={6} maxLength={20_000} value={text()} onInput={(e) => setText(e.currentTarget.value)} />
           </label>
-          <button type="button" disabled={busy() || text().trim() === ""} onClick={() => void fill(readText)}>
-            {busy() ? t("paste.reading") : t("fill.read")}
-          </button>
+          <div class="control">
+            <button
+              type="button"
+              disabled={busy() || text().trim() === "" || !online()}
+              aria-describedby={online() ? undefined : fillReasonId}
+              onClick={() => void fill(readText)}
+            >
+              {busy() ? t("paste.reading") : t("fill.read")}
+            </button>
+            <NeedsConnection id={fillReasonId} online={online()} />
+          </div>
           <Show when={error()}>
             <p class="banner banner-warn" role="alert">
               {error()}
@@ -536,13 +556,19 @@ function ImportScreenshots(props: { client: MiseClient; onReview: () => void }) 
 }
 
 /** A file picker for screenshots, several at once. */
-function ScreenshotPicker(props: { label: string; disabled: boolean; onPick: (files: File[]) => void }) {
+function ScreenshotPicker(props: {
+  label: string;
+  disabled: boolean;
+  describedBy?: string;
+  onPick: (files: File[]) => void;
+}) {
   return (
     <FilePicker
       label={props.label}
       accept={SCREENSHOT_TYPES.join(",")}
       multiple
       disabled={props.disabled}
+      describedBy={props.describedBy}
       onPick={props.onPick}
     />
   );

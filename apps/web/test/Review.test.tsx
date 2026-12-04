@@ -366,6 +366,43 @@ test("a link-only Draft shows its link as its domain, and its recipe's text is p
   expect(await screen.findByText("1 tsp mystery masala")).toBeTruthy();
 });
 
+test("offline, a link-only Draft's screenshots and Fill in the Draft are disabled, each saying why, and what was typed stays", async () => {
+  const linkOnly: Recipe = {
+    ...dal,
+    id: 11,
+    title: "Sticky toffee pudding",
+    ingredients: [],
+    steps: [],
+    notes: null,
+    source: {
+      kind: "url",
+      url: "https://recipes.example.com/sticky",
+      author: null,
+      importedAt: "2026-10-24T19:00:00.000Z",
+    },
+  };
+  const fake = fakeClient({ drafts: [{ recipe: linkOnly, duplicateOf: [] }] });
+  await openReview(fake.client);
+  const draft = await screen.findByRole("article", { name: "Sticky toffee pudding" });
+  const text = within(draft).getByLabelText("The recipe's text, for Sticky toffee pudding");
+  await userEvent.type(text, "1 cup dates");
+  fake.goOffline();
+
+  const screenshots = within(draft).getByLabelText("Choose screenshots of Sticky toffee pudding") as HTMLInputElement;
+  const fill = within(draft).getByRole("button", { name: "Fill in the Draft" }) as HTMLButtonElement;
+  await waitFor(() => expect([screenshots.disabled, fill.disabled]).toEqual([true, true]));
+  for (const control of [screenshots, fill])
+    expect(document.getElementById(String(control.getAttribute("aria-describedby")))?.textContent).toBe(
+      "Needs a connection.",
+    );
+  expect(text).toHaveProperty("value", "1 cup dates");
+
+  fake.goOnline();
+  await waitFor(() => expect([screenshots.disabled, fill.disabled]).toEqual([false, false]));
+  expect(screenshots.getAttribute("aria-describedby")).toBeNull();
+  expect(fill.getAttribute("aria-describedby")).toBeNull();
+});
+
 test("a TikTok or Instagram link-only Draft shows its link, and screenshots of its recipe fill it there", async () => {
   const reel = "https://www.instagram.com/reel/Cabc123_-x/";
   const linkOnly: Recipe = {
