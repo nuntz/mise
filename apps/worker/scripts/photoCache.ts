@@ -30,6 +30,11 @@ const url = (path: string) => `http://${app.host}${path}`;
 /** The requests for `path` (with any query) that reached the worker, by method. */
 const reached = (method: string, path: string) =>
   app.requests.filter((line) => line.startsWith(`${method} ${path}?`) || line.startsWith(`${method} ${path} `)).length;
+/** `reached`, once wrangler has logged the requests just answered: it logs each after its response. */
+async function settled(method: string, path: string) {
+  await Bun.sleep(300);
+  return reached(method, path);
+}
 
 try {
   const recipe = sampleWeek.recipes.find((each) => each.title === sampleWeek.photographed[0]);
@@ -54,29 +59,30 @@ try {
     const cdp = await context.newCDPSession(page);
     await cdp.send("Network.enable");
     await cdp.send("Network.setCacheDisabled", { cacheDisabled: true });
-    /** Whether each response the page had for the Recipe's photo came from the service worker. */
-    const fromWorker: boolean[] = [];
-    page.on("response", (response) => {
-      if (new URL(response.url()).pathname === path) fromWorker.push(response.fromServiceWorker());
-    });
-
     await page.goto(url("/"));
     await page.evaluate(async () => {
       await navigator.serviceWorker.ready;
       while (!navigator.serviceWorker.controller) await new Promise((resolve) => setTimeout(resolve, 50));
     });
+    // The household's GETs for the photo so far, after each view: the first fetches it, the rest don't.
+    const gets: number[] = [];
     await openRecipe(page, id, photoKey);
+    gets.push(await settled("GET", path));
+    // A missing cache fails here, and the views after still count their requests.
+    const first = await kept(page, path).catch((error: Error) => error.message);
+    expect(
+      Array.isArray(first) && first.length === 1,
+      `the first view kept the photo in the service worker's ${PHOTOS} cache (${JSON.stringify(first)})`,
+    );
     await page.goto(url("/"));
     await openRecipe(page, id, photoKey);
+    gets.push(await settled("GET", path));
     await page.reload();
     await openRecipe(page, id, photoKey);
+    gets.push(await settled("GET", path));
     expect(
-      reached("GET", path) === 1,
-      `three views and a reload: one GET for the photo reached the household (${reached("GET", path)})`,
-    );
-    expect(
-      fromWorker.length === 3 && fromWorker.every(Boolean),
-      `every view's photo came from the service worker (${JSON.stringify(fromWorker)})`,
+      JSON.stringify(gets) === "[1,1,1]",
+      `three views and a reload: only the first reached the household, the service worker answered the rest (${JSON.stringify(gets)})`,
     );
 
     // A new version of the service worker, as a deploy brings. Playwright can't change the script the
@@ -97,7 +103,10 @@ try {
     expect(activated === "activated", `a new version of the service worker activated (${activated})`);
     await page.goto(url("/"));
     await openRecipe(page, id, photoKey);
-    expect(reached("GET", path) === 1, `after the new version: still one GET for the photo (${reached("GET", path)})`);
+    expect(
+      (await settled("GET", path)) === 1,
+      `after the new version: still one GET for the photo (${reached("GET", path)})`,
+    );
 
     // A new photo, uploaded from the page as the Recipe's form does: its PUT passes the service worker.
     const replaced = await page.evaluate(
@@ -175,10 +184,14 @@ async function openRecipe(page: Page, id: number, key: string) {
   );
 }
 
-/** The photo URLs the photo cache holds for the Recipe photo at `path`, as path and query. */
+/**
+ * The photo URLs the photo cache holds for the Recipe photo at `path`, as path and query. Throws when
+ * there is no such cache, as when the service worker renames it, rather than open an empty one.
+ */
 function kept(page: Page, path: string): Promise<string[]> {
   return page.evaluate(
     async ({ name, path }) => {
+      if (!(await caches.has(name))) throw new Error(`The service worker has no ${name} cache`);
       const cache = await caches.open(name);
       return (await cache.keys(path, { ignoreSearch: true })).map((key) => {
         const url = new URL(key.url);

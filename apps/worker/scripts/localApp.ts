@@ -43,8 +43,11 @@ async function passOnErrors(stderr: ReadableStream<Uint8Array>) {
   if (rest) process.stderr.write(rest);
 }
 
-/** Keeps each request line wrangler logs (`GET /path?query 200 OK (3ms)`) in `requests`. */
-async function keepRequests(stdout: ReadableStream<Uint8Array>, requests: string[]) {
+/**
+ * Keeps each request line wrangler logs (`GET /path?query 200 OK (3ms)`) in `requests`, and calls
+ * `onReady` when it says it is serving.
+ */
+async function keepRequests(stdout: ReadableStream<Uint8Array>, requests: string[], onReady: () => void) {
   let rest = "";
   const decoder = new TextDecoder();
   const reader = stdout.getReader();
@@ -53,6 +56,7 @@ async function keepRequests(stdout: ReadableStream<Uint8Array>, requests: string
     rest = lines.pop() ?? "";
     for (const line of lines) {
       // Wrangler colours its log, and prefixes it with its level.
+      if (Bun.stripANSI(line).includes("Ready on http://")) onReady();
       const request = Bun.stripANSI(line).match(/\b(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS) \/\S*.*/);
       if (request) requests.push(request[0]);
     }
@@ -67,27 +71,46 @@ export type LocalApp = {
   stop(): Promise<void>;
 };
 
-/** Ports no one is listening on, as many as asked for and all different. */
+/**
+ * Ports no one was listening on a moment ago, as many as asked for and all different. Another process
+ * may take one before wrangler does: `startLocalApp` then tries again on others.
+ */
 function freePorts(count: number): number[] {
   const servers = Array.from({ length: count }, () => Bun.serve({ port: 0, fetch: () => new Response() }));
-  const ports = servers.map((server) => server.port ?? 0);
+  const ports = servers.map((server) => server.port);
   for (const server of servers) server.stop(true);
-  return ports;
+  if (ports.some((port) => !port)) throw new Error("No free port to run the app on");
+  return ports as number[];
 }
 
 /**
  * Builds the PWA and serves it from a fresh store on `port`, with the inspector a thousand above, so
- * worktrees can each run one; with no port, on free ones. The caller is signed in as cook@example.com.
+ * worktrees can each run one; with no port, on free ones, trying others when one is taken meanwhile.
+ * The caller is signed in as cook@example.com.
  */
 export async function startLocalApp(port?: number): Promise<LocalApp> {
-  const [appPort, inspectorPort] = port === undefined ? freePorts(2) : [port, port + 1000];
+  await run(["bun", "run", "--filter", "@mise/web", "build"], repo);
+  for (let attempt = 1; ; attempt++) {
+    const [appPort, inspectorPort] = port === undefined ? freePorts(2) : [port, port + 1000];
+    const app = await serve(appPort ?? 0, inspectorPort ?? 0);
+    if (app !== "exited") return app;
+    // Most likely the port was taken; its errors are above.
+    if (port !== undefined || attempt === 3)
+      throw new Error(`wrangler dev exited before serving on localhost:${appPort}`);
+  }
+}
+
+/**
+ * Runs `wrangler dev` on the ports, from a fresh store. Waits for its own word that it is serving, not
+ * for an answer on the port, which another worktree's app may give.
+ */
+async function serve(appPort: number, inspectorPort: number): Promise<LocalApp | "exited"> {
   const host = `localhost:${appPort}`;
   // The store and wrangler's temporary files go on disk unless TMPDIR is set, as in `ci:summary`: a
   // RAM-disk /tmp fills when several worktrees take screens at once.
   const tmp = process.env.TMPDIR || join(repo, "node_modules", ".cache", "tmp");
   await mkdir(tmp, { recursive: true });
   const store = await mkdtemp(join(tmp, "mise-local-"));
-  await run(["bun", "run", "--filter", "@mise/web", "build"], repo);
   const worker = Bun.spawn(
     [
       "bunx",
@@ -105,14 +128,31 @@ export async function startLocalApp(port?: number): Promise<LocalApp> {
     { cwd: join(import.meta.dir, ".."), env: { ...process.env, TMPDIR: tmp }, stdout: "pipe", stderr: "pipe" },
   );
   const requests: string[] = [];
+  const ready = Promise.withResolvers<"ready">();
   void passOnErrors(worker.stderr);
-  void keepRequests(worker.stdout, requests);
+  void keepRequests(worker.stdout, requests, () => ready.resolve("ready"));
   const stop = async () => {
     worker.kill();
     await worker.exited;
     await rm(store, { recursive: true, force: true });
   };
-  for (let attempt = 0; attempt < 120; attempt++) {
+  let timer: Timer | undefined;
+  const started = await Promise.race([
+    ready.promise,
+    worker.exited.then(() => "exited" as const),
+    new Promise<"timed out">((resolve) => {
+      timer = setTimeout(() => resolve("timed out"), 60_000);
+    }),
+  ]);
+  // Or the process waits out the timer before it can end.
+  clearTimeout(timer);
+  if (started !== "ready") {
+    await stop();
+    if (started === "exited") return "exited";
+    throw new Error(`wrangler dev never said it was serving on ${host}`);
+  }
+  // Serving, and the built files with it.
+  for (let attempt = 0; attempt < 60; attempt++) {
     try {
       if ((await fetch(`http://${host}/`)).ok) return { host, requests, stop };
     } catch {}

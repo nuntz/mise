@@ -40,7 +40,8 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(photo(event, url));
     return;
   }
-  // The household's other routes (tools, uploading or removing a photo, uploads) always go to the network.
+  // The household's other routes (tools, uploading or removing a photo, a photo with no `v`, uploads)
+  // always go to the network.
   if (request.method !== "GET" || url.origin !== self.location.origin || url.pathname.startsWith("/agents/")) return;
 
   if (request.mode === "navigate") {
@@ -64,13 +65,15 @@ function isPhoto(url) {
 /**
  * The photo from the cache, with no request; else from the household, kept when the household says it
  * never changes (it names the current key) in place of the Recipe's earlier ones. A Recipe with no photo
- * any more (404) loses its kept ones. A failed fetch fails as it would without this worker.
+ * any more (404) loses its kept ones. A failed fetch fails as it would without this worker, and so does
+ * a cache that can't be read (storage full or turned off): the photo comes from the household as before.
  */
 async function photo(event, url) {
-  const cache = await caches.open(PHOTOS);
-  const kept = await cache.match(event.request);
+  const cache = await caches.open(PHOTOS).catch(() => undefined);
+  const kept = await cache?.match(event.request).catch(() => undefined);
   if (kept) return kept;
   const response = await fetch(event.request);
+  if (!cache) return response;
   const immutable = response.headers.get("Cache-Control")?.includes("immutable");
   if ((response.status === 200 && immutable) || response.status === 404) {
     const copy = response.status === 200 ? response.clone() : undefined;
@@ -79,7 +82,7 @@ async function photo(event, url) {
         const earlier = await cache.keys(url.pathname, { ignoreSearch: true });
         await Promise.all(earlier.filter((key) => key.url !== url.href).map((key) => cache.delete(key)));
         if (copy) await cache.put(event.request, copy);
-      })(),
+      })().catch(() => {}),
     );
   }
   return response;

@@ -44,7 +44,7 @@ import { type Browser, chromium, devices, type Locator, type Page, type WebSocke
 import { paprikaExport } from "../../../fixtures/paprika";
 import sampleHousehold from "../../../fixtures/sample-household.json";
 import sampleWeek from "../../../fixtures/sample-week.json";
-import { call, repo, startLocalApp, withAgent as withHousehold } from "./localApp";
+import { call, repo, startLocalApp, withAgent as withAgentOn } from "./localApp";
 
 // Away from `bun run dev`'s 8787, so a local deployment can keep running alongside. SCREENSHOT_PORT
 // moves it (and the inspector, a thousand above) so worktrees can take screens at once.
@@ -114,7 +114,7 @@ function failedBefore(taken: Record<string, string>, except: Set<string> = new S
 
 /** Opens a connection to the Household for `seeding`, and closes it after; returns what `seeding` does. */
 function withAgent<T>(seeding: (agent: AgentClient) => Promise<T>): Promise<T> {
-  return withHousehold(host, seeding);
+  return withAgentOn(host, seeding);
 }
 
 /** The sample Household, set up with nothing planned. */
