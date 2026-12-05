@@ -1,4 +1,5 @@
 import { subscribe, unsubscribe } from "node:diagnostics_channel";
+import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { HarnessOptions, Report } from "@earendil-works/pi-durable";
 import type { CloudflareOptions, Event } from "@sentry/cloudflare";
 import * as Sentry from "@sentry/cloudflare";
@@ -195,6 +196,16 @@ type OnReport = NonNullable<HarnessOptions["onReport"]>;
 /** Sentry's `captureMessage`, as far as pi's reports use it. */
 export type CaptureMessage = (message: string, context: { level: "error"; tags: Record<string, string> }) => unknown;
 
+let replacement: CaptureMessage | undefined;
+
+/**
+ * Catches the agent's failed model calls (`reportModelError`) with `capture` instead of sending them
+ * to Sentry, for the Worker tests; `undefined` sends them to Sentry again.
+ */
+export function useCaptureMessage(capture: CaptureMessage | undefined): void {
+  replacement = capture;
+}
+
 /**
  * pi's reports of its own failures (failed storage, a task that faulted or was interrupted, an
  * extension or host callback that threw) as Sentry messages: what happened, and the task kind,
@@ -207,16 +218,40 @@ export function piReports(capture: CaptureMessage = Sentry.captureMessage as Cap
 /** The report's tags: only the fields named here, so its `error` never reaches Sentry. */
 function reportTags(report: Report): Record<string, string> {
   const named = report as { task?: { kind: string }; extension?: string; reason?: string; callback?: string };
-  return Object.fromEntries(
-    Object.entries({
-      "pi.report": report.kind,
-      "pi.task": named.task?.kind,
-      "pi.extension": named.extension,
-      "pi.reason": named.reason,
-      "pi.callback": named.callback,
-    }).filter((entry): entry is [string, string] => entry[1] !== undefined),
-  );
+  return definedTags({
+    "pi.report": report.kind,
+    "pi.task": named.task?.kind,
+    "pi.extension": named.extension,
+    "pi.reason": named.reason,
+    "pi.callback": named.callback,
+  });
 }
+
+/** The tags that have a value. */
+function definedTags(tags: Record<string, string | undefined>): Record<string, string> {
+  return Object.fromEntries(Object.entries(tags).filter((entry): entry is [string, string] => entry[1] !== undefined));
+}
+
+/**
+ * A Member's turn whose run ended because its model call failed, as one Sentry message: the provider,
+ * and the HTTP status and error type the provider's error starts with, where they can be read. The
+ * error's text never reaches Sentry: it can quote what someone said.
+ */
+export function reportModelError(
+  failed: Pick<AssistantMessage, "provider" | "errorMessage">,
+  capture: CaptureMessage = replacement ?? (Sentry.captureMessage as CaptureMessage),
+): void {
+  const [, status, error] = PROVIDER_ERROR.exec(failed.errorMessage ?? "") ?? [];
+  const tags = definedTags({ "model.provider": failed.provider, "model.status": status, "model.error": error });
+  capture("agent model call failed", { level: "error", tags });
+}
+
+/**
+ * How a provider's error starts, as pi-ai's Anthropic provider gives it: the HTTP status, then the body
+ * Anthropic sent, whose error's type is an identifier (`401 {"type":"error","error":{"type":"authentication_error",…`).
+ * Only these two are read, from the start: a status, and a type in lower case and underscores.
+ */
+const PROVIDER_ERROR = /^([1-5]\d\d)(?![\w.])(?: \{"type":"error","error":\{"type":"([a-z_]{1,64})")?/;
 
 /**
  * Reports pi failing to wake (as when it cannot be opened) to Sentry, without the error's text. The

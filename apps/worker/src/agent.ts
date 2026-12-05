@@ -1,5 +1,5 @@
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import type { Models, StopReason } from "@earendil-works/pi-ai";
+import type { AssistantMessage, Models, StopReason } from "@earendil-works/pi-ai";
 import {
   type CompactionSettings,
   type Conversation,
@@ -608,13 +608,40 @@ async function unansweredTurn(pi: Session, conversation: Conversation): Promise<
   for await (const entry of newestFirst(conversation)) {
     if (entry.kind === TURN_ENTRY) return answerFailed || entry.id === failed ? entry.id : null;
     if (lastAnswerRead || entry.kind !== "pi.assistant") continue;
-    const answer = [...(entry.model ?? [])].reverse().find((message) => message.role === "assistant");
-    if (answer?.role !== "assistant") continue;
+    const answer = lastAnswerIn(entry);
+    if (!answer) continue;
     answerFailed = FAILED.has(answer.stopReason);
     if (!answerFailed && failed === undefined) return null;
     lastAnswerRead = true;
   }
   return null;
+}
+
+/**
+ * The answer that failed the run answering `turn`: the newest failed model answer since the turn was
+ * placed, before any later turn. None if its run made none, or the turn was never placed.
+ */
+export async function failedAnswer(conversation: Conversation, turn: number): Promise<AssistantMessage | null> {
+  let failed: AssistantMessage | null = null;
+  for await (const entry of newestFirst(conversation)) {
+    if (entry.kind === TURN_ENTRY) {
+      if ((entry.data as TurnData).turn === turn) return failed;
+      // A later turn's run: what failed there is not this turn's.
+      failed = null;
+      continue;
+    }
+    if (failed || entry.kind !== "pi.assistant") continue;
+    // Only a model that failed: a stopped run (`aborted`) is no failure to report.
+    const answer = lastAnswerIn(entry);
+    if (answer?.stopReason === "error") failed = answer;
+  }
+  return null;
+}
+
+/** The last model answer an entry holds, if it holds one. */
+function lastAnswerIn(entry: EntryRecord): AssistantMessage | undefined {
+  const answer = [...(entry.model ?? [])].reverse().find((message) => message.role === "assistant");
+  return answer?.role === "assistant" ? answer : undefined;
 }
 
 /**
