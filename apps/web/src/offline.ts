@@ -12,6 +12,7 @@ import {
   QueuedChange,
   Recipe,
   type RecipeId,
+  recipeAllergens,
   type TickQueue,
   Week,
 } from "@mise/domain";
@@ -77,8 +78,17 @@ const SavedWeek = z.preprocess((saved) => {
     : { ...saved, slots };
 }, Week);
 
-/** Saved before a Recipe could be Ready-made: it isn't. */
-const SavedRecipe = z.preprocess(notReadyMade, Recipe);
+/**
+ * Saved before a Recipe with no Ingredients had its Allergens unknown (ADR 0034): it has them unknown
+ * now, as the household reads it, so a copy kept from before never says "No Allergens." offline.
+ */
+const unknownWithNoIngredients = (recipe: unknown) =>
+  isObject(recipe) && Array.isArray(recipe.ingredients) && recipe.ingredients.length === 0
+    ? { ...recipe, allergens: recipeAllergens([]) }
+    : recipe;
+
+/** Saved before a Recipe could be Ready-made: it isn't. Saved with no Ingredients: its Allergens are unknown. */
+const SavedRecipe = z.preprocess((recipe) => unknownWithNoIngredients(notReadyMade(recipe)), Recipe);
 
 const GroceryLists = z.record(z.string(), GroceryList.nullable());
 

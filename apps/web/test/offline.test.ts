@@ -404,6 +404,17 @@ test("a kept Recipe that no longer fits is ignored without losing the others", a
   expect(savedRecipe(tacos.id)).toMatchObject({ title: "Tacos", readyMade: false });
 });
 
+test("a Recipe kept with no Ingredients from before that made its Allergens unknown reads them unknown, never No Allergens (ADR 0034)", () => {
+  // As an older Mise kept them, planned and last viewed: no Ingredients, and no Allergens known.
+  const none = { kind: "known", allergens: [] };
+  localStorage.setItem("mise.plannedRecipes", JSON.stringify({ [soup.id]: { ...soup, allergens: none } }));
+  localStorage.setItem("mise.recipe", JSON.stringify({ ...stew, allergens: none }));
+
+  const unknown = { kind: "unknown", atLeast: [], unresolved: 0 };
+  expect(savedRecipe(soup.id)?.allergens).toEqual(unknown);
+  expect(savedRecipe(stew.id)?.allergens).toEqual(unknown);
+});
+
 test("this Week and next are kept on this device, earliest first, as last loaded", async () => {
   const answers: Answers = {
     weeks: { [thisWeek]: week(thisWeek, [cooking(dal)]), [nextWeek]: week(nextWeek) },
