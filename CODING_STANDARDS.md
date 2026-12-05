@@ -32,6 +32,15 @@ suite stays green: with `heldRecipe` ignoring Leftovers, every worker test still
 Review breaks each branch the diff touches and names the test that goes red on each side, or asks
 for one.
 
+## A check's line can fail
+
+Each assertion in a test or check goes red when the behaviour it names is taken away. A line that
+passes either way claims coverage it doesn't give: in #263 the check's "came from the service worker"
+line passed with the cache lookup deleted, since any `respondWith` counts, and reading a renamed cache
+opened an empty one, so "a 404 dropped its entries" passed on nothing. Review takes away what each new
+assertion names (deletes the line it checks, renames what it reads) and names the line that goes red,
+or asks for it to be sharpened.
+
 ## Tightening a parser is a change to stored data
 
 A parser that newly refuses a value (a field made required, an enum narrowed, a format made

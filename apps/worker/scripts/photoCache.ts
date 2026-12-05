@@ -3,6 +3,7 @@
  * photo URL that names its key, and answers it again with no request, across views, reloads and a new
  * version of itself. iPhone Safari doesn't keep those `immutable` responses in its HTTP cache, so the
  * page's HTTP cache is off here, to stand in for it: with it on, Chromium would hide a broken worker.
+ * That covers the service worker's own fetches too: with its cache lookup deleted, the views count [1,2,3].
  * Runs the built app as `bun run screenshot` does (localApp.ts), on one Recipe with a photo, and
  * counts the requests that reach the worker.
  * Usage: bun run check:photo-cache (part of `bun run ci`). Needs Playwright's Chromium once:
@@ -98,6 +99,7 @@ try {
       const registration = await navigator.serviceWorker.register("/sw.js?next");
       const next = registration.installing;
       if (!next) return "no new worker installed";
+      // Not `controllerchange`: it fires as the worker starts activating, before `activate`'s cleanup ends.
       const done = new Promise((resolve) =>
         next.addEventListener("statechange", () => next.state === "activated" && resolve("activated")),
       );

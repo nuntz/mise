@@ -2,6 +2,7 @@
 // photos it has fetched, and shows the household's notifications. The data comes over the WebSocket,
 // which a service worker can't see, so the page keeps that itself (src/offline.ts).
 // The build fills in SHELL (every file it emitted) and VERSION (a hash of them).
+// ADRs 0010 and 0018 say what it caches; `bun run check:photo-cache` (part of `bun run ci`) drives it.
 
 const SHELL = self.__SHELL__;
 const CACHE = `mise-shell-${self.__VERSION__}`;
