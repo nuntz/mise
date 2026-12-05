@@ -34,5 +34,11 @@ up against the screens and the tools.
   Conflict, with the Diners and Guests as the form has them (saved or not), carries the Week's
   Conflict chips ("Robin · Peanut") on its row, one per Conflict, and can still be picked. They are
   the Conflicts `wouldFlag` returns, as in Plan it.
+- **Every screen that shows it.** A Recipe's Allergens, Ingredients, fields and actions show on its
+  page and edit view, in Plan it, in the Week's sheets and Override, and on a Draft and Review; a
+  Ready-made has its own form. A brief that sets how one shows, reads or refuses names each screen
+  it holds on, or says which it leaves, so the implementer never finds the rest. Tickets of one spec
+  that place things in the same spot say their order beside each other (#234's Draft banner and
+  #240's Allergens both went "under the title").
 - **English only.** The pseudo-locale is generated from the English messages (`pseudoText` in
   `messages.ts`), so a change to a message changes it there too.

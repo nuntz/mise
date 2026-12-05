@@ -49,6 +49,16 @@ test("every alert in the web components is a banner, so no error reads as body t
   ).toEqual([]);
 });
 
+test("a novalidate form with a number field reads text that isn't a number, which the browser no longer refuses for it", () => {
+  // Such a field's value reads "" to the code, so unless the form checks `unreadable` it saves the
+  // field as empty: Serves and Time did, until #257's review.
+  const unchecked = components.filter(
+    ({ source }) =>
+      /<form\b[^>]*\bnovalidate\b/.test(source) && /type="number"/.test(source) && !/\bunreadable\(/.test(source),
+  );
+  expect(unchecked.map(({ file }) => file)).toEqual([]);
+});
+
 test("every token is used, so a component's removal takes its tokens with it", () => {
   // The screen transition's duration and the out curve, described in the Design System's Motion, before anything uses them.
   const described = ["duration-screen", "ease-out"];
