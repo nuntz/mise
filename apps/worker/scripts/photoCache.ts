@@ -1,0 +1,190 @@
+/**
+ * Checks that a phone downloads each Recipe photo about once (#263): the service worker keeps every
+ * photo URL that names its key, and answers it again with no request, across views, reloads and a new
+ * version of itself. iPhone Safari doesn't keep those `immutable` responses in its HTTP cache, so the
+ * page's HTTP cache is off here, to stand in for it: with it on, Chromium would hide a broken worker.
+ * Runs the built app as `bun run screenshot` does (localApp.ts), on one Recipe with a photo, and
+ * counts the requests that reach the worker.
+ * Usage: bun run check:photo-cache (part of `bun run ci`). Needs Playwright's Chromium once:
+ * bunx playwright install chromium.
+ */
+import { join } from "node:path";
+import { recipePhotoPath } from "@mise/domain";
+import { chromium, devices, type Page } from "playwright";
+import sampleHousehold from "../../../fixtures/sample-household.json";
+import sampleWeek from "../../../fixtures/sample-week.json";
+import { call, repo, startLocalApp, withAgent } from "./localApp";
+
+/** serviceWorker.js's cache of photos. */
+const PHOTOS = "mise-photos-1";
+
+const failures: string[] = [];
+function expect(passed: boolean, what: string) {
+  console.log(`${passed ? "ok  " : "FAIL"} ${what}`);
+  if (!passed) failures.push(what);
+}
+
+// On free ports, as `bun run ci` may run in several worktrees at once.
+const app = await startLocalApp();
+const url = (path: string) => `http://${app.host}${path}`;
+/** The requests for `path` (with any query) that reached the worker, by method. */
+const reached = (method: string, path: string) =>
+  app.requests.filter((line) => line.startsWith(`${method} ${path}?`) || line.startsWith(`${method} ${path} `)).length;
+
+try {
+  const recipe = sampleWeek.recipes.find((each) => each.title === sampleWeek.photographed[0]);
+  const id = await withAgent(app.host, async (agent) => {
+    await call(agent, "setup_household", sampleHousehold);
+    return ((await call(agent, "create_recipe", recipe)) as { id: number }).id;
+  });
+  const path = recipePhotoPath(id);
+  const photo = await fetch(url(path), {
+    method: "PUT",
+    headers: { "Content-Type": "image/jpeg" },
+    body: Bun.file(join(repo, "fixtures/photos/sample-dish.jpg")),
+  });
+  if (!photo.ok) throw new Error(`Photographing the Recipe: ${photo.status}`);
+  const { photoKey } = (await photo.json()) as { photoKey: string };
+  const photoUrl = (key: string) => `${path}?v=${encodeURIComponent(key)}`;
+
+  const browser = await chromium.launch();
+  try {
+    const context = await browser.newContext({ ...devices["iPhone 15"] });
+    const page = await context.newPage();
+    const cdp = await context.newCDPSession(page);
+    await cdp.send("Network.enable");
+    await cdp.send("Network.setCacheDisabled", { cacheDisabled: true });
+    /** Whether each response the page had for the Recipe's photo came from the service worker. */
+    const fromWorker: boolean[] = [];
+    page.on("response", (response) => {
+      if (new URL(response.url()).pathname === path) fromWorker.push(response.fromServiceWorker());
+    });
+
+    await page.goto(url("/"));
+    await page.evaluate(async () => {
+      await navigator.serviceWorker.ready;
+      while (!navigator.serviceWorker.controller) await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    await openRecipe(page, id, photoKey);
+    await page.goto(url("/"));
+    await openRecipe(page, id, photoKey);
+    await page.reload();
+    await openRecipe(page, id, photoKey);
+    expect(
+      reached("GET", path) === 1,
+      `three views and a reload: one GET for the photo reached the household (${reached("GET", path)})`,
+    );
+    expect(
+      fromWorker.length === 3 && fromWorker.every(Boolean),
+      `every view's photo came from the service worker (${JSON.stringify(fromWorker)})`,
+    );
+
+    // A new version of the service worker, as a deploy brings. Playwright can't change the script the
+    // browser fetches, but a new script URL installs and activates a worker as new bytes would. An
+    // earlier deploy's shell cache, which its `activate` deletes, shows that it ran.
+    const activated = await page.evaluate(async () => {
+      await caches.open("mise-shell-earlier");
+      const registration = await navigator.serviceWorker.register("/sw.js?next");
+      const next = registration.installing;
+      if (!next) return "no new worker installed";
+      const done = new Promise((resolve) =>
+        next.addEventListener("statechange", () => next.state === "activated" && resolve("activated")),
+      );
+      const timedOut = new Promise((resolve) => setTimeout(() => resolve("timed out"), 10_000));
+      if ((await Promise.race([done, timedOut])) === "timed out") return "the new worker never activated";
+      return (await caches.keys()).includes("mise-shell-earlier") ? "the earlier shell cache was kept" : "activated";
+    });
+    expect(activated === "activated", `a new version of the service worker activated (${activated})`);
+    await page.goto(url("/"));
+    await openRecipe(page, id, photoKey);
+    expect(reached("GET", path) === 1, `after the new version: still one GET for the photo (${reached("GET", path)})`);
+
+    // A new photo, uploaded from the page as the Recipe's form does: its PUT passes the service worker.
+    const replaced = await page.evaluate(
+      async ({ path, old }) => {
+        const image = await (await fetch(old)).blob();
+        const response = await fetch(path, { method: "PUT", headers: { "Content-Type": "image/jpeg" }, body: image });
+        return response.ok ? ((await response.json()) as { photoKey: string }).photoKey : undefined;
+      },
+      { path, old: photoUrl(photoKey) },
+    );
+    expect(
+      replaced !== undefined && reached("PUT", path) === 2,
+      "replacing the photo from the page reached the household",
+    );
+    if (replaced === undefined) throw new Error("The photo wasn't replaced");
+    await openRecipe(page, id, replaced);
+    const afterReplacing = await kept(page, path);
+    expect(
+      JSON.stringify(afterReplacing) === JSON.stringify([photoUrl(replaced)]),
+      `the photo cache holds only the new photo (${JSON.stringify(afterReplacing)})`,
+    );
+    // A page still showing the old photo (a copy saved offline) asks for its URL: the household
+    // answers with the new photo, `no-cache`, which isn't the old URL's to keep.
+    await page.evaluate(async (old) => (await fetch(old)).blob(), photoUrl(photoKey));
+    const afterOld = await kept(page, path);
+    expect(
+      JSON.stringify(afterOld) === JSON.stringify([photoUrl(replaced)]),
+      `asking for the old photo's URL keeps nothing new (${JSON.stringify(afterOld)})`,
+    );
+
+    // Removing the photo and deleting the Recipe, as a person does.
+    await page.getByRole("button", { name: "Edit Recipe" }).click();
+    await page.getByRole("button", { name: "Remove photo" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Remove photo" }).click();
+    await page.getByRole("status").getByText("Photo removed.").waitFor();
+    expect(reached("DELETE", path) === 1, "removing the photo reached the household");
+    // A photo URL the cache doesn't hold, for a Recipe with no photo now: its 404 drops what was kept.
+    const missing = await page.evaluate(async (wrong) => (await fetch(wrong)).status, photoUrl("photos/none"));
+    expect(
+      missing === 404 && (await kept(page, path)).length === 0,
+      "a 404 for the Recipe's photo dropped its entries",
+    );
+    await page.getByRole("button", { name: "Delete Recipe" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Delete Recipe" }).click();
+    await page.getByRole("dialog").waitFor({ state: "detached" });
+    const gone = await withAgent(app.host, async (agent) => {
+      const result = (await agent.call("callTool", ["get_recipe", { id }])) as { ok: boolean };
+      return !result.ok;
+    });
+    expect(gone, "deleting the Recipe reached the household");
+  } finally {
+    await browser.close();
+  }
+} catch (error) {
+  failures.push(String(error));
+  console.error(error);
+} finally {
+  await app.stop();
+}
+if (failures.length > 0) {
+  console.error(`The photo cache failed ${failures.length} check(s).`);
+  process.exit(1);
+}
+
+/** Opens the Recipe's page and waits until its photo, under `key`, has loaded. */
+async function openRecipe(page: Page, id: number, key: string) {
+  await page.goto(url(`/?recipe=${id}`));
+  const src = `${recipePhotoPath(id)}?v=${encodeURIComponent(key)}`;
+  await page.waitForFunction(
+    (src) =>
+      Array.from(document.querySelectorAll("img")).some(
+        (img) => img.getAttribute("src") === src && img.complete && img.naturalWidth > 0,
+      ),
+    src,
+  );
+}
+
+/** The photo URLs the photo cache holds for the Recipe photo at `path`, as path and query. */
+function kept(page: Page, path: string): Promise<string[]> {
+  return page.evaluate(
+    async ({ name, path }) => {
+      const cache = await caches.open(name);
+      return (await cache.keys(path, { ignoreSearch: true })).map((key) => {
+        const url = new URL(key.url);
+        return url.pathname + url.search;
+      });
+    },
+    { name: PHOTOS, path },
+  );
+}

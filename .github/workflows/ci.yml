@@ -19,6 +19,9 @@ jobs:
         with:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
+      # The Chromium that `check:photo-cache` drives, at the version the worker's Playwright pins.
+      - run: bunx playwright install --with-deps --only-shell chromium
+        working-directory: apps/worker
       # The same command runs locally before a push, so the two can't drift apart.
       - run: bun run ci
 
