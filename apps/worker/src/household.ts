@@ -91,6 +91,7 @@ import {
   agentCompaction,
   agentModels,
   confirmationsSince,
+  failedAnswer,
   keepUnansweredMarked,
   miseExtension,
   recentChat,
@@ -118,7 +119,7 @@ import { type Live, LiveError, openLive } from "./live";
 import { openLlm } from "./llm";
 import { countRows, meterQueries, queuedMs, rowAttributes } from "./metering";
 import { migrate } from "./migrations";
-import { piReports, reportWakeErrors, sentryOptions, sentryTelemetry } from "./observability";
+import { piReports, reportModelError, reportWakeErrors, sentryOptions, sentryTelemetry } from "./observability";
 import { openPush, PushError } from "./push";
 import { removePushSubscription, subscriptionsFor } from "./pushDevices";
 import { photoInUse, photoKeyOf, readRecipe, setPhotoKey } from "./recipes";
@@ -358,6 +359,13 @@ class HouseholdAgent extends Agent<Env> {
       return this.harness.wait(operationId);
     }).finally(() => this.spokenTurns.delete(turn));
     this.notify("chat", this.bumpRevision());
+    // Reported once, by the turn whose run failed: those withdrawn behind it settle `run_failed`. A
+    // compaction that failed ends its run so too, with no failed answer: then only the provider is known.
+    // Reading the answer never keeps the reply from the Member.
+    if (answer.status === "unanswered" && answer.reason === "model_error") {
+      const failed = await failedAnswer(await pi.root(BACKGROUND_CONTEXT), turn).catch(() => null);
+      reportModelError(failed ?? { provider: this.models.model.provider });
+    }
     if (answer.status !== "done") {
       const message = answer.reason ?? "The agent did not answer";
       return { reply: { ok: false, error: { code: "unanswered", message } }, turn };

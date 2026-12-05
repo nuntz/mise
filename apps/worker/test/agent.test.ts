@@ -21,6 +21,7 @@ import type { PiHarness } from "agents/harness/pi";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { AGENT_MODEL, agentModels, claudeAgentModels, useAgentModels } from "../src/agent";
 import { useLlm } from "../src/llm";
+import { useCaptureMessage } from "../src/observability";
 import { connectAs } from "./connect";
 import {
   caller,
@@ -482,6 +483,141 @@ describe("after a failed turn", () => {
     // Marking it shows the model nothing: the first turn's run, then the next turn.
     const roles = (seen.at(-1)?.messages ?? []).map((message) => message.role as string);
     expect(roles.filter((role) => role !== "system")).toEqual(["user", "assistant", "toolResult", "user"]);
+  });
+});
+
+/** A real 401 from Anthropic, as pi-ai's Anthropic provider gives it, its key and request made up. */
+const AUTHENTICATION_ERROR =
+  '401 {"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"},"request_id":"req_011CsecretRequest"}';
+
+/** The Household's Sentry messages, kept from now until the test ends. */
+function catchCaptures(): { message: string; context: unknown }[] {
+  const captures: { message: string; context: unknown }[] = [];
+  useCaptureMessage((message, context) => captures.push({ message, context }));
+  return captures;
+}
+
+describe("a turn whose model call failed (#262)", () => {
+  afterEach(() => useCaptureMessage(undefined));
+
+  test("reaches Sentry once, by its provider and its error's status and type, never by the error's text", async () => {
+    const faux = scriptModel(() =>
+      fauxAssistantMessage([], { stopReason: "error", errorMessage: AUTHENTICATION_ERROR }),
+    );
+    const captures = catchCaptures();
+    const household = await householdWithThursdayDinner();
+
+    const reply = await household.chat("What's for dinner Thursday?", ON_THE_WEEK);
+
+    expect(reply).toMatchObject({ ok: false, error: { code: "unanswered" } });
+    // A 401 is not retried.
+    expect(faux.state.callCount).toBe(1);
+    expect(captures).toEqual([
+      {
+        message: "agent model call failed",
+        context: {
+          level: "error",
+          tags: {
+            "model.provider": faux.getModel().provider,
+            "model.status": "401",
+            "model.error": "authentication_error",
+          },
+        },
+      },
+    ]);
+    for (const part of ["invalid x-api-key", "req_011CsecretRequest", "What's for dinner"]) {
+      expect(JSON.stringify(captures)).not.toContain(part);
+    }
+  });
+
+  test("an error whose status and type can't be read reaches Sentry by its provider alone", async () => {
+    const faux = scriptModel(() =>
+      fauxAssistantMessage([], { stopReason: "error", errorMessage: "Robin's dinner: no" }),
+    );
+    const captures = catchCaptures();
+    const household = await householdWithThursdayDinner();
+
+    await household.chat("What's for dinner Thursday?", ON_THE_WEEK);
+
+    expect(captures).toEqual([
+      {
+        message: "agent model call failed",
+        context: { level: "error", tags: { "model.provider": faux.getModel().provider } },
+      },
+    ]);
+  });
+
+  test("the turns withdrawn behind the failed run don't report it again", async () => {
+    let releaseFirst!: () => void;
+    const firstHeld = new Promise<void>((resolve) => (releaseFirst = resolve));
+    const faux = scriptModel(async (context) => {
+      if (lastUserText(context).endsWith("What's for dinner Thursday?")) await firstHeld;
+      return fauxAssistantMessage([], { stopReason: "error", errorMessage: AUTHENTICATION_ERROR });
+    });
+    const captures = catchCaptures();
+    const household = await householdWithThursdayDinner();
+
+    const first = household.chat("What's for dinner Thursday?", ON_THE_WEEK);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const second = household.chat("Plan Friday", ON_THE_WEEK);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    releaseFirst();
+
+    expect(await first).toMatchObject({ ok: false, error: { code: "unanswered", message: "model_error" } });
+    expect(await second).toMatchObject({ ok: false, error: { code: "unanswered", message: "run_failed" } });
+    expect(captures).toEqual([
+      {
+        message: "agent model call failed",
+        context: {
+          level: "error",
+          tags: {
+            "model.provider": faux.getModel().provider,
+            "model.status": "401",
+            "model.error": "authentication_error",
+          },
+        },
+      },
+    ]);
+  });
+
+  test("a stopped run doesn't report", async () => {
+    // Answers only once the run is stopped.
+    scriptModel(async (_context, options) => {
+      const signal = options?.signal;
+      if (signal && !signal.aborted) await new Promise((resolve) => signal.addEventListener("abort", resolve));
+      return fauxAssistantMessage("Thursday's dinner is Lemon chicken.");
+    });
+    const captures = catchCaptures();
+    const household = await householdWithThursdayDinner();
+
+    const reply = household.chat("What's for dinner Thursday?", ON_THE_WEEK);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await runInDurableObject(household, async (instance) => {
+      await (instance as unknown as { harness: PiHarness }).harness.abort();
+    });
+
+    expect(await reply).toMatchObject({ ok: false, error: { code: "unanswered", message: "aborted" } });
+    expect(captures).toEqual([]);
+  });
+
+  test("an error answered on a retry doesn't report", async () => {
+    let calls = 0;
+    scriptModel(() =>
+      calls++ === 0
+        ? fauxAssistantMessage([], {
+            stopReason: "error",
+            errorMessage: '529 {"type":"error","error":{"type":"overloaded_error"}}',
+          })
+        : fauxAssistantMessage("Thursday's dinner is Lemon chicken."),
+    );
+    const captures = catchCaptures();
+    const household = await householdWithThursdayDinner();
+
+    const reply = await household.chat("What's for dinner Thursday?", ON_THE_WEEK);
+
+    expect(reply).toEqual({ ok: true, value: { role: "agent", text: "Thursday's dinner is Lemon chicken." } });
+    expect(calls).toBe(2);
+    expect(captures).toEqual([]);
   });
 });
 

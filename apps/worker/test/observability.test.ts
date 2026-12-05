@@ -3,6 +3,7 @@ import { type ErrorEvent, Scope } from "@sentry/cloudflare";
 import { describe, expect, test } from "vitest";
 import {
   piReports,
+  reportModelError,
   reportWakeErrors,
   type SentrySpan,
   scrubEvent,
@@ -342,6 +343,29 @@ describe("pi's own failures", () => {
 
     expect(reports).toEqual([
       { message: "pi wake_error", context: { level: "error", tags: { "pi.report": "wake_error" } } },
+    ]);
+  });
+
+  test("a failed model call reaches Sentry by the status and type its error starts with, and nothing else of it", () => {
+    const { reports, capture } = recordingCapture();
+    const failed = (errorMessage: string) => ({ provider: "anthropic", errorMessage });
+
+    reportModelError(failed("503 status code (no body)"), capture);
+    reportModelError(failed('400 {"type":"error","error":{"type":"Robin asked about peanuts"}}'), capture);
+    reportModelError(failed("2026 was the year Robin asked about peanuts"), capture);
+    reportModelError(failed('Robin said 401 {"type":"error","error":{"type":"authentication_error"}}'), capture);
+    reportModelError({ provider: "anthropic" }, capture);
+
+    const tagged = (tags: Record<string, string>) => ({
+      message: "agent model call failed",
+      context: { level: "error", tags },
+    });
+    expect(reports).toEqual([
+      tagged({ "model.provider": "anthropic", "model.status": "503" }),
+      tagged({ "model.provider": "anthropic", "model.status": "400" }),
+      tagged({ "model.provider": "anthropic" }),
+      tagged({ "model.provider": "anthropic" }),
+      tagged({ "model.provider": "anthropic" }),
     ]);
   });
 });
