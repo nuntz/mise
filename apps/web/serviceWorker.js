@@ -1,10 +1,16 @@
-// Mise's service worker: keeps the app shell so Mise opens without a connection, and shows the
-// household's notifications. The data comes over the WebSocket, which a service worker can't see, so
-// the page keeps that itself (src/offline.ts).
+// Mise's service worker: keeps the app shell so Mise opens without a connection, keeps the Recipe
+// photos it has fetched, and shows the household's notifications. The data comes over the WebSocket,
+// which a service worker can't see, so the page keeps that itself (src/offline.ts).
 // The build fills in SHELL (every file it emitted) and VERSION (a hash of them).
 
 const SHELL = self.__SHELL__;
 const CACHE = `mise-shell-${self.__VERSION__}`;
+// The Recipe photos, kept across deploys: a photo's URL names its key in `v`, so it never changes
+// (ADR 0010). Some browsers (iPhone Safari) don't keep those `immutable` responses, so this cache does.
+// A change to what it holds gets a new name, and `activate` deletes the old one.
+const PHOTOS = "mise-photos-1";
+// A Recipe's photo, as `recipePhotoPath` (packages/domain) names it.
+const PHOTO_PATH = /^\/agents\/[^/]+\/[^/]+\/recipes\/\d+\/photo$/;
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -20,7 +26,9 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key))))
+      .then((keys) =>
+        Promise.all(keys.filter((key) => key !== CACHE && key !== PHOTOS).map((key) => caches.delete(key))),
+      )
       .then(() => self.clients.claim()),
   );
 });
@@ -28,7 +36,15 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   const url = new URL(request.url);
-  // The household's routes (tools, photos, uploads) always go to the network.
+  if (request.method === "GET" && url.origin === self.location.origin && isPhoto(url)) {
+    // Both handed over now, while the event is dispatched: a browser may refuse a later `waitUntil`.
+    const answer = photo(request, url);
+    event.respondWith(answer.then(({ response }) => response));
+    event.waitUntil(answer.then(({ kept }) => kept).catch(() => {}));
+    return;
+  }
+  // The household's other routes (tools, uploading or removing a photo, a photo with no `v`, uploads)
+  // always go to the network.
   if (request.method !== "GET" || url.origin !== self.location.origin || url.pathname.startsWith("/agents/")) return;
 
   if (request.mode === "navigate") {
@@ -43,6 +59,34 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(caches.match(request, { cacheName: CACHE }).then((cached) => cached ?? fetch(request)));
   }
 });
+
+/** A Recipe photo's URL that names its key: the same photo for as long as it's asked for. */
+function isPhoto(url) {
+  return PHOTO_PATH.test(url.pathname) && url.searchParams.has("v");
+}
+
+/**
+ * The photo from the cache, with no request; else from the household, kept when the household says it
+ * never changes (it names the current key) in place of the Recipe's earlier ones. A Recipe with no photo
+ * any more (404) loses its kept ones. A failed fetch fails as it would without this worker, and so does
+ * a cache that can't be read (storage full or turned off): the photo comes from the household as before.
+ * Returns the response, and `kept`, which settles once the cache is up to date.
+ */
+async function photo(request, url) {
+  const cache = await caches.open(PHOTOS).catch(() => undefined);
+  const hit = await cache?.match(request).catch(() => undefined);
+  if (hit) return { response: hit };
+  const response = await fetch(request);
+  const immutable = response.headers.get("Cache-Control")?.includes("immutable");
+  if (!cache || !((response.status === 200 && immutable) || response.status === 404)) return { response };
+  const copy = response.status === 200 ? response.clone() : undefined;
+  const kept = (async () => {
+    const earlier = await cache.keys(url.pathname, { ignoreSearch: true });
+    await Promise.all(earlier.filter((key) => key.url !== url.href).map((key) => cache.delete(key)));
+    if (copy) await cache.put(request, copy);
+  })().catch(() => {});
+  return { response, kept };
+}
 
 // A notification from the household (apps/worker/src/push.ts): `{ kind, title, body, url }`. One of a
 // kind replaces the last still showing. Safari stops sending to a page that shows nothing, so one always shows.

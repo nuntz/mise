@@ -15,12 +15,12 @@
  * A screen that fails is skipped in the variants after it, and the run ends listing every failure and
  * exiting 1.
  * Usage: [SCREENSHOT_PORT=<port>] bun run screenshot [--screens [--only <words>] [--variants <names>] | --check].
- * A worktree taking screens beside another sets its own SCREENSHOT_PORT, or each would shoot the other's app.
+ * A worktree taking screens beside another sets its own SCREENSHOT_PORT, or the second run fails on the taken port.
  * Needs Playwright's Chromium once: bunx playwright install chromium.
  */
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdir, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import {
   addDays,
@@ -31,7 +31,6 @@ import {
   describeMemberChange,
   type GroceryLine,
   type GroceryList,
-  HOUSEHOLD_AGENT,
   localDate,
   PAPRIKA_UPLOAD_PATH,
   recipePhotoPath,
@@ -40,17 +39,17 @@ import {
   type VoiceStartReply,
   type Week,
 } from "@mise/domain";
-import { AgentClient } from "agents/client";
+import type { AgentClient } from "agents/client";
 import { type Browser, chromium, devices, type Locator, type Page, type WebSocketRoute } from "playwright";
 import { paprikaExport } from "../../../fixtures/paprika";
 import sampleHousehold from "../../../fixtures/sample-household.json";
 import sampleWeek from "../../../fixtures/sample-week.json";
+import { call, repo, startLocalApp, withAgent as withAgentOn } from "./localApp";
 
 // Away from `bun run dev`'s 8787, so a local deployment can keep running alongside. SCREENSHOT_PORT
 // moves it (and the inspector, a thousand above) so worktrees can take screens at once.
 const PORT = Number(process.env.SCREENSHOT_PORT ?? 8797);
 const host = `localhost:${PORT}`;
-const repo = join(import.meta.dir, "../../..");
 const out = join(repo, "docs/screenshots");
 const screensOut = join(repo, "dist/screens");
 
@@ -113,64 +112,9 @@ function failedBefore(taken: Record<string, string>, except: Set<string> = new S
     .map((key) => `${key}: ${taken[key]?.slice(FAILED.length)}`);
 }
 
-async function run(command: string[], cwd: string) {
-  const child = Bun.spawn(command, { cwd, stdout: "inherit", stderr: "inherit" });
-  if ((await child.exited) !== 0) throw new Error(`${command.join(" ")} failed`);
-}
-
-/**
- * Passes `wrangler dev`'s errors on, less the one the seed causes on purpose: the DNS failure of the
- * link it imports from a host that never resolves, and the stack line under it. Any later one shows.
- */
-async function passOnErrors(stderr: ReadableStream<Uint8Array>) {
-  let expected = true;
-  let underIt = false;
-  let rest = "";
-  const decoder = new TextDecoder();
-  const reader = stderr.getReader();
-  for (let read = await reader.read(); !read.done; read = await reader.read()) {
-    const lines = (rest + decoder.decode(read.value, { stream: true })).split("\n");
-    rest = lines.pop() ?? "";
-    for (const line of lines) {
-      if (expected && line.includes("failed to lookup address information")) {
-        [expected, underIt] = [false, true];
-        continue;
-      }
-      // workerd puts a blank line between the error and its stack.
-      if (underIt && (line.trim() === "" || line.trimStart().startsWith("stack:"))) continue;
-      underIt = false;
-      process.stderr.write(`${line}\n`);
-    }
-  }
-  if (rest) process.stderr.write(rest);
-}
-
-async function waitForWorker() {
-  for (let attempt = 0; attempt < 120; attempt++) {
-    try {
-      if ((await fetch(`http://${host}/`)).ok) return;
-    } catch {}
-    await Bun.sleep(500);
-  }
-  throw new Error(`wrangler dev never answered on ${host}`);
-}
-
-async function call(agent: AgentClient, name: string, input: unknown) {
-  const result = (await agent.call("callTool", [name, input])) as
-    | { ok: true; value: unknown }
-    | { ok: false; error: { code: string; message: string } };
-  if (!result.ok) throw new Error(`${name}: ${result.error.code}: ${result.error.message}`);
-  return result.value;
-}
-
 /** Opens a connection to the Household for `seeding`, and closes it after; returns what `seeding` does. */
-async function withAgent<T>(seeding: (agent: AgentClient) => Promise<T>): Promise<T> {
-  const agent = new AgentClient({ ...HOUSEHOLD_AGENT, host });
-  try {
-    return await seeding(agent);
-  } finally {
-    agent.close();
-  }
+function withAgent<T>(seeding: (agent: AgentClient) => Promise<T>): Promise<T> {
+  return withAgentOn(host, seeding);
 }
 
 /** The sample Household, set up with nothing planned. */
@@ -239,7 +183,7 @@ async function seedTheRest(agent: AgentClient, ids: Map<string, number>) {
     steps: ["Soften the onion.", "Simmer with the tomatoes and stock, then blend."],
   });
   // A link Mise can't read becomes a link-only Draft; without a reachable model it may refuse instead.
-  // Its host never resolves, and the error workerd logs for that is the one `passOnErrors` leaves out.
+  // Its host never resolves, and the error workerd logs for that is the one `passOnErrors` (localApp.ts) leaves out.
   try {
     const imported = (await call(agent, "import_url", {
       url: "https://recipes.example.invalid/grandmas-dumplings",
@@ -2043,32 +1987,9 @@ if (process.argv.includes("--check")) {
   process.exit(0);
 }
 
-// The store and wrangler's temporary files go on disk unless TMPDIR is set, as in `ci:summary`: a
-// RAM-disk /tmp fills when several worktrees take screens at once.
-const tmp = process.env.TMPDIR || join(repo, "node_modules", ".cache", "tmp");
-await mkdir(tmp, { recursive: true });
-const store = await mkdtemp(join(tmp, "mise-screenshot-"));
-await run(["bun", "run", "--filter", "@mise/web", "build"], repo);
-const worker = Bun.spawn(
-  [
-    "bunx",
-    "wrangler",
-    "dev",
-    "--port",
-    String(PORT),
-    "--inspector-port",
-    String(PORT + 1000),
-    "--persist-to",
-    store,
-    "--var",
-    "DEV_CALLER_EMAIL:cook@example.com",
-  ],
-  { cwd: join(import.meta.dir, ".."), env: { ...process.env, TMPDIR: tmp }, stdout: "ignore", stderr: "pipe" },
-);
-void passOnErrors(worker.stderr);
+const app = await startLocalApp(PORT);
 let failures: string[] = [];
 try {
-  await waitForWorker();
   // A fake mic and camera, so a Voice Session can start with no device and no prompt.
   const browser = await chromium.launch({
     args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"],
@@ -2086,9 +2007,7 @@ try {
     await browser.close();
   }
 } finally {
-  worker.kill();
-  await worker.exited;
-  await rm(store, { recursive: true, force: true });
+  await app.stop();
 }
 if (failures.length > 0) {
   console.error(`Not saved (${failures.length}):`);
