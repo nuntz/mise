@@ -12,6 +12,7 @@ import {
   QueuedChange,
   Recipe,
   type RecipeId,
+  recipeAllergens,
   type TickQueue,
   Week,
 } from "@mise/domain";
@@ -41,21 +42,33 @@ const SavedHousehold = z.preprocess(
 const notReadyMade = (recipe: unknown) =>
   isObject(recipe) && !("readyMade" in recipe) ? { ...recipe, readyMade: false } : recipe;
 
+/**
+ * A Slot's Recipe saved before it carried its Allergens (ADR 0034): unknown, as Mise fails closed, and
+ * its Conflicts read as they did then. The next load replaces them.
+ */
+const withAllergens = (recipe: unknown) =>
+  isObject(recipe) && !("allergens" in recipe)
+    ? { ...recipe, allergens: { kind: "unknown", atLeast: [], unresolved: 1 } }
+    : recipe;
+
+/** A saved Slot's Recipe as it is now. */
+const slotRecipeUpToDate = (recipe: unknown) => withAllergens(notReadyMade(recipe));
+
 /** A saved Slot's Recipes, and its Leftovers' Recipe, as they are now. */
 const slotUpToDate = (slot: unknown) =>
   isObject(slot)
     ? {
         ...slot,
-        recipe: notReadyMade(slot.recipe),
+        recipe: slotRecipeUpToDate(slot.recipe),
         leftoversOf: isObject(slot.leftoversOf)
-          ? { ...slot.leftoversOf, recipe: notReadyMade(slot.leftoversOf.recipe) }
+          ? { ...slot.leftoversOf, recipe: slotRecipeUpToDate(slot.leftoversOf.recipe) }
           : slot.leftoversOf,
       }
     : slot;
 
 /**
  * Saved before Weeks could run on past seven days: it is seven days long. Saved before Ready-made
- * dishes: none of its Recipes is one.
+ * dishes: none of its Recipes is one. Saved before a Slot's Recipe carried its Allergens: they're unknown.
  */
 const SavedWeek = z.preprocess((saved) => {
   if (!isObject(saved)) return saved;
@@ -65,8 +78,17 @@ const SavedWeek = z.preprocess((saved) => {
     : { ...saved, slots };
 }, Week);
 
-/** Saved before a Recipe could be Ready-made: it isn't. */
-const SavedRecipe = z.preprocess(notReadyMade, Recipe);
+/**
+ * Saved before a Recipe with no Ingredients had its Allergens unknown (ADR 0034): it has them unknown
+ * now, as the household reads it, so a copy kept from before never says "No Allergens." offline.
+ */
+const unknownWithNoIngredients = (recipe: unknown) =>
+  isObject(recipe) && Array.isArray(recipe.ingredients) && recipe.ingredients.length === 0
+    ? { ...recipe, allergens: recipeAllergens([]) }
+    : recipe;
+
+/** Saved before a Recipe could be Ready-made: it isn't. Saved with no Ingredients: its Allergens are unknown. */
+const SavedRecipe = z.preprocess((recipe) => unknownWithNoIngredients(notReadyMade(recipe)), Recipe);
 
 const GroceryLists = z.record(z.string(), GroceryList.nullable());
 

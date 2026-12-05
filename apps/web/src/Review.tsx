@@ -5,6 +5,7 @@ import {
   type ItemId,
   isLinkOnly,
   linkOf,
+  type RecipeId,
   type Suggestion,
   type ToolResult,
 } from "@mise/domain";
@@ -18,6 +19,7 @@ import { keepFresh } from "./fresh";
 import { FillDraft, flagText } from "./Import";
 import { createItems } from "./items";
 import { t } from "./messages";
+import { NeedsConnection } from "./NeedsConnection";
 import { RecipeForm } from "./RecipeForm";
 import { courseText, effortText, resolutionText } from "./Recipes";
 import { suggestionSummary } from "./ResolveIngredients";
@@ -42,9 +44,17 @@ type ListedDraft = Draft & { id: number };
 
 /**
  * What waits on a person, read from the tools that list each (no stored queue): Draft Recipes to
- * accept, edit or discard; Import Flags; and Suggestions, which `onResolve` goes to resolve.
+ * accept, edit or discard; Import Flags; and Suggestions, which `onResolve` goes to resolve. Opens at
+ * the Draft `at` when given, as a Draft's page asks: once it has loaded, it's scrolled into view and
+ * focused.
  */
-export function ReviewPage(props: { client: MiseClient; onResolve: () => void }) {
+export function ReviewPage(props: { client: MiseClient; online: boolean; at?: RecipeId; onResolve: () => void }) {
+  // Only the first load opens at the Draft; later refreshes leave the page where it is.
+  let opened = props.at === undefined;
+  const openAt = (card: HTMLElement) => {
+    card.scrollIntoView?.({ block: "start" });
+    card.focus({ preventScroll: true });
+  };
   const [loaded, setLoaded] = createStore<{ drafts?: ListedDraft[]; flags?: ImportFlag[]; suggestions?: Suggestion[] }>(
     {},
   );
@@ -87,7 +97,21 @@ export function ReviewPage(props: { client: MiseClient; onResolve: () => void })
       </Show>
       <Show when={(loaded.drafts ?? []).length > 0}>
         <h3>{t("review.drafts")}</h3>
-        <For each={loaded.drafts}>{(draft) => <DraftCard client={props.client} draft={draft} items={items()} />}</For>
+        <For each={loaded.drafts}>
+          {(draft) => (
+            <DraftCard
+              ref={(card) => {
+                if (opened || draft.id !== props.at) return;
+                opened = true;
+                queueMicrotask(() => openAt(card));
+              }}
+              client={props.client}
+              online={props.online}
+              draft={draft}
+              items={items()}
+            />
+          )}
+        </For>
       </Show>
       <Show when={flags().length > 0}>
         <h3 id="review-flags">{t("import.flags")}</h3>
@@ -127,8 +151,16 @@ export function ReviewPage(props: { client: MiseClient; onResolve: () => void })
  * A Draft with what to check before accepting it, edited in place; a link-only Draft with its link
  * and a place to add screenshots or paste its recipe's text instead.
  */
-function DraftCard(props: { client: MiseClient; draft: ListedDraft; items: Map<ItemId, Item> }) {
+function DraftCard(props: {
+  ref?: (card: HTMLElement) => void;
+  client: MiseClient;
+  online: boolean;
+  draft: ListedDraft;
+  items: Map<ItemId, Item>;
+}) {
   const heading = createUniqueId();
+  const reasonId = createUniqueId();
+  const offlineReason = () => (props.online ? undefined : reasonId);
   const [editing, setEditing] = createSignal(false);
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal<string>();
@@ -162,7 +194,7 @@ function DraftCard(props: { client: MiseClient; draft: ListedDraft; items: Map<I
   };
 
   return (
-    <article aria-labelledby={heading}>
+    <article ref={props.ref} tabIndex={-1} aria-labelledby={heading}>
       <h4 id={heading}>{recipe().title}</h4>
       <p class="meta">
         {[
@@ -201,24 +233,41 @@ function DraftCard(props: { client: MiseClient; draft: ListedDraft; items: Map<I
                 )}
               </For>
             </ul>
-            {/* Discard sits apart from Accept and Edit, so a tap meant for them can't land on it. */}
-            <div class="draft-actions">
-              {/* A link-only Draft has nothing to plan until its recipe's text is added. */}
-              <Show when={!link()}>
+            {/* Discard sits apart from Accept and Edit, so a tap meant for them can't land on it. Offline all
+                three are disabled under one line saying why, as every way to change a Recipe is. */}
+            <div class="control">
+              <div class="draft-actions">
+                {/* A link-only Draft has nothing to plan until its recipe's text is added. */}
+                <Show when={!link()}>
+                  <button
+                    type="button"
+                    disabled={busy() || !props.online}
+                    aria-describedby={offlineReason()}
+                    onClick={() => void act(() => props.client.call("accept_draft", { id: recipe().id }))}
+                  >
+                    {t("review.accept")}
+                  </button>
+                </Show>
                 <button
                   type="button"
-                  disabled={busy()}
-                  onClick={() => void act(() => props.client.call("accept_draft", { id: recipe().id }))}
+                  class="button-secondary"
+                  disabled={busy() || !props.online}
+                  aria-describedby={offlineReason()}
+                  onClick={() => setEditing(true)}
                 >
-                  {t("review.accept")}
+                  {t("review.edit")}
                 </button>
-              </Show>
-              <button type="button" class="button-secondary" disabled={busy()} onClick={() => setEditing(true)}>
-                {t("review.edit")}
-              </button>
-              <button type="button" class="button-danger" disabled={busy()} onClick={discard}>
-                {t("review.discard")}
-              </button>
+                <button
+                  type="button"
+                  class="button-danger"
+                  disabled={busy() || !props.online}
+                  aria-describedby={offlineReason()}
+                  onClick={discard}
+                >
+                  {t("review.discard")}
+                </button>
+              </div>
+              <NeedsConnection id={reasonId} online={props.online} />
             </div>
           </>
         }
@@ -226,6 +275,7 @@ function DraftCard(props: { client: MiseClient; draft: ListedDraft; items: Map<I
         <RecipeForm
           client={props.client}
           recipe={recipe()}
+          online={props.online}
           onSaved={() => setEditing(false)}
           onCancel={() => setEditing(false)}
         />

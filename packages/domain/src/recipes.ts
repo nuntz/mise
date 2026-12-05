@@ -13,13 +13,19 @@ export type Recurrence = z.infer<typeof Recurrence>;
 
 /**
  * A Recipe's effective Allergens: the union over its Ingredients' Items. Any Unresolved Ingredient
- * makes them unknown, and then `atLeast` is only what the resolved Ingredients contain.
+ * makes them unknown, and then `atLeast` is only what the resolved Ingredients contain. So does having
+ * no Ingredients at all, with none Unresolved (ADR 0034).
  */
 export const RecipeAllergens = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("known"), allergens: z.array(Allergen) }),
-  z.object({ kind: z.literal("unknown"), atLeast: z.array(Allergen), unresolved: z.number().int().positive() }),
+  z.object({ kind: z.literal("unknown"), atLeast: z.array(Allergen), unresolved: z.number().int().nonnegative() }),
 ]);
 export type RecipeAllergens = z.infer<typeof RecipeAllergens>;
+
+/** Whether the Allergens are unknown because the Recipe has no Ingredients yet, rather than Unresolved ones. */
+export function noIngredients(allergens: RecipeAllergens): boolean {
+  return allergens.kind === "unknown" && allergens.unresolved === 0;
+}
 
 export function recipeAllergens(
   ingredients: Pick<Ingredient, "item">[],
@@ -36,7 +42,9 @@ export function recipeAllergens(
     }
   }
   const allergens = ALLERGENS.filter((allergen) => found.has(allergen));
-  return unresolved > 0 ? { kind: "unknown", atLeast: allergens, unresolved } : { kind: "known", allergens };
+  return unresolved > 0 || ingredients.length === 0
+    ? { kind: "unknown", atLeast: allergens, unresolved }
+    : { kind: "known", allergens };
 }
 
 /**
@@ -64,18 +72,18 @@ const Tags = z
   .max(30)
   .transform((tags) => [...new Set(tags)]);
 
+/** The whole numbers a Recipe's Base Servings may be, as its forms say them. */
+export const BASE_SERVINGS_RANGE = { min: 1, max: 100 } as const;
+/** The whole numbers of minutes a Recipe's Effort may be, up to a day. */
+export const EFFORT_MINUTES_RANGE = { min: 0, max: 24 * 60 } as const;
+
 export const RecipeFields = {
   title: Title,
-  baseServings: z.number().int().min(1).max(100),
+  baseServings: z.number().int().min(BASE_SERVINGS_RANGE.min).max(BASE_SERVINGS_RANGE.max),
   steps: Steps,
   tags: Tags,
   /** Cooking time in minutes, or null when unknown. */
-  effortMinutes: z
-    .number()
-    .int()
-    .min(0)
-    .max(24 * 60)
-    .nullable(),
+  effortMinutes: z.number().int().min(EFFORT_MINUTES_RANGE.min).max(EFFORT_MINUTES_RANGE.max).nullable(),
   cuisine: Label.nullable(),
   mainProtein: Label.nullable(),
   /** What it is served as, or null when unknown. */

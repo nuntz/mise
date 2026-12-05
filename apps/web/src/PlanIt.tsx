@@ -5,6 +5,7 @@ import {
   MEALS,
   type Meal,
   nextWeekStart,
+  noIngredients,
   type Override,
   type Recipe,
   type RecipeId,
@@ -20,6 +21,7 @@ import { Icon } from "./icons";
 import { t } from "./messages";
 import { NeedsConnection } from "./NeedsConnection";
 import { type WeekHousehold as Household, marksPencilled, PencilledChip } from "./Proposal";
+import { firstUnresolved } from "./Recipes";
 import { Sheet } from "./Sheet";
 import {
   ConflictOverrides,
@@ -117,6 +119,10 @@ export function PlanIt(props: {
   weeks: PlanWeeks | undefined;
   /** The Weeks failed to load and none are shown, so there's no day to pick (`createPlanWeeks`). */
   weeksFailed?: boolean;
+  /** Opens Resolve Ingredients, at the Unresolved group `text` when given. */
+  onResolve: (text?: string) => void;
+  /** Opens where the Recipe's Ingredients are added, as its page's Add them does. */
+  onAddIngredients: () => void;
 }) {
   const [open, setOpen] = createSignal(false);
   const reasonId = createUniqueId();
@@ -148,6 +154,8 @@ export function PlanIt(props: {
             recipe={props.recipe}
             weeks={weeks()}
             onClose={() => setOpen(false)}
+            onResolve={props.onResolve}
+            onAddIngredients={props.onAddIngredients}
           />
         )}
       </Show>
@@ -167,6 +175,8 @@ function PlanSheet(props: {
   recipe: Recipe;
   weeks: PlanWeeks;
   onClose: () => void;
+  onResolve: (text?: string) => void;
+  onAddIngredients: () => void;
 }) {
   // The sheet's today is the day it opened on.
   const today = localDate(new Date(), props.household.timezone);
@@ -224,7 +234,7 @@ function PlanSheet(props: {
   };
   // What the Week would flag once the Recipe is planned here, with the Diners and Guests as they are. A day
   // that can't be picked brings nothing.
-  const wouldConflict = (slot: Slot): Conflict | undefined =>
+  const wouldConflict = (slot: Slot): Conflict[] =>
     pickable(slot)
       ? wouldFlag({
           recipe: props.recipe,
@@ -233,7 +243,7 @@ function PlanSheet(props: {
           guestConstraints: slot.guestConstraints,
           slot,
         })
-      : undefined;
+      : [];
   // The chip's Conflict in words: it is about the Recipe planned, not the dish the row shows.
   const conflictName = (conflict: Conflict) =>
     t(conflict.cause === "contains" ? "plan.unsafe" : "plan.unsafeMaybe", {
@@ -250,6 +260,19 @@ function PlanSheet(props: {
     const label = dayLabel(slot.date, props.household.locale, slot.date === today && slot.meal === "dinner");
     if (slot.date !== today || slot.meal === "dinner") return label;
     return t("plan.today", { day: dayLabel(slot.date, props.household.locale, false) });
+  };
+
+  // A refusal whose Allergens are unknown leads to where they're fixed, as the page's banner does: Resolve
+  // Ingredients at the Recipe's first Unresolved line, or where Ingredients are added when it has none.
+  // The sheet closes first, saving nothing.
+  const fix = () => {
+    const leave = (go: () => void) => () => {
+      props.onClose();
+      go();
+    };
+    if (noIngredients(props.recipe.allergens))
+      return { label: t("recipe.addThem"), onFix: leave(props.onAddIngredients) };
+    return { label: t("recipe.resolveThem"), onFix: leave(() => props.onResolve(firstUnresolved(props.recipe))) };
   };
 
   const titleId = createUniqueId();
@@ -319,17 +342,17 @@ function PlanSheet(props: {
                       <Show when={slot.cookedAt}>
                         <CookedChip />
                       </Show>
-                      {/* The chip is about the Recipe planned, not the dish shown: its name says so. */}
-                      <Show when={wouldConflict(slot)}>
+                      {/* A chip per Conflict, about the Recipe planned, not the dish shown: its name says so. */}
+                      <For each={wouldConflict(slot)}>
                         {(conflict) => (
                           <>
                             <span class="chip chip-warn" aria-hidden="true">
-                              {conflictChip(conflict(), props.household)}
+                              {conflictChip(conflict, props.household)}
                             </span>
-                            <span class="visually-hidden">{conflictName(conflict())}</span>
+                            <span class="visually-hidden">{conflictName(conflict)}</span>
                           </>
                         )}
-                      </Show>
+                      </For>
                     </span>
                     <span
                       class="dish-title"
@@ -377,7 +400,7 @@ function PlanSheet(props: {
         <ConflictOverrides
           household={props.household}
           conflicts={refused()?.conflicts ?? []}
-          describe={(conflict) => conflictText(conflict, props.household, props.recipe.title)}
+          describe={(conflict) => conflictText(conflict, props.household, props.recipe.title, props.recipe.allergens)}
           reasons={reasons()}
           busy={busy()}
           onChange={setReasons}
@@ -386,6 +409,7 @@ function PlanSheet(props: {
             setReasons({});
           }}
           onCancel={() => props.onClose()}
+          fix={fix()}
         />
       </form>
     </Sheet>

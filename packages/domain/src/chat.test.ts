@@ -49,7 +49,17 @@ function weekWith(changed: Record<string, Partial<Slot>> = {}): Week {
 
 /** A Recipe as a Slot holds it. */
 function recipe(id: number, title: string) {
-  return { kind: "recipe" as const, recipe: { id, title, baseServings: 4, photoKey: null, readyMade: false } };
+  return {
+    kind: "recipe" as const,
+    recipe: {
+      id,
+      title,
+      baseServings: 4,
+      photoKey: null,
+      readyMade: false,
+      allergens: { kind: "known" as const, allergens: [] },
+    },
+  };
 }
 
 describe("presentTurn", () => {

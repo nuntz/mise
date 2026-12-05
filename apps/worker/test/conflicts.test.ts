@@ -98,6 +98,79 @@ describe("putting a Recipe in a Slot", () => {
     expect(refused.ok || refused.error.message).toContain("Unresolved");
   });
 
+  test("a Recipe with no Ingredients has unknown Allergens, so it conflicts with every Hard Constraint (ADR 0034)", async () => {
+    const household = await setUpHousehold();
+    const created = (await household.callTool("create_recipe", {
+      title: "Mystery soup",
+      baseServings: 4,
+      ingredients: [],
+    })) as ToolResult<{ id: number }>;
+    if (!created.ok) throw new Error(created.error.message);
+
+    const refused = await household.callTool("set_slot", { ...dinner, kind: "recipe", recipeId: created.value.id });
+
+    expect(refused).toMatchObject({
+      ok: false,
+      error: {
+        code: "constraint_conflict",
+        conflicts: [
+          { ...dinner, who: 1, allergen: "peanut", constraint: "allergy", cause: "unknown" },
+          { ...dinner, who: 2, allergen: "milk", constraint: "intolerance", cause: "unknown" },
+        ],
+      },
+    });
+    expect(refused.ok || refused.error.message).toContain("Mystery soup has no Ingredients yet");
+
+    // Planned anyway, its Slot carries those Allergens, for the Week to say why its Conflicts are unknown.
+    await household.callTool("set_slot", {
+      ...dinner,
+      kind: "recipe",
+      recipeId: created.value.id,
+      overrides: [
+        { ...robinsOverride, reason: "We'll check the pot" },
+        { who: 2, allergen: "milk", reason: "We'll check the pot" },
+      ],
+    });
+    expect((await slotNow(household)).recipe?.allergens).toEqual({ kind: "unknown", atLeast: [], unresolved: 0 });
+  });
+
+  test("a Recipe with two Diners' Conflicts is refused naming both, and an Override for one leaves only the other", async () => {
+    const household = await setUpHousehold();
+    const created = (await household.callTool("create_recipe", {
+      title: "Peanut gratin",
+      baseServings: 4,
+      ingredients: ["2 tbsp peanut butter", "500 ml milk", "1 kg potatoes"],
+    })) as ToolResult<{ id: number }>;
+    if (!created.ok) throw new Error(created.error.message);
+    const recipeId = created.value.id;
+
+    const refused = await household.callTool("set_slot", { ...dinner, kind: "recipe", recipeId });
+    const oneOverridden = await household.callTool("set_slot", {
+      ...dinner,
+      kind: "recipe",
+      recipeId,
+      overrides: [robinsOverride],
+    });
+
+    expect(refused).toMatchObject({
+      ok: false,
+      error: {
+        code: "constraint_conflict",
+        conflicts: [
+          { ...dinner, who: 1, allergen: "peanut", constraint: "allergy", cause: "contains" },
+          { ...dinner, who: 2, allergen: "milk", constraint: "intolerance", cause: "contains" },
+        ],
+      },
+    });
+    expect(oneOverridden).toMatchObject({
+      ok: false,
+      error: {
+        code: "constraint_conflict",
+        conflicts: [{ ...dinner, who: 2, allergen: "milk", constraint: "intolerance", cause: "contains" }],
+      },
+    });
+  });
+
   test("an override is for its Recipe: changing the Recipe needs a new one, keeping it doesn't", async () => {
     const household = await setUpHousehold();
     await household.callTool("set_slot", { ...dinner, kind: "recipe", recipeId: SATAY, overrides: [robinsOverride] });

@@ -233,7 +233,7 @@ test("a new Item needs its Allergens ticked, or none of them ticked on purpose",
   await user.click(within(gochujang).getByRole("button", { name: "Create Item" }));
 
   expect(within(gochujang).getByRole("alert").textContent).toBe(
-    'Tick the Allergens it contains, or "Contains none of these".',
+    "Tick the Allergens it contains, or “Contains none of these”.",
   );
   expect(calls.some((call) => call.name === "create_item")).toBe(false);
 
@@ -348,7 +348,7 @@ test("a Suggestion of a new Item with no Allergens is accepted only once a perso
   // The model's "none" isn't a person's: amber, never the plain chip of an Item known to have none.
   expect(within(suggestion).getByText("No Allergens suggested").classList.contains("chip-amber")).toBe(true);
   expect(suggestion.textContent).toContain(
-    'To accept it, choose Edit and tick "Contains none of these" if that is right.',
+    "To accept it, choose Edit and tick “Contains none of these” if that is right.",
   );
   expect(within(suggestion).queryByRole("button", { name: "Accept" })).toBeNull();
   await user.click(within(suggestion).getByRole("button", { name: "Edit" }));
@@ -360,7 +360,7 @@ test("a Suggestion of a new Item with no Allergens is accepted only once a perso
   expect(calls.some((call) => call.name === "accept_suggestion")).toBe(false);
   // Said beside the button pressed, not above the group where it goes unseen.
   const alert = within(gochujang).getByRole("alert");
-  expect(alert.textContent).toBe('Tick the Allergens it contains, or "Contains none of these".');
+  expect(alert.textContent).toBe("Tick the Allergens it contains, or “Contains none of these”.");
   expect(accept.compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   await user.click(within(gochujang).getByRole("checkbox", { name: "Contains none of these" }));
   await user.click(within(gochujang).getByRole("button", { name: "Accept" }));

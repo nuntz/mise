@@ -464,11 +464,23 @@ const FULLEST = {
   },
 };
 
+/** A Recipe accepted with steps and no Ingredients, so its Allergens are unknown (ADR 0034). */
+const NO_INGREDIENTS = {
+  title: "Fridge Clean-out Soup",
+  baseServings: 4,
+  ingredients: [],
+  steps: ["Simmer whatever needs using up in stock for 20 minutes."],
+  course: "main",
+};
+
 /**
  * After every other stage, so no screen before it changes: `FULLEST`, imported, photographed and planned on
- * Next Week's last dinner; and today's dinner a Recipe, cooked, so Plan it shows a day it can't pick.
+ * Next Week's last dinner; `NO_INGREDIENTS`; and today's dinner a Recipe, cooked, so Plan it shows a day it
+ * can't pick.
  */
 async function fillRecipes(agent: AgentClient, ids: Map<string, number>) {
+  const empty = (await call(agent, "create_recipe", NO_INGREDIENTS)) as { id: number };
+  ids.set(NO_INGREDIENTS.title, empty.id);
   const upload = await fetch(`http://${host}${PAPRIKA_UPLOAD_PATH}`, {
     method: "PUT",
     headers: { "Content-Type": "application/octet-stream" },
@@ -684,8 +696,8 @@ function screens(ids: Map<string, number>): Screen[] {
   // The add-dish form, its title and product filled in.
   const readyMadeForm = (title: string, product: string) => async (page: Page) => {
     await nav(1)(page);
-    // The list's second button: the first adds a Recipe.
-    await page.locator("main button.button-secondary").nth(1).click();
+    // The list's second add button: the first adds a Recipe.
+    await page.locator("main .recipes-add button").nth(1).click();
     await page.locator("form input").nth(0).fill(title);
     await page.locator("form input").nth(1).fill(product);
   };
@@ -915,10 +927,10 @@ function screens(ids: Map<string, number>): Screen[] {
     await page.locator(".recipe-row").first().waitFor();
     await page.locator("main input[type='search']").fill(query);
   };
-  // New Recipe, the list's first button.
+  // New Recipe, the list's first add button.
   const newRecipe = async (page: Page) => {
     await nav(1)(page);
-    await page.locator("main button.button-secondary").first().click();
+    await page.locator("main .recipes-add button").first().click();
   };
   // A Recipe's Edit, the first of the row of actions after its notes.
   const editRecipe = (page: Page) => page.locator("article .recipe-actions button").first().click();
@@ -1207,9 +1219,24 @@ function screens(ids: Map<string, number>): Screen[] {
       overlay: true,
     },
     { name: "recipes-ready-made-new", open: readyMadeForm("Frozen Pierogi", "frozen potato pierogi") },
+    // Added with no Allergens ticked: the refusal under the picker, which takes the focus.
+    {
+      name: "recipes-ready-made-refused",
+      open: async (page) => {
+        await readyMadeForm("Frozen Pierogi", "frozen potato pierogi")(page);
+        await page.locator('form button[type="submit"]').click();
+      },
+      focus: (page) => page.locator("form fieldset"),
+    },
     {
       name: "recipes-ready-made-known",
       open: readyMadeForm("Dumpling Night", READY_MADE.product),
+      focus: productField,
+    },
+    // A product naming an Item Mise ships: its Allergens AI-drafted, and the label to check.
+    {
+      name: "recipes-ready-made-shipped",
+      open: readyMadeForm("Sardines on Toast", "sardines"),
       focus: productField,
     },
     {
@@ -1261,11 +1288,25 @@ function screens(ids: Map<string, number>): Screen[] {
     },
     // New Recipe, the list's first button, blank.
     { name: "recipe-new", open: newRecipe },
-    // Its Save pressed with nothing typed: where the browser says what's missing.
+    // Its Save pressed with nothing typed: Mise says what's missing under the Title, which takes the focus.
     {
       name: "recipe-new-refused",
       open: async (page) => {
         await newRecipe(page);
+        await page.locator('form button[type="submit"]').click();
+      },
+      overlay: true,
+    },
+    // Its Save pressed with Serves and Time out of range: Mise says each range under its field, and Serves
+    // takes the focus.
+    {
+      name: "recipe-new-range",
+      open: async (page) => {
+        await newRecipe(page);
+        // By place, not name: the pseudo variant renames every field. Serves, then Time.
+        await page.locator("form input").first().fill("Dal");
+        await page.locator('form input[type="number"]').nth(0).fill("101");
+        await page.locator('form input[type="number"]').nth(1).fill("-5");
         await page.locator('form button[type="submit"]').click();
       },
       overlay: true,
@@ -1297,8 +1338,35 @@ function screens(ids: Map<string, number>): Screen[] {
       focus: (page) => page.locator("article .button-primary"),
     },
     {
+      name: "recipe-offline-actions",
+      // Offline at a Recipe's page's foot: Edit Recipe and Add or replace photo disabled, one line under their row.
+      path: `/?recipe=${recipe}`,
+      before: answering({}),
+      open: async (page) => {
+        await page.locator("article .recipe-actions button:enabled").first().waitFor();
+        await cutOff(page);
+        await page.locator("article .recipe-actions button:disabled").first().waitFor();
+      },
+      focus: (page) => page.locator("article .steps"),
+    },
+    {
+      name: "recipe-edit-offline",
+      // The connection lost in the edit view of a Recipe with a photo, its title changed: what was typed kept,
+      // Remove photo, Save Recipe and Delete Recipe disabled, each with "Needs a connection." under it.
+      stage: "filled",
+      path: `/?recipe=${ids.get(FULLEST.title)}`,
+      before: answering({}),
+      open: async (page) => {
+        await editRecipe(page);
+        await page.locator("form input").first().fill(`${FULLEST.title}, the weeknight one`);
+        await cutOff(page);
+        await page.locator('form button[type="submit"]:disabled').waitFor();
+      },
+    },
+    {
       name: "recipes-offline",
-      // The list offline, after a Recipe was viewed: it offers that Recipe, kept on this device.
+      // The list offline, after a Recipe was viewed: it offers that Recipe, kept on this device, and New Recipe
+      // and Add a Ready-made dish are disabled under one line saying why.
       path: `/?recipe=${recipe}`,
       before: answering({}),
       open: async (page) => {
@@ -1332,6 +1400,21 @@ function screens(ids: Map<string, number>): Screen[] {
       },
       overlay: true,
     },
+    {
+      name: "recipe-plan-override-no-ingredients",
+      // The same for a Recipe with no Ingredients: its Conflicts say it has none yet (ADR 0034).
+      stage: "filled",
+      path: `/?recipe=${ids.get(NO_INGREDIENTS.title)}`,
+      open: async (page) => {
+        await planIt(page);
+        await page.locator(".sheet .segmented").first().locator("button").nth(1).click();
+        await page.locator(".plan-row:enabled:has(.chip-warn)").first().click();
+        const replace = page.locator(".plan-confirm .button-primary");
+        if (await replace.isVisible()) await replace.click();
+        await page.locator(".sheet-header-warn").waitFor();
+      },
+      overlay: true,
+    },
     // A Recipe showing every part its page has, a screenful at a time, and in the order a page reads.
     { name: "recipe-fullest", stage: "filled", path: `/?recipe=${ids.get(FULLEST.title)}` },
     {
@@ -1355,14 +1438,27 @@ function screens(ids: Map<string, number>): Screen[] {
     },
     {
       name: "recipe-photo-chosen",
-      // A photo chosen with Mise's file picker: it names the file. It uploads, so it is the Recipe's own again.
+      // A photo chosen with Mise's file picker and saved: beside its button, "Photo saved.", and the file's
+      // name gone. It uploads the Recipe's own photo again.
       stage: "filled",
       path: `/?recipe=${ids.get(FULLEST.title)}`,
       open: async (page) => {
         await page.locator(".file-picker input").setInputFiles(join(repo, "fixtures/photos/sample-dish.jpg"));
-        await page.locator(".file-picker .meta").waitFor();
+        await page.locator(".recipe-actions .photo-status", { hasText: /\S/ }).waitFor();
+        await page.locator(".file-picker .meta").waitFor({ state: "detached" });
       },
       focus: (page) => page.locator(".steps"),
+    },
+    {
+      // The edit view of a Recipe with a photo, its Remove photo tapped: asked first in the confirm sheet.
+      name: "recipe-edit-photo-remove",
+      stage: "filled",
+      path: `/?recipe=${ids.get(FULLEST.title)}`,
+      open: async (page) => {
+        await editRecipe(page);
+        await page.locator("main .photo-edit button").click();
+      },
+      overlay: true,
     },
     {
       name: "week-cook-for-leftovers",
@@ -1719,6 +1815,28 @@ function screens(ids: Map<string, number>): Screen[] {
         await page.locator("button.row-open").nth(index).click();
       },
     })),
+    {
+      // A Draft opened for editing on Review: the Recipe form, in the Draft's card.
+      name: "household-review-edit",
+      open: async (page: Page) => {
+        await nav(4)(page);
+        await page.locator("button.row-open").nth(SETTINGS.indexOf("review")).click();
+        await page.locator(".draft-actions .button-secondary").first().click();
+      },
+    },
+    {
+      // Review offline: each Draft's Accept, Edit and Discard disabled, one line under them saying why; a
+      // link-only Draft's screenshots and Fill in the Draft disabled too, each saying why.
+      name: "household-review-offline",
+      before: answering({}),
+      open: async (page: Page) => {
+        await nav(4)(page);
+        await page.locator("button.row-open").nth(SETTINGS.indexOf("review")).click();
+        await page.locator(".draft-actions button:enabled").first().waitFor();
+        await cutOff(page);
+        await page.locator(".draft-actions button:disabled").first().waitFor();
+      },
+    },
     {
       name: "household-resolve-create",
       open: async (page: Page) => {

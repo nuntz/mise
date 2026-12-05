@@ -67,25 +67,55 @@ export function SheetFoot(props: { children: JSX.Element }) {
   return (
     <div
       class="sheet-foot"
-      ref={(foot) =>
-        onMount(() => {
-          const sheet = foot.closest<HTMLElement>(".sheet");
-          if (!sheet || typeof ResizeObserver === "undefined") return;
-          const observer = new ResizeObserver(([entry]) => {
-            const height = entry?.borderBoxSize?.[0]?.blockSize ?? foot.offsetHeight;
-            sheet.style.setProperty("--sheet-foot-height", `${height}px`);
-          });
-          observer.observe(foot);
-          onCleanup(() => {
-            observer.disconnect();
-            sheet.style.removeProperty("--sheet-foot-height");
-          });
-        })
-      }
+      ref={(foot) => keepHeight(foot, () => foot.closest<HTMLElement>(".sheet"), "--sheet-foot-height")}
     >
       {props.children}
     </div>
   );
+}
+
+/**
+ * A page form's save and Cancel, held in view at the bottom edge, above the nav, while a long form
+ * scrolls under them, as a sheet's foot is. The page keeps its height as `--form-foot-height`, so that a
+ * field focused under it scrolls into view clear of it.
+ */
+export function FormFoot(props: { children: JSX.Element }) {
+  return (
+    <div class="form-foot" ref={(foot) => keepHeight(foot, () => document.documentElement, "--form-foot-height")}>
+      {props.children}
+    </div>
+  );
+}
+
+/**
+ * The feet shown on each holder, by property, with their heights: two forms can hold their feet on the
+ * page at once (two Drafts in edit on Review), so one leaving keeps another's height rather than none.
+ */
+const shownFeet = new WeakMap<HTMLElement, Map<string, Map<HTMLElement, number>>>();
+
+/** Keeps `foot`'s height on the element `holder` finds once it's mounted, as the property `name`, while it's shown. */
+function keepHeight(foot: HTMLElement, holder: () => HTMLElement | null, name: string) {
+  onMount(() => {
+    const target = holder();
+    if (!target || typeof ResizeObserver === "undefined") return;
+    const byName = shownFeet.get(target) ?? new Map<string, Map<HTMLElement, number>>();
+    shownFeet.set(target, byName);
+    const shown = byName.get(name) ?? new Map<HTMLElement, number>();
+    byName.set(name, shown);
+    const observer = new ResizeObserver(([entry]) => {
+      const height = entry?.borderBoxSize?.[0]?.blockSize ?? foot.offsetHeight;
+      shown.set(foot, height);
+      target.style.setProperty(name, `${height}px`);
+    });
+    observer.observe(foot);
+    onCleanup(() => {
+      observer.disconnect();
+      shown.delete(foot);
+      const other = [...shown.values()].at(-1);
+      if (other === undefined) target.style.removeProperty(name);
+      else target.style.setProperty(name, `${other}px`);
+    });
+  });
 }
 
 /** Whether the screen is touched by a finger, where focusing a field brings up the keyboard. */

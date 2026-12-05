@@ -72,7 +72,14 @@ function week(): Week {
   const week = emptyWeek("2026-10-26", [1]);
   setSlot(week, "2026-10-26", "dinner", {
     kind: "recipe",
-    recipe: { id: 2, title: "Curry", baseServings: 4, photoKey: null, readyMade: false },
+    recipe: {
+      id: 2,
+      title: "Curry",
+      baseServings: 4,
+      photoKey: null,
+      readyMade: false,
+      allergens: { kind: "known", allergens: [] },
+    },
     servings: 4,
     cookFor: 6,
     leftovers: [{ date: "2026-10-27", meal: "dinner" }],

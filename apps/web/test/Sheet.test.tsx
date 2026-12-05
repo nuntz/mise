@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from "@solidjs/testing-library";
 import userEvent from "@testing-library/user-event";
 import { createSignal, Show } from "solid-js";
 import { afterEach, expect, onTestFinished, test } from "vitest";
-import { Sheet, SheetFoot } from "../src/Sheet";
+import { FormFoot, Sheet, SheetFoot } from "../src/Sheet";
 
 afterEach(() => {
   Reflect.deleteProperty(window, "matchMedia");
@@ -147,4 +147,41 @@ test("a field scrolled into view clears the sheet's foot, however tall the foot 
   height = 116;
   resized();
   expect(sheet.style.getPropertyValue("--sheet-foot-height")).toBe("116px");
+});
+
+test("a form's held foot leaving keeps the height of one still shown, as with two Drafts in edit on Review", () => {
+  // Each foot as the browser lays it out, 72px high, since the test's page lays nothing out.
+  const original = Object.getOwnPropertyDescriptor(window, "ResizeObserver");
+  onTestFinished(() => {
+    if (original) Object.defineProperty(window, "ResizeObserver", original);
+    else Reflect.deleteProperty(window, "ResizeObserver");
+  });
+  window.ResizeObserver = class {
+    constructor(private callback: ResizeObserverCallback) {}
+    observe() {
+      this.callback([{ borderBoxSize: [{ blockSize: 72, inlineSize: 390 }] } as never], this as never);
+    }
+    unobserve() {}
+    disconnect() {}
+  } as never;
+  const [first, setFirst] = createSignal(true);
+  const { unmount } = render(() => (
+    <>
+      <Show when={first()}>
+        <FormFoot>
+          <button type="button">Save Recipe</button>
+        </FormFoot>
+      </Show>
+      <FormFoot>
+        <button type="button">Save Recipe</button>
+      </FormFoot>
+    </>
+  ));
+  const root = document.documentElement;
+  expect(root.style.getPropertyValue("--form-foot-height")).toBe("72px");
+
+  setFirst(false);
+  expect(root.style.getPropertyValue("--form-foot-height")).toBe("72px");
+  unmount();
+  expect(root.style.getPropertyValue("--form-foot-height")).toBe("");
 });

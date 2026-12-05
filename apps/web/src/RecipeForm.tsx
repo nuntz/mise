@@ -1,9 +1,30 @@
-import { COURSES, type Course, type Recipe, type ToolInput, WEEKDAYS, type Weekday } from "@mise/domain";
+import {
+  BASE_SERVINGS_RANGE,
+  COURSES,
+  type Course,
+  EFFORT_MINUTES_RANGE,
+  type Recipe,
+  RecipeFields,
+  type ToolInput,
+  WEEKDAYS,
+  type Weekday,
+} from "@mise/domain";
 import { createSignal, createUniqueId, For, Match, Show, Switch } from "solid-js";
 import type { MiseClient } from "./client";
 import { errorText } from "./errors";
+import {
+  describedBy,
+  effortRangeText,
+  FieldMissing,
+  focusFirstMissing,
+  outOfRange,
+  servesRangeText,
+  unreadable,
+} from "./FieldMissing";
 import { createItems } from "./items";
 import { t } from "./messages";
+import { NeedsConnection } from "./NeedsConnection";
+import { FormFoot } from "./Sheet";
 
 /** A Recipe as the form holds it: text as typed, lists one entry per line. */
 type RecipeDraft = {
@@ -91,6 +112,7 @@ function recipeOf(draft: RecipeDraft): Required<ToolInput<"create_recipe">> {
 export function RecipeForm(props: {
   client: MiseClient;
   recipe?: Recipe;
+  online: boolean;
   onSaved: (recipe: Recipe) => void;
   onCancel: () => void;
 }) {
@@ -101,15 +123,46 @@ export function RecipeForm(props: {
   // Each hint under a field describes it, so a screen reader hears it with the field.
   const hint = createUniqueId();
   const hints = {
+    titleMissing: `${hint}-title-missing`,
+    servesMissing: `${hint}-serves-missing`,
+    servesRange: `${hint}-serves-range`,
+    effortRange: `${hint}-effort-range`,
     ingredients: `${hint}-ingredients`,
     steps: `${hint}-steps`,
     tags: `${hint}-tags`,
     effort: `${hint}-effort`,
     course: `${hint}-course`,
   };
+  // Set at the first Save: from then on, each needed field left empty, and each number out of range, says
+  // so under it.
+  const [checked, setChecked] = createSignal(false);
+  // A number field holding text that isn't a number reads "": it is out of range, not missing.
+  const [notANumber, setNotANumber] = createSignal({ serves: false, effort: false });
+  const readNumbers = () => setNotANumber({ serves: unreadable(servesField), effort: unreadable(effortField) });
+  const missing = {
+    title: () => checked() && draft().title.trim() === "",
+    serves: () => checked() && !notANumber().serves && draft().baseServings.trim() === "",
+  };
+  const outside = {
+    serves: () => checked() && (notANumber().serves || outOfRange(draft().baseServings, RecipeFields.baseServings)),
+    effort: () => checked() && (notANumber().effort || outOfRange(draft().effortMinutes, RecipeFields.effortMinutes)),
+  };
+  let titleField: HTMLInputElement | undefined;
+  let servesField: HTMLInputElement | undefined;
+  let effortField: HTMLInputElement | undefined;
 
   const save = async (event: SubmitEvent) => {
     event.preventDefault();
+    setChecked(true);
+    readNumbers();
+    if (
+      focusFirstMissing([
+        [missing.title(), titleField],
+        [missing.serves() || outside.serves(), servesField],
+        [outside.effort(), effortField],
+      ])
+    )
+      return;
     setBusy(true);
     setError(undefined);
     try {
@@ -127,22 +180,45 @@ export function RecipeForm(props: {
   };
 
   return (
-    <form onSubmit={save}>
+    <form novalidate onSubmit={save}>
       <label>
         {t("recipeForm.title")}
-        <input required maxLength={200} value={draft().title} onInput={(e) => update("title", e.currentTarget.value)} />
+        <input
+          ref={titleField}
+          required
+          maxLength={200}
+          aria-invalid={missing.title() || undefined}
+          aria-describedby={describedBy(missing.title() && hints.titleMissing)}
+          value={draft().title}
+          onInput={(e) => update("title", e.currentTarget.value)}
+        />
       </label>
+      <FieldMissing id={hints.titleMissing} when={missing.title()}>
+        {t("recipeForm.titleMissing")}
+      </FieldMissing>
       <label>
         {t("recipeForm.baseServings")}
         <input
+          ref={servesField}
           type="number"
           required
-          min={1}
-          max={100}
+          min={BASE_SERVINGS_RANGE.min}
+          max={BASE_SERVINGS_RANGE.max}
+          aria-invalid={missing.serves() || outside.serves() || undefined}
+          aria-describedby={describedBy(missing.serves() && hints.servesMissing, outside.serves() && hints.servesRange)}
           value={draft().baseServings}
-          onInput={(e) => update("baseServings", e.currentTarget.value)}
+          onInput={(e) => {
+            update("baseServings", e.currentTarget.value);
+            readNumbers();
+          }}
         />
       </label>
+      <FieldMissing id={hints.servesMissing} when={missing.serves()}>
+        {t("recipeForm.servesMissing")}
+      </FieldMissing>
+      <FieldMissing id={hints.servesRange} when={outside.serves()}>
+        {servesRangeText()}
+      </FieldMissing>
       <label>
         {t("recipeForm.ingredients")}
         <textarea
@@ -176,13 +252,22 @@ export function RecipeForm(props: {
       <label>
         {t("recipeForm.effortMinutes")}
         <input
+          ref={effortField}
           type="number"
-          min={0}
-          aria-describedby={hints.effort}
+          min={EFFORT_MINUTES_RANGE.min}
+          max={EFFORT_MINUTES_RANGE.max}
+          aria-invalid={outside.effort() || undefined}
+          aria-describedby={describedBy(outside.effort() && hints.effortRange, hints.effort)}
           value={draft().effortMinutes}
-          onInput={(e) => update("effortMinutes", e.currentTarget.value)}
+          onInput={(e) => {
+            update("effortMinutes", e.currentTarget.value);
+            readNumbers();
+          }}
         />
       </label>
+      <FieldMissing id={hints.effortRange} when={outside.effort()}>
+        {effortRangeText()}
+      </FieldMissing>
       <small id={hints.effort}>{t("recipeForm.effortHint")}</small>
       <label>
         {t("recipeForm.cuisine")}
@@ -244,18 +329,55 @@ export function RecipeForm(props: {
           onInput={(e) => update("notes", e.currentTarget.value)}
         />
       </label>
-      <Show when={error()}>
-        <p class="banner banner-warn" role="alert">
-          {error()}
-        </p>
+      <SaveFoot
+        error={error()}
+        busy={busy()}
+        online={props.online}
+        save={t("recipeForm.save")}
+        saving={t("recipeForm.saving")}
+        onCancel={props.onCancel}
+      />
+    </form>
+  );
+}
+
+/**
+ * A Recipe form's foot, held in view however long the form, so a typo in the title is saved without
+ * scrolling to its end: a refusal over the save it answers, wherever the form is scrolled to; the save,
+ * `saving` while it is out; and Cancel. Offline the save waits for the connection, saying why, with what
+ * was typed kept: a save can be refused, so it isn't queued.
+ */
+export function SaveFoot(props: {
+  error: string | undefined;
+  busy: boolean;
+  online: boolean;
+  save: string;
+  saving: string;
+  onCancel: () => void;
+}) {
+  const reasonId = createUniqueId();
+  return (
+    <FormFoot>
+      <Show when={props.error}>
+        {(error) => (
+          <p class="banner banner-warn" role="alert">
+            {error()}
+          </p>
+        )}
       </Show>
-      <button type="submit" class="button-primary" disabled={busy()}>
-        {busy() ? t("recipeForm.saving") : t("recipeForm.save")}
+      <button
+        type="submit"
+        class="button-primary"
+        disabled={props.busy || !props.online}
+        aria-describedby={props.online ? undefined : reasonId}
+      >
+        {props.busy ? props.saving : props.save}
       </button>
       <button type="button" class="button-secondary" onClick={() => props.onCancel()}>
         {t("recipeForm.cancel")}
       </button>
-    </form>
+      <NeedsConnection id={reasonId} online={props.online} />
+    </FormFoot>
   );
 }
 

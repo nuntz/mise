@@ -508,6 +508,15 @@ details[open] > summary::after {
   color: var(--ink-muted);
 }
 
+/* A needed field left empty at Save, in Mise's words under the field rather than the browser's bubble: a
+ * hint's size in the warn ink, so it stands out from the hints around it without a banner's fill. */
+.field-missing {
+  margin: 0;
+  font: var(--type-meta);
+  font-weight: 600;
+  color: var(--warn);
+}
+
 /* A field and, close under it, what became of what was last entered in it, such as Add a line's: there
  * before anything is entered, so a screen reader hears it change, and taking no room until then. */
 .field-status {
@@ -680,6 +689,14 @@ article:not([class]) {
   flex: none;
 }
 
+/* A chip leading a banner, such as a shipped Item's "AI-drafted", takes the page's ground, so it stands
+ * off a banner of its own hue. */
+.banner > .chip {
+  flex: none;
+  align-self: flex-start;
+  background: var(--surface);
+}
+
 /* A banner of several sentences stacks them, each at full width. */
 .banner.stack {
   align-items: stretch;
@@ -687,6 +704,12 @@ article:not([class]) {
 
 .banner.stack > p {
   flex: none;
+}
+
+/* Its button, such as the Override sheet's "Resolve them", hugs its label under the sentences, as a
+ * banner's button does beside one: full width, it would read as one more of the sheet's own actions. */
+.banner.stack > button {
+  align-self: flex-start;
 }
 
 /* A banner whose button stays beside its sentence, in every theme and language. */
@@ -1191,6 +1214,61 @@ fieldset > .toggle-chip {
 
 .sheet-foot-row > .banner {
   flex-basis: 100%;
+}
+
+/* A page form's save and Cancel, held in view at the bottom edge, on the nav, while a long form scrolls
+   under them, as a sheet's foot is. It bleeds to the page's edges, so nothing scrolls past at its sides;
+   the two share a line, and a refusal takes the line over them. */
+.form-foot {
+  position: sticky;
+  bottom: calc(var(--nav) + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-inline: calc(-1 * var(--space-4));
+  padding: var(--space-3) var(--space-4);
+  border-top: var(--hairline) solid var(--line);
+  background: var(--surface);
+}
+
+.form-foot > button {
+  flex: 1 1 auto;
+}
+
+.form-foot > .banner {
+  flex-basis: 100%;
+}
+
+/* Offline, why the save waits: a line of its own under the two, so they keep sharing theirs. */
+.form-foot > .control-reason {
+  flex-basis: 100%;
+}
+
+/* Delete Recipe, at the edit view's end: a section's space and a rule set it apart from the held foot,
+   so a thumb going for Cancel lands nowhere near it. */
+.form-end {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin-top: calc(var(--space-6) - var(--space-4));
+  padding-top: var(--space-6);
+  border-top: var(--hairline) solid var(--line);
+}
+
+/* Delete Recipe and, offline, why it can't be used: the button keeps the section's width over its reason. */
+.form-end > .control {
+  align-items: stretch;
+}
+
+/* A field focused under the held foot, as the keyboard's Tab or a refusal brings it, scrolls into view
+   clear of the foot and the nav, as high as `FormFoot` measures it. */
+html:has(.form-foot) {
+  scroll-padding-bottom: calc(
+    var(--nav) +
+    env(safe-area-inset-bottom, 0px) +
+    var(--form-foot-height, 0px) +
+    var(--space-4)
+  );
 }
 
 /* ---------- Chat ---------- */
@@ -2655,6 +2733,41 @@ form.row {
   gap: var(--space-2);
 }
 
+/* What became of a photo chosen or removed, beside its button rather than at the page's top: a meta line
+ * centred on the button's row, in the warn ink when it failed. Empty until then, it keeps its place as a
+ * live region. */
+.photo-status {
+  align-self: center;
+}
+
+.photo-status-failed {
+  font: var(--type-meta);
+  color: var(--warn);
+}
+
+/* The edit view's photo, small, where the page shows it, with Remove photo and what became of it beside. */
+.photo-edit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+/* Offline, why Remove photo can't be used, on a line of its own under the photo's row. */
+.photo-edit > .control-reason {
+  flex-basis: 100%;
+}
+
+/* The Recipes list's New Recipe and Add a Ready-made dish, row buttons on one line between the title and
+ * the search, so the search's results start right under it. They wrap only when their words don't fit,
+ * in a longer language or kitchen mode's larger type: kitchen mode never changes this layout. */
+.recipes-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
 /* A loading Recipe row's title and its lines, a line each in their own type, so they grow with kitchen
  * mode as the row does. */
 .sk-row-title {
@@ -2686,6 +2799,8 @@ form.row {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
+  /* The card's width, over its offline reason, so Discard still sits at the far end. */
+  align-self: stretch;
 }
 
 .draft-actions > .button-danger {

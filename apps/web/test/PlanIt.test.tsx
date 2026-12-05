@@ -6,6 +6,7 @@ import {
   type Member,
   type Recipe,
   type RecipeSummary,
+  recipeAllergens,
   type Slot,
   STORE_SECTIONS,
   type ToolResult,
@@ -85,7 +86,14 @@ const summaryOf = (recipe: Recipe): RecipeSummary => ({
   photoKey: recipe.photoKey,
 });
 
-const dish = (id: number, title: string) => ({ id, title, baseServings: 4, photoKey: null, readyMade: false });
+const dish = (id: number, title: string) => ({
+  id,
+  title,
+  baseServings: 4,
+  photoKey: null,
+  readyMade: false,
+  allergens: { kind: "known" as const, allergens: [] },
+});
 const pencil: Slot["reason"] = { kind: "chosen", candidates: 12, factors: [] };
 
 /**
@@ -196,6 +204,22 @@ const robinAllergic: Household = {
 
 /** The Conflict chip in a day's row, if it has one. */
 const chip = (dayRow: HTMLElement) => dayRow.querySelector(".slot-day .chip-warn")?.textContent ?? null;
+
+/** Every Conflict chip in a day's row, in order, each found by the sentence said in its place. */
+const chips = (dayRow: HTMLElement) =>
+  within(dayRow)
+    .queryAllByText(/safe here for/)
+    .map((sentence) => sentence.previousElementSibling?.textContent);
+
+/** Sesame noodles with milk too, Robin allergic to sesame and Alex intolerant to milk. */
+const sesameMilkNoodles: Recipe = { ...noodles, allergens: { kind: "known", allergens: ["sesame", "milk"] } };
+const twoConflicts: Household = {
+  ...household,
+  members: [
+    { ...robin, constraints: [{ kind: "allergy", allergen: "sesame" }] },
+    { ...alex, constraints: [{ kind: "intolerance", allergen: "milk" }] },
+  ],
+};
 
 const slotSets = (calls: { name: string; input: Record<string, unknown> }[]) =>
   calls.filter((call) => call.name === "set_slot").map((call) => call.input);
@@ -313,6 +337,10 @@ test("a refused Conflict asks for a reason, and Save anyway plans it with the Ov
 
   await user.click(row(sheet, "Fri 13"));
   const refusal = await screen.findByRole("dialog", { name: "Robin can't eat this" });
+  // The Recipe contains it: there's nothing to resolve, so no way there.
+  expect(within(refusal).queryByRole("button", { name: "Resolve them" })).toBeNull();
+  expect(within(refusal).queryByRole("button", { name: "Add them" })).toBeNull();
+  expect(primaries(refusal)).toEqual(["Change it"]);
   await user.click(within(refusal).getByRole("button", { name: "Change it" }));
   expect(screen.queryByRole("dialog", { name: "Robin can't eat this" })).toBeNull();
   expect(screen.getByRole("dialog", { name: "Which day?" })).toBeTruthy();
@@ -506,6 +534,33 @@ test("a pencilled dinner that already holds the Recipe keeps its Override, so is
   expect((row(sheet, "Sun 15") as HTMLButtonElement).disabled).toBe(false);
 });
 
+test("a day whose Diners have two Conflicts with the Recipe shows a chip for each, and says each", async () => {
+  const fake = fakeClient(sesameMilkNoodles, {}, twoConflicts);
+  const user = await openRecipe(fake.client);
+  const sheet = await openSheet(user);
+
+  await waitFor(() => expect(chips(row(sheet, "Thu 12"))).toEqual(["Robin · Sesame", "Alex · Milk"]));
+  const named = (sentence: RegExp) => within(sheet).getAllByRole("button", { name: sentence });
+  expect(named(/Sesame noodles isn't safe here for Robin \(Sesame\)/)).toContain(row(sheet, "Thu 12"));
+  expect(named(/Sesame noodles isn't safe here for Alex \(Milk\)/)).toContain(row(sheet, "Thu 12"));
+});
+
+test("an Override covering one of a day's two Conflicts hides only that one's chip", async () => {
+  const fake = fakeClient(sesameMilkNoodles, {}, twoConflicts);
+  fake.weeks.set("2026-11-15", "dinner", {
+    recipe: dish(7, "Sesame noodles"),
+    conflicts: [
+      { who: 1, allergen: "sesame", constraint: "allergy", cause: "contains", override: "Sauce on the side" },
+      { who: 2, allergen: "milk", constraint: "intolerance", cause: "contains", override: null },
+    ],
+  });
+  const user = await openRecipe(fake.client);
+  const sheet = await openSheet(user);
+
+  await waitFor(() => expect(chips(row(sheet, "Fri 13"))).toEqual(["Robin · Sesame", "Alex · Milk"]));
+  expect(chips(row(sheet, "Sun 15"))).toEqual(["Alex · Milk"]);
+});
+
 test("a Recipe with Unresolved Ingredients flags every day where someone eating has a Hard Constraint", async () => {
   const unresolved: Recipe = { ...noodles, allergens: { kind: "unknown", atLeast: [], unresolved: 1 } };
   const home: Household = {
@@ -526,6 +581,134 @@ test("a Recipe with Unresolved Ingredients flags every day where someone eating 
   expect(
     within(sheet).getAllByRole("button", { name: /Sesame noodles may not be safe here for Robin \(Milk\)/ }),
   ).toContain(row(sheet, "Thu 12"));
+});
+
+test("a Recipe with no Ingredients flags every day where someone eating has a Hard Constraint, and its refusal says why (ADR 0034)", async () => {
+  // Its Allergens as the household derives them from no Ingredients at all.
+  const empty: Recipe = { ...noodles, ingredients: [], allergens: recipeAllergens([]) };
+  const home: Household = {
+    ...household,
+    members: [{ ...robin, constraints: [{ kind: "intolerance", allergen: "milk" }] }, alex],
+  };
+  const robinsMilk = { who: 1, allergen: "milk", constraint: "intolerance", cause: "unknown" } as const;
+  const fake = fakeClient(
+    empty,
+    {
+      set_slot: () => ({
+        ok: false,
+        error: {
+          code: "constraint_conflict",
+          message: "Refused",
+          conflicts: [{ date: "2026-11-12", meal: "dinner", ...robinsMilk }],
+        },
+      }),
+    },
+    home,
+  );
+  fake.weeks.set("2026-11-13", "dinner", { diners: [2], dinersAreDefault: false });
+  const user = await openRecipe(fake.client);
+  const sheet = await openSheet(user);
+
+  await waitFor(() => expect(chip(row(sheet, "Thu 12"))).toBe("Robin · Milk"));
+  expect(chip(row(sheet, "Fri 13"))).toBeNull();
+
+  await user.click(row(sheet, "Thu 12"));
+  const refusal = await screen.findByRole("dialog", { name: "Robin may not be able to eat this" });
+  expect(
+    within(refusal).getByText(
+      "Maybe not safe for Robin (Milk, Intolerance): Sesame noodles has no Ingredients yet, so its Allergens are unknown.",
+    ),
+  ).toBeTruthy();
+});
+
+/** Robin intolerant to milk, which a Recipe whose Allergens are unknown may hold. */
+const robinIntolerant: Household = {
+  ...household,
+  members: [{ ...robin, constraints: [{ kind: "intolerance", allergen: "milk" }] }, alex],
+};
+/** `set_slot` refusing Thursday's dinner for Robin and milk, of unknown cause, until it's overridden. */
+const refusedMaybe: Answer = (input) =>
+  input.overrides
+    ? undefined
+    : {
+        ok: false,
+        error: {
+          code: "constraint_conflict",
+          message: "Refused",
+          conflicts: [
+            {
+              date: "2026-11-12",
+              meal: "dinner",
+              who: 1,
+              allergen: "milk",
+              constraint: "intolerance",
+              cause: "unknown",
+            },
+          ],
+        },
+      };
+
+test("a refusal whose Allergens are unknown offers Resolve them, which opens Resolve Ingredients at its first Unresolved line, saving nothing", async () => {
+  const unresolved: Recipe = {
+    ...noodles,
+    ingredients: [
+      { ...(noodles.ingredients[0] as Recipe["ingredients"][number]), item: "pasta" },
+      { raw: "2 tbsp tahini", amount: { min: 2, max: 2 }, unit: "tbsp", name: "tahini", note: null, item: null },
+      { raw: "1 tsp gochugaru", amount: { min: 1, max: 1 }, unit: "tsp", name: "gochugaru", note: null, item: null },
+    ],
+    allergens: { kind: "unknown", atLeast: [], unresolved: 2 },
+  };
+  const groups = ["gochugaru", "tahini"].map((text) => ({
+    text,
+    count: 1,
+    lines: [text],
+    recipes: [{ id: 7, title: "Sesame noodles" }],
+  }));
+  const fake = fakeClient(
+    unresolved,
+    { set_slot: refusedMaybe, list_unresolved_ingredients: () => ({ ok: true, value: groups }) },
+    robinIntolerant,
+  );
+  const user = await openRecipe(fake.client);
+  const sheet = await openSheet(user);
+  await waitFor(() => expect(chip(row(sheet, "Thu 12"))).toBe("Robin · Milk"));
+
+  await user.click(row(sheet, "Thu 12"));
+  const refusal = await screen.findByRole("dialog", { name: "Robin may not be able to eat this" });
+  const banner = within(refusal).getByRole("alert");
+  expect(within(refusal).queryByRole("button", { name: "Add them" })).toBeNull();
+  // An outline in the banner's ink: Change it stays the sheet's one primary.
+  expect(primaries(refusal)).toEqual(["Change it"]);
+  await user.click(within(banner).getByRole("button", { name: "Resolve them" }));
+
+  expect(await screen.findByText("Household · Resolve Ingredients")).toBeTruthy();
+  const group = await screen.findByRole("article", { name: "Tahini" });
+  await waitFor(() => expect(document.activeElement).toBe(group));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(slotSets(fake.calls)).toEqual([{ date: "2026-11-12", meal: "dinner", kind: "recipe", recipeId: 7 }]);
+});
+
+test("a refusal for a Recipe with no Ingredients offers Add them, which opens its edit view, saving nothing (ADR 0034)", async () => {
+  const empty: Recipe = { ...noodles, ingredients: [], allergens: recipeAllergens([]) };
+  const fake = fakeClient(empty, { set_slot: refusedMaybe }, robinIntolerant);
+  const user = await openRecipe(fake.client);
+  const sheet = await openSheet(user);
+  await waitFor(() => expect(chip(row(sheet, "Thu 12"))).toBe("Robin · Milk"));
+
+  await user.click(row(sheet, "Thu 12"));
+  const refusal = await screen.findByRole("dialog", { name: "Robin may not be able to eat this" });
+  const banner = within(refusal).getByRole("alert");
+  expect(within(refusal).queryByRole("button", { name: "Resolve them" })).toBeNull();
+  expect(primaries(refusal)).toEqual(["Change it"]);
+  await user.click(within(banner).getByRole("button", { name: "Add them" }));
+
+  const title = await screen.findByRole("heading", { level: 1, name: "Sesame noodles" });
+  expect(screen.getByText("Edit Recipe").nextElementSibling).toBe(title);
+  expect(screen.getByRole("textbox", { name: /Ingredients/ })).toBeTruthy();
+  // The sheet and the page under it went: the focus starts again at the edit view's heading.
+  expect(document.activeElement).toBe(title);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(slotSets(fake.calls)).toEqual([{ date: "2026-11-12", meal: "dinner", kind: "recipe", recipeId: 7 }]);
 });
 
 test("a flagged day's name says the Recipe planned isn't safe there, not the dish it holds now", async () => {

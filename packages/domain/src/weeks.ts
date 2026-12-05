@@ -161,8 +161,15 @@ export const SlotRating = z.object({
 });
 export type SlotRating = z.infer<typeof SlotRating>;
 
-/** What a Slot shows of its Recipe. */
-export const SlotRecipe = Recipe.pick({ id: true, title: true, baseServings: true, photoKey: true, readyMade: true });
+/** What a Slot shows of its Recipe, with its Allergens, so its Conflicts can say why they're unknown (ADR 0034). */
+export const SlotRecipe = Recipe.pick({
+  id: true,
+  title: true,
+  baseServings: true,
+  photoKey: true,
+  readyMade: true,
+  allergens: true,
+});
 export type SlotRecipe = z.infer<typeof SlotRecipe>;
 
 export const Slot = z.object({

@@ -125,7 +125,7 @@ describe("the calendar feed", () => {
 
   test("Leftovers and eating out are titled so; nothing is shown for a skipped dinner", async () => {
     const [cooked, leftovers, out, skipped] = [inDays(6), inDays(7), inDays(8), inDays(9)];
-    const recipe = await createRecipe({ title: "Chili" });
+    const recipe = await createRecipe({ title: "Chili", ingredients: ["400 g rice"] });
     succeeded(
       await household.callTool("set_slot", { date: cooked, meal: "dinner", kind: "recipe", recipeId: recipe.id }),
     );
@@ -150,7 +150,11 @@ describe("the calendar feed", () => {
   });
 
   test("a Recipe's prep-ahead note is its own all-day event the day before", async () => {
-    const recipe = await createRecipe({ title: "Chana masala", prepAhead: "Soak the chickpeas overnight" });
+    const recipe = await createRecipe({
+      title: "Chana masala",
+      ingredients: ["400 g rice"],
+      prepAhead: "Soak the chickpeas overnight",
+    });
     const date = inDays(10);
     succeeded(await household.callTool("set_slot", { date, meal: "dinner", kind: "recipe", recipeId: recipe.id }));
 
@@ -176,7 +180,7 @@ describe("the calendar feed", () => {
   });
 
   test("a new dinner time and timezone move every dinner in the feed", async () => {
-    const recipe = await createRecipe({ title: "Ramen" });
+    const recipe = await createRecipe({ title: "Ramen", ingredients: ["400 g rice"] });
     const date = inDays(6);
     succeeded(await household.callTool("set_slot", { date, meal: "dinner", kind: "recipe", recipeId: recipe.id }));
 

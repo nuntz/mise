@@ -7,7 +7,14 @@ function dinner(date: string, title: string, fields: Partial<Slot> = {}): Slot {
     date,
     meal: "dinner",
     kind: "recipe",
-    recipe: { id: 7, title, baseServings: 4, photoKey: null, readyMade: false },
+    recipe: {
+      id: 7,
+      title,
+      baseServings: 4,
+      photoKey: null,
+      readyMade: false,
+      allergens: { kind: "known", allergens: [] },
+    },
     note: null,
     diners: [1],
     dinersAreDefault: true,
@@ -88,7 +95,14 @@ describe("calendarFeed", () => {
       leftoversOf: {
         date: "2026-11-04",
         meal: "dinner",
-        recipe: { id: 9, title: "Chili", baseServings: 4, photoKey: null, readyMade: false },
+        recipe: {
+          id: 9,
+          title: "Chili",
+          baseServings: 4,
+          photoKey: null,
+          readyMade: false,
+          allergens: { kind: "known", allergens: [] },
+        },
       },
     });
 

@@ -60,12 +60,13 @@ const curry = recipe(3, "Curry");
 const soup = recipe(4, "Soup");
 const stew = recipe(7, "Stew");
 
-const slotRecipe = ({ id, title, baseServings, photoKey, readyMade }: Recipe) => ({
+const slotRecipe = ({ id, title, baseServings, photoKey, readyMade, allergens }: Recipe) => ({
   id,
   title,
   baseServings,
   photoKey,
   readyMade,
+  allergens,
 });
 
 /** A Week starting `startDate` with `planned` dinners on its first days, in order. */
@@ -403,6 +404,17 @@ test("a kept Recipe that no longer fits is ignored without losing the others", a
   expect(savedRecipe(tacos.id)).toMatchObject({ title: "Tacos", readyMade: false });
 });
 
+test("a Recipe kept with no Ingredients from before that made its Allergens unknown reads them unknown, never No Allergens (ADR 0034)", () => {
+  // As an older Mise kept them, planned and last viewed: no Ingredients, and no Allergens known.
+  const none = { kind: "known", allergens: [] };
+  localStorage.setItem("mise.plannedRecipes", JSON.stringify({ [soup.id]: { ...soup, allergens: none } }));
+  localStorage.setItem("mise.recipe", JSON.stringify({ ...stew, allergens: none }));
+
+  const unknown = { kind: "unknown", atLeast: [], unresolved: 0 };
+  expect(savedRecipe(soup.id)?.allergens).toEqual(unknown);
+  expect(savedRecipe(stew.id)?.allergens).toEqual(unknown);
+});
+
 test("this Week and next are kept on this device, earliest first, as last loaded", async () => {
   const answers: Answers = {
     weeks: { [thisWeek]: week(thisWeek, [cooking(dal)]), [nextWeek]: week(nextWeek) },
@@ -452,4 +464,19 @@ test("a kept Week that no longer fits is ignored without losing the other", () =
   localStorage.setItem("mise.weeks", JSON.stringify([{ startDate: thisWeek }, oldNext]));
 
   expect(savedWeeks().map((kept) => [kept.startDate, kept.endDate])).toEqual([[nextWeek, addDays(nextWeek, 6)]]);
+});
+
+test("a kept Week from before its Recipes carried their Allergens still shows, their Allergens unknown", () => {
+  // As an older Mise kept it: Dal planned, then eaten as Leftovers, neither with its Allergens.
+  const old = week(thisWeek, [cooking(dal), leftoversOf(dal)]);
+  for (const slot of old.slots) {
+    for (const recipe of [slot.recipe, slot.leftoversOf?.recipe])
+      if (recipe) delete (recipe as { allergens?: unknown }).allergens;
+  }
+  localStorage.setItem("mise.weeks", JSON.stringify([old]));
+
+  const [kept] = savedWeeks();
+  const unknown = { kind: "unknown", atLeast: [], unresolved: 1 };
+  expect(kept?.slots.find((slot) => slot.recipe)?.recipe?.allergens).toEqual(unknown);
+  expect(kept?.slots.find((slot) => slot.leftoversOf)?.leftoversOf?.recipe?.allergens).toEqual(unknown);
 });

@@ -259,6 +259,11 @@ test("a banner's button is an outline in the banner's ink, never the primary's f
   expect(disabled).toMatch(/padding-inline:\s*var\(--space-4\)/);
 });
 
+test("a stacked banner's button, such as the Override sheet's Resolve them, hugs its label rather than spanning the sheet", () => {
+  // Stretched, it would read as one more of the sheet's actions, over Save anyway.
+  expect(declarations(".banner.stack > button")).toMatch(/align-self:\s*flex-start/);
+});
+
 test("a danger button is a hairline and text in warn", () => {
   expect(declarations(".button-danger")).toMatch(/border-color:\s*var\(--warn\)/);
   expect(declarations(".button-danger")).toMatch(/color:\s*var\(--warn\)/);
@@ -294,6 +299,43 @@ test("the Week's actions leave the title's line while a banner tops the app, so 
 test("a sheet's foot stays in view at its bottom edge while the sheet scrolls", () => {
   expect(declarations(".sheet-foot")).toMatch(/position:\s*sticky/);
   expect(declarations(".sheet-foot")).toMatch(/bottom:\s*0/);
+});
+
+test("a Recipe form's save and Cancel stay in view at the bottom edge, above the nav, across the page's width", () => {
+  const foot = declarations(".form-foot");
+  expect(foot).toMatch(/position:\s*sticky/);
+  expect(foot).toMatch(/bottom:\s*calc\(var\(--nav\) \+ env\(safe-area-inset-bottom, 0px\)\)/);
+  expect(foot).toMatch(/margin-inline:\s*calc\(-1 \* var\(--space-4\)\)/);
+  expect(foot).toMatch(/background:\s*var\(--surface\)/);
+});
+
+test("a field focused under a Recipe form's held foot scrolls clear of it and the nav", () => {
+  // The formatter wraps the sum over several lines.
+  expect(declarations("html:has(.form-foot)").replace(/\s+/g, " ")).toMatch(
+    /scroll-padding-bottom: calc\( ?var\(--nav\) \+ env\(safe-area-inset-bottom, 0px\) \+ var\(--form-foot-height, 0px\) \+ var\(--space-4\) ?\)/,
+  );
+});
+
+test("Delete Recipe is set apart from the held foot, after a rule, at a section's rhythm or more", () => {
+  const end = declarations(".form-end");
+  expect(end).toMatch(/border-top:\s*var\(--hairline\) solid var\(--line\)/);
+  // The screen's gap is space-4: the margin tops it up to a section's space-6 before the rule.
+  expect(end).toMatch(/margin-top:\s*calc\(var\(--space-6\) - var\(--space-4\)\)/);
+  expect(end).toMatch(/padding-top:\s*var\(--space-6\)/);
+});
+
+test("offline, a Recipe form's Needs a connection takes its own line under the held save and Cancel, which keep theirs", () => {
+  expect(declarations(".form-foot > .control-reason")).toMatch(/flex-basis:\s*100%/);
+});
+
+test("offline, Delete Recipe keeps the edit view's width over the line saying why, as it has online", () => {
+  expect(
+    rules.find((rule) => /\.form-end\b/.test(rule.selector) && rule.selector.includes("> .control"))?.body,
+  ).toMatch(/align-items:\s*stretch/);
+});
+
+test("offline, Remove photo's Needs a connection takes its own line under the edit view's photo row", () => {
+  expect(declarations(".photo-edit > .control-reason")).toMatch(/flex-basis:\s*100%/);
 });
 
 test("no list renders the browser's markers", () => {
@@ -427,6 +469,22 @@ test("a Recipe page's Edit and photo buttons start at the page's edge, with no t
   const actions = declarations(".recipe-actions");
   expect(actions).toMatch(/flex-wrap:\s*wrap/);
   expect(actions).not.toMatch(/padding/);
+});
+
+test("the Recipes list's two add buttons share a line as 44px row buttons, wrapping only when their words don't fit, in kitchen mode too", () => {
+  const recipes = components.find(({ file }) => file === "Recipes.tsx")?.source ?? "";
+  const add = recipes.match(/<div class="recipes-add">([\s\S]*?)<\/div>/)?.[1] ?? "";
+  expect([...add.matchAll(/<button[^>]*class="([^"]*)"/g)].map(([, classes]) => classes)).toEqual([
+    "button-row",
+    "button-row",
+  ]);
+  expect(declarations("button, .button")).toMatch(/min-height:\s*var\(--touch-min\)/);
+  const line = declarations(".recipes-add");
+  expect(line).toMatch(/display:\s*flex/);
+  expect(line).toMatch(/flex-wrap:\s*wrap/);
+  // Kitchen mode changes colour and size, never this layout, and nothing sizes the buttons down from a row's.
+  const naming = rules.filter((rule) => rule.selector.includes(".recipes-add"));
+  expect(naming.map((rule) => rule.selector)).toEqual([".recipes-add"]);
 });
 
 test("an Ingredient's Unresolved chip is centred on its line, and stays beside it in kitchen mode's larger type", () => {

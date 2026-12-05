@@ -91,14 +91,15 @@ type KitchenRecipe = { id: RecipeId; servings?: number; slot?: SlotKey };
 
 /**
  * What a link opens: a Recipe, next Week, the pantry check, or one of the Household's settings.
- * Calendar events and notifications link here, and a Recipe's Unresolved lines link to Resolve
- * Ingredients at their group (`at`).
+ * Calendar events and notifications link here, a Recipe's Unresolved lines link to Resolve
+ * Ingredients at their group (`at`), and a Draft's page to Review at that Draft (`draft`). An Override
+ * sheet's Add them opens a Recipe at where its Ingredients are added (`addIngredients`).
  */
 type Opening =
-  | { page: "recipes"; recipe: RecipeId }
+  | { page: "recipes"; recipe: RecipeId; addIngredients?: true }
   | { page: "week"; next: true }
   | { page: "pantry" }
-  | { page: "household"; setting: Setting; at?: string };
+  | { page: "household"; setting: Setting; at?: string; draft?: RecipeId };
 
 /** The query each link is made of. */
 const LINK_PARAMS = ["recipe", "review", "week", "pantry"];
@@ -145,7 +146,7 @@ export function App(props: { client: MiseClient; voice?: OpenVoice; updates?: Up
   const [page, setPage] = createSignal<Page>(opening()?.page ?? "week");
   const openedRecipe = () => {
     const opened = opening();
-    return opened?.page === "recipes" ? opened.recipe : undefined;
+    return opened?.page === "recipes" ? opened : undefined;
   };
   const openedNextWeek = () => {
     const opened = opening();
@@ -226,9 +227,20 @@ export function App(props: { client: MiseClient; voice?: OpenVoice; updates?: Up
     setPage("week");
     window.scrollTo?.({ top: 0 });
   };
-  const resolve = (at?: string) => {
-    setOpening({ page: "household", setting: "resolve", at });
+  // One of the Household's settings, as a button on another page opens it: Resolve Ingredients at the
+  // Unresolved group `at`, or Review at the Draft `draft`, when given.
+  const openSetting = (setting: Setting, where: { at?: string; draft?: RecipeId } = {}) => {
+    setOpening({ page: "household", setting, ...where });
     setPage("household");
+    window.scrollTo?.({ top: 0 });
+  };
+  const resolve = (at?: string) => openSetting("resolve", { at });
+  // As a Draft's page opens it.
+  const review = (draft: RecipeId) => openSetting("review", { draft });
+  // Where the Recipe `recipe`'s Ingredients are added, as its page's Add them opens it.
+  const addIngredients = (recipe: RecipeId) => {
+    setOpening({ page: "recipes", recipe, addIngredients: true });
+    setPage("recipes");
     window.scrollTo?.({ top: 0 });
   };
 
@@ -321,6 +333,7 @@ export function App(props: { client: MiseClient; voice?: OpenVoice; updates?: Up
                       household={household()}
                       online={online()}
                       onCook={cook}
+                      allergenFixes={{ onResolve: resolve, onAddIngredients: addIngredients }}
                       onWeekShown={setWeekShown}
                       openNext={openedNextWeek()}
                       banner={
@@ -355,9 +368,12 @@ export function App(props: { client: MiseClient; voice?: OpenVoice; updates?: Up
                       client={props.client}
                       household={household()}
                       online={online()}
-                      open={openedRecipe()}
+                      open={openedRecipe()?.recipe}
+                      addIngredients={openedRecipe()?.addIngredients}
                       onCook={cook}
                       onResolve={resolve}
+                      onReview={review}
+                      onImport={() => openSetting("import")}
                       onWeek={week}
                       onRecipeShown={setRecipeShown}
                     />
@@ -365,8 +381,10 @@ export function App(props: { client: MiseClient; voice?: OpenVoice; updates?: Up
                   <Match when={page() === "household"}>
                     <HouseholdPage
                       client={props.client}
+                      online={online()}
                       open={openedHousehold()?.setting}
                       resolveAt={openedHousehold()?.at}
+                      reviewAt={openedHousehold()?.draft}
                       home={householdAgain()}
                       household={household()}
                       kitchenMode={kitchenMode()}
@@ -445,16 +463,19 @@ function KeepForOffline(props: { client: MiseClient; household: Household }) {
 
 /**
  * The Household: its index (see `HouseholdIndex`), and each setting as its own page over it, `open` at
- * once when given (Resolve Ingredients at the group `resolveAt`, the first time only). Back returns to
- * the index, as does each change of `home` (the Household tab tapped again).
+ * once when given (Resolve Ingredients at the group `resolveAt`, Review at the Draft `reviewAt`, the
+ * first time only). Back returns to the index, as does each change of `home` (the Household tab tapped
+ * again).
  */
 /** The commit this bundle was built from, shown at the foot of Settings; `dev` where none was built in. */
 const BUILD = import.meta.env.MISE_BUILD ?? "dev";
 
 function HouseholdPage(props: {
   client: MiseClient;
+  online: boolean;
   open?: Setting;
   resolveAt?: string;
+  reviewAt?: RecipeId;
   home: number;
   household: Household;
   kitchenMode: boolean;
@@ -464,7 +485,17 @@ function HouseholdPage(props: {
   // Resolve Ingredients opened any other way, even back here later, opens at the top. `setting` has
   // opened `props.open` already, so the first page change is leaving it.
   const [resolveAt, setResolveAt] = createSignal(props.open === "resolve" ? props.resolveAt : undefined);
-  createEffect(on(setting.page, () => setResolveAt(undefined), { defer: true }));
+  const [reviewAt, setReviewAt] = createSignal(props.open === "review" ? props.reviewAt : undefined);
+  createEffect(
+    on(
+      setting.page,
+      () => {
+        setResolveAt(undefined);
+        setReviewAt(undefined);
+      },
+      { defer: true },
+    ),
+  );
   const status = createSignal<StatusChips>({ review: [], resolve: [], tag: [] });
   createEffect(on(() => props.home, setting.home, { defer: true }));
 
@@ -509,7 +540,12 @@ function HouseholdPage(props: {
               <NotificationSettings client={props.client} />
             </Match>
             <Match when={open() === "review"}>
-              <ReviewPage client={props.client} onResolve={() => setting.open("resolve")} />
+              <ReviewPage
+                client={props.client}
+                online={props.online}
+                at={reviewAt()}
+                onResolve={() => setting.open("resolve")}
+              />
             </Match>
             <Match when={settingOf(open()) === "import"}>
               <ImportPage

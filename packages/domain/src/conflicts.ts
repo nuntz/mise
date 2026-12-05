@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { Allergen, type Constraint, type Member, MemberId } from "./members";
-import type { RecipeAllergens, RecipeId } from "./recipes";
+import { noIngredients, type RecipeAllergens, type RecipeId } from "./recipes";
 import type { Slot } from "./weeks";
 
 /** Whom a Conflict is about: a Diner, by Member id, or the Slot's Guests, who are known only by number. */
@@ -9,7 +9,8 @@ export type ConflictWho = z.infer<typeof ConflictWho>;
 
 /**
  * A Hard Constraint of someone eating a Slot that its Recipe violates. "contains": the Recipe contains
- * the Allergen. "unknown": the Recipe has Unresolved Ingredients and might, so it fails closed.
+ * the Allergen. "unknown": the Recipe has Unresolved Ingredients, or none at all, and might, so it
+ * fails closed (ADR 0034).
  */
 export const Conflict = z.object({
   who: ConflictWho,
@@ -19,6 +20,18 @@ export const Conflict = z.object({
   cause: z.enum(["contains", "unknown"]),
 });
 export type Conflict = z.infer<typeof Conflict>;
+
+/**
+ * Why a Conflict is one, as each side says it in its own words: the Recipe contains the Allergen, or its
+ * Allergens are unknown, for Unresolved Ingredients or, given its `allergens`, for having none yet (ADR 0034).
+ */
+export function conflictReason(
+  conflict: Pick<Conflict, "cause">,
+  allergens: RecipeAllergens | undefined,
+): "contains" | "unresolved" | "noIngredients" {
+  if (conflict.cause === "contains") return "contains";
+  return allergens && noIngredients(allergens) ? "noIngredients" : "unresolved";
+}
 
 /** What a Slot's Conflicts depend on. Guests' Constraints count only while there are Guests. */
 export type ConflictCheck = {
@@ -60,12 +73,13 @@ export type FlagCheck = Omit<ConflictCheck, "allergens"> & {
 };
 
 /**
- * The Conflict the Week's card would flag once the Slot holds the Recipe, with these people eating it: the
- * first with no Override. The Slot's Overrides count only while it keeps the Recipe it holds now (its own,
- * or for Leftovers the one they were cooked from); with any other, every Conflict counts (ADR 0012).
+ * The Conflicts the Week's card would flag once the Slot holds the Recipe, with these people eating it:
+ * every one with no Override, in `slotConflicts`'s order. The Slot's Overrides count only while it keeps
+ * the Recipe it holds now (its own, or for Leftovers the one they were cooked from); with any other, every
+ * Conflict counts (ADR 0012).
  */
-export function wouldFlag({ recipe, slot, ...eating }: FlagCheck): Conflict | undefined {
-  return slotConflicts({ allergens: recipe.allergens, ...eating }).find(
+export function wouldFlag({ recipe, slot, ...eating }: FlagCheck): Conflict[] {
+  return slotConflicts({ allergens: recipe.allergens, ...eating }).filter(
     (conflict) => coveringOverride(slot, recipe.id, conflict) === null,
   );
 }
@@ -84,9 +98,9 @@ export function coveringOverride(
 }
 
 /** What a Slot's held Recipe is read from: its own Recipe, and for Leftovers the Slot they were cooked at. */
-export type HoldsRecipe = {
-  recipe: { id: RecipeId } | null;
-  leftoversOf: { recipe: { id: RecipeId } | null } | null;
+export type HoldsRecipe<R extends { id: RecipeId } = { id: RecipeId }> = {
+  recipe: R | null;
+  leftoversOf: { recipe: R | null } | null;
 };
 
 /**
@@ -94,7 +108,12 @@ export type HoldsRecipe = {
  * only while this stays the same (ADR 0012).
  */
 export function heldRecipe(slot: HoldsRecipe): RecipeId | null {
-  return slot.recipe?.id ?? slot.leftoversOf?.recipe?.id ?? null;
+  return heldRecipeOf(slot)?.id ?? null;
+}
+
+/** The Recipe a Slot holds, as `heldRecipe` reads it, with what the Slot carries of it: its title, its Allergens. */
+export function heldRecipeOf<R extends { id: RecipeId }>(slot: HoldsRecipe<R>): R | null {
+  return slot.recipe ?? slot.leftoversOf?.recipe ?? null;
 }
 
 /**

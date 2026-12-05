@@ -148,7 +148,7 @@ A Recipe for a dish bought finished and only heated, whose one Ingredient is the
 _Avoid_: Store-bought, convenience meal, prepared meal
 
 **Effort**:
-The minutes a Recipe takes from starting to eating; for a Ready-made, only the minutes someone spends on it, not the oven's (ADR 0026). It is what an Effort Budget is measured against.
+The minutes a Recipe takes from starting to eating; for a Ready-made, only the minutes someone spends on it, not the oven's (ADR 0026). It is what an Effort Budget is measured against. A Recipe's form says "Time (minutes)", and a Ready-made's "Hands-on time (minutes)".
 _Avoid_: Cooking time, hands-on time (for a cooked Recipe), duration
 
 **Effort Budget**:

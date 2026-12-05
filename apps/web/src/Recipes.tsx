@@ -4,6 +4,7 @@ import {
   type Ingredient,
   type Item,
   type ItemId,
+  noIngredients,
   normaliseItemName,
   type Recipe,
   type RecipeAllergens,
@@ -11,7 +12,7 @@ import {
   type RecipeSummary,
   type Recurrence,
 } from "@mise/domain";
-import { createEffect, createSignal, createUniqueId, For, Match, on, onCleanup, Show, Switch } from "solid-js";
+import { createEffect, createSignal, createUniqueId, For, Match, on, onCleanup, onMount, Show, Switch } from "solid-js";
 import { createConfirm } from "./ConfirmSheet";
 import type { MiseClient } from "./client";
 import { errorText } from "./errors";
@@ -19,6 +20,7 @@ import { FilePicker } from "./FilePicker";
 import { keepFresh } from "./fresh";
 import { Icon, PlateGlyph } from "./icons";
 import { nameText, t } from "./messages";
+import { NeedsConnection } from "./NeedsConnection";
 import { lastRecipe, savedRecipe, saveRecipe } from "./offline";
 import { createPlanWeeks, OnThePlan, PlanIt } from "./PlanIt";
 import type { WeekHousehold } from "./Proposal";
@@ -27,26 +29,36 @@ import { RecipeForm } from "./RecipeForm";
 
 type View =
   | { kind: "list" }
-  | { kind: "recipe"; id: RecipeId }
+  | { kind: "recipe"; id: RecipeId; addIngredients?: boolean }
   | { kind: "new" }
   | { kind: "readyMade" }
   | { kind: "edit"; recipe: Recipe };
 
-/** Recipes: list and search them, view one, create and edit them. Opens on the list, or on the Recipe `open`. */
+/**
+ * Recipes: list and search them, view one, create and edit them. Opens on the list, or on the Recipe
+ * `open`, going on to where its Ingredients are added when `addIngredients`.
+ */
 export function RecipesPage(props: {
   client: MiseClient;
   household: WeekHousehold;
   online: boolean;
   open?: RecipeId;
+  addIngredients?: boolean;
   onCook: (recipe: RecipeId) => void;
   /** Opens Resolve Ingredients, at the Unresolved group `text` when given. */
   onResolve: (text?: string) => void;
+  /** Opens Review at the Draft `draft`, where it is accepted. */
+  onReview: (draft: RecipeId) => void;
+  /** Opens Household → Import. */
+  onImport: () => void;
   /** Opens This Week, or Next Week when `next`. */
   onWeek: (next: boolean) => void;
   /** Told the Recipe whose page shows, or none, as that changes: the chat says it was opened there. */
   onRecipeShown?: (id: RecipeId | undefined) => void;
 }) {
-  const [view, setView] = createSignal<View>(props.open ? { kind: "recipe", id: props.open } : { kind: "list" });
+  const [view, setView] = createSignal<View>(
+    props.open ? { kind: "recipe", id: props.open, addIngredients: props.addIngredients } : { kind: "list" },
+  );
   createEffect(() => {
     const shown = view();
     props.onRecipeShown?.(shown.kind === "recipe" ? shown.id : undefined);
@@ -66,18 +78,29 @@ export function RecipesPage(props: {
             onOpen={show}
             onNew={() => setView({ kind: "new" })}
             onNewReadyMade={() => setView({ kind: "readyMade" })}
+            onImport={props.onImport}
           />
         </Match>
         <Match when={view().kind === "readyMade"}>
+          <BackLink onBack={list} />
           <h1>{t("recipes.newReadyMade")}</h1>
-          <ReadyMadeForm client={props.client} onSaved={show} onCancel={list} />
+          <ReadyMadeForm client={props.client} online={props.online} onSaved={show} onCancel={list} />
         </Match>
         <Match when={view().kind === "new"}>
+          <BackLink onBack={list} />
           <h1>{t("recipes.new")}</h1>
-          <RecipeForm client={props.client} onSaved={show} onCancel={list} />
+          <RecipeForm client={props.client} online={props.online} onSaved={show} onCancel={list} />
         </Match>
         <Match when={narrow(view(), "edit")}>
-          {(edit) => <RecipeEdit client={props.client} recipe={edit().recipe} onSaved={show} onDeleted={list} />}
+          {(edit) => (
+            <RecipeEdit
+              client={props.client}
+              online={props.online}
+              recipe={edit().recipe}
+              onSaved={show}
+              onDeleted={list}
+            />
+          )}
         </Match>
         <Match when={narrow(view(), "recipe")}>
           {(open) => (
@@ -86,9 +109,11 @@ export function RecipesPage(props: {
               household={props.household}
               online={props.online}
               id={open().id}
+              addIngredients={open().addIngredients}
               onBack={list}
               onCook={props.onCook}
               onResolve={props.onResolve}
+              onReview={props.onReview}
               onWeek={props.onWeek}
               onEdit={(recipe) => setView({ kind: "edit", recipe })}
             />
@@ -96,6 +121,16 @@ export function RecipesPage(props: {
         </Match>
       </Switch>
     </section>
+  );
+}
+
+/** All Recipes, at the top of a Recipe's page or form: it leaves without saving, as a form's Cancel does. */
+function BackLink(props: { onBack: () => void }) {
+  return (
+    <button type="button" class="button-link back" onClick={() => props.onBack()}>
+      <Icon name="chevronLeft" />
+      {t("recipe.back")}
+    </button>
   );
 }
 
@@ -109,10 +144,12 @@ function RecipeList(props: {
   onOpen: (recipe: { id: RecipeId }) => void;
   onNew: () => void;
   onNewReadyMade: () => void;
+  onImport: () => void;
 }) {
   const [query, setQuery] = createSignal("");
   const [recipes, setRecipes] = createSignal<RecipeSummary[]>();
   const [failed, setFailed] = createSignal(false);
+  const addReasonId = createUniqueId();
 
   const refetch = keepFresh(
     props.client,
@@ -126,6 +163,13 @@ function RecipeList(props: {
   );
   createEffect(on(query, refetch, { defer: true }));
 
+  let search!: HTMLInputElement;
+  // The button goes with the list it cleared, so the focus goes back to the search, ready for another.
+  const clearSearch = () => {
+    setQuery("");
+    search.focus();
+  };
+
   return (
     <>
       <header class="page-header-row">
@@ -134,23 +178,43 @@ function RecipeList(props: {
           <h1>{t("recipes.title")}</h1>
         </div>
       </header>
+      {/* Above the search, so its results start right under it, above the keyboard. Offline both are disabled
+          under one line saying why: a Recipe's save can be refused, so it isn't queued, and one typed would be lost. */}
+      <div class="control">
+        <div class="recipes-add">
+          <button
+            type="button"
+            class="button-row"
+            disabled={!props.online}
+            aria-describedby={props.online ? undefined : addReasonId}
+            onClick={() => props.onNew()}
+          >
+            <Icon name="plus" />
+            {t("recipes.new")}
+          </button>
+          <button
+            type="button"
+            class="button-row"
+            disabled={!props.online}
+            aria-describedby={props.online ? undefined : addReasonId}
+            onClick={() => props.onNewReadyMade()}
+          >
+            <Icon name="plus" />
+            {t("recipes.newReadyMade")}
+          </button>
+        </div>
+        <NeedsConnection id={addReasonId} online={props.online} />
+      </div>
       <label>
         {t("recipes.search")}
         <input
+          ref={search}
           type="search"
           placeholder={t("recipes.searchPlaceholder")}
           value={query()}
           onInput={(e) => setQuery(e.currentTarget.value)}
         />
       </label>
-      <button type="button" class="button-secondary" onClick={() => props.onNew()}>
-        <Icon name="plus" />
-        {t("recipes.new")}
-      </button>
-      <button type="button" class="button-secondary" onClick={() => props.onNewReadyMade()}>
-        <Icon name="plus" />
-        {t("recipes.newReadyMade")}
-      </button>
       <Show when={failed()}>
         <p class="banner banner-warn" role="alert">
           {t("app.error")}
@@ -178,7 +242,16 @@ function RecipeList(props: {
         {(found) => (
           <Show
             when={found().length > 0}
-            fallback={<p class="empty">{query().trim() ? t("recipes.noMatch") : t("recipes.none")}</p>}
+            fallback={
+              <Show when={query().trim()} fallback={<NoRecipes onImport={props.onImport} />}>
+                <div class="empty">
+                  <p>{t("recipes.noMatch")}</p>
+                  <button type="button" class="button-link" onClick={clearSearch}>
+                    {t("recipes.clearSearch")}
+                  </button>
+                </div>
+              </Show>
+            }
           >
             <ul class="rows">
               <For each={found()}>
@@ -193,6 +266,22 @@ function RecipeList(props: {
         )}
       </Show>
     </>
+  );
+}
+
+/**
+ * No Recipes at all: where they mostly come from, and Import, the screen's one primary. New Recipe and Add a
+ * Ready-made dish stay above the search as its secondaries.
+ */
+function NoRecipes(props: { onImport: () => void }) {
+  return (
+    <div class="empty">
+      <Icon name="recipes" />
+      <p>{t("recipes.noneImport")}</p>
+      <button type="button" class="button-primary" onClick={() => props.onImport()}>
+        {t("nav.import")}
+      </button>
+    </div>
   );
 }
 
@@ -240,17 +329,19 @@ export type RecipeFlag = { chip: string; description: string };
 /**
  * A Recipe as a row that is one button, named by its title and described by its details: its thumb, its
  * tags and time, and its Allergens. `current` marks the Recipe chosen already, with a tick at its end.
- * `flag` is a Conflict it would bring, in words: its chip, and what it describes the row with.
+ * `flags` are the Conflicts it would bring, in words: each one's chip, and what it describes the row with.
  */
 export function RecipeRow(props: {
   client: MiseClient;
   recipe: RecipeSummary;
   current?: boolean;
-  flag?: RecipeFlag;
+  flags?: RecipeFlag[];
   onClick: () => void;
 }) {
   const id = createUniqueId();
-  const describedBy = () => [`${id}-meta`, `${id}-allergens`, ...(props.flag ? [`${id}-flag`] : [])].join(" ");
+  const flagId = (index: number) => `${id}-flag-${index}`;
+  const describedBy = () =>
+    [`${id}-meta`, `${id}-allergens`, ...(props.flags ?? []).map((_, index) => flagId(index))].join(" ");
   return (
     <button
       type="button"
@@ -278,18 +369,18 @@ export function RecipeRow(props: {
         <Show when={props.recipe.allergens.kind === "unknown"}>
           <span class="chip chip-amber">{t("recipe.allergensUnknownChip")}</span>
         </Show>
-        <Show when={props.flag}>
-          {(flag) => (
+        <For each={props.flags}>
+          {(flag, index) => (
             <>
               <span class="chip chip-warn" aria-hidden="true">
-                {flag().chip}
+                {flag.chip}
               </span>
-              <span class="visually-hidden" id={`${id}-flag`}>
-                {flag().description}
+              <span class="visually-hidden" id={flagId(index())}>
+                {flag.description}
               </span>
             </>
           )}
-        </Show>
+        </For>
         <span class="row-meta" id={`${id}-allergens`}>
           {allergensText(props.recipe.allergens)}
         </span>
@@ -303,15 +394,84 @@ export function RecipeRow(props: {
   );
 }
 
+/**
+ * The edit view's photo, small, at its top where the page shows it, with Remove photo, which asks first
+ * in Mise's confirm sheet: a removed photo has no undo. What became of it is said beside the button.
+ */
+function RecipePhotoEdit(props: { client: MiseClient; online: boolean; recipe: Recipe; photoKey: string }) {
+  const [state, setState] = createSignal<"removing" | "removed" | "failed">();
+  const reasonId = createUniqueId();
+  let status: HTMLParagraphElement | undefined;
+
+  const confirm = createConfirm();
+  const remove = async () => {
+    const confirmed = await confirm.ask({
+      title: t("recipe.photoRemoveTitle"),
+      lost: t("recipe.photoRemoveLost", { title: props.recipe.title }),
+      action: t("recipe.photoRemove"),
+    });
+    if (!confirmed) return;
+    setState("removing");
+    const removed = await props.client.removePhoto(props.recipe.id).catch(() => false);
+    setState(removed ? "removed" : "failed");
+    // Its button went with the photo: the focus it held goes to what became of it, unless it was moved on.
+    if (removed && (document.activeElement === null || document.activeElement === document.body)) status?.focus();
+  };
+
+  return (
+    <section class="photo-edit">
+      <Show when={state() !== "removed"}>
+        <span class="thumb">
+          <img
+            src={props.client.photoUrl(props.recipe.id, props.photoKey)}
+            alt={t("recipe.photoAlt", { title: props.recipe.title })}
+          />
+        </span>
+        {/* Marked, not disabled, while it removes: a disabled button loses the focus to the page, and a failure
+            would leave it there. Offline it is disabled, saying why, as every way to change a Recipe is. */}
+        <button
+          type="button"
+          class="button-row"
+          aria-disabled={state() === "removing" ? "true" : undefined}
+          disabled={!props.online}
+          aria-describedby={props.online ? undefined : reasonId}
+          onClick={() => {
+            if (state() !== "removing") void remove();
+          }}
+        >
+          {t("recipe.photoRemove")}
+        </button>
+      </Show>
+      <p
+        ref={status}
+        class={state() === "failed" ? "photo-status photo-status-failed" : "photo-status meta"}
+        role="status"
+        tabIndex={-1}
+      >
+        {state() === "removed" ? t("recipe.photoRemoved") : state() === "failed" ? t("recipe.photoRemoveFailed") : ""}
+      </p>
+      <Show when={state() !== "removed"}>
+        <NeedsConnection id={reasonId} online={props.online} />
+      </Show>
+      <confirm.ConfirmSheet />
+    </section>
+  );
+}
+
 /** A Recipe's edit view: its form, and Delete Recipe, which asks first in Mise's confirm sheet. */
 function RecipeEdit(props: {
   client: MiseClient;
+  online: boolean;
   recipe: Recipe;
   onSaved: (recipe: Recipe) => void;
   onDeleted: () => void;
 }) {
   const [error, setError] = createSignal<string>();
   const [busy, setBusy] = createSignal(false);
+  const deleteReasonId = createUniqueId();
+  // The page under it is gone: the focus starts again at the edit view's heading, not lost to the page.
+  let heading: HTMLHeadingElement | undefined;
+  onMount(() => heading?.focus());
 
   const confirm = createConfirm();
   const remove = async () => {
@@ -336,21 +496,46 @@ function RecipeEdit(props: {
 
   return (
     <>
-      <h1>{props.recipe.title}</h1>
+      {/* Back, as Cancel, to the Recipe's page: the edit view was opened from it. */}
+      <BackLink onBack={() => props.onSaved(props.recipe)} />
+      <div class="page-heading">
+        <p class="overline">{t("recipe.edit")}</p>
+        <h1 ref={heading} tabIndex={-1}>
+          {props.recipe.title}
+        </h1>
+      </div>
+      <Show when={props.recipe.photoKey}>
+        {(key) => (
+          <RecipePhotoEdit client={props.client} online={props.online} recipe={props.recipe} photoKey={key()} />
+        )}
+      </Show>
       <RecipeForm
         client={props.client}
         recipe={props.recipe}
+        online={props.online}
         onSaved={props.onSaved}
         onCancel={() => props.onSaved(props.recipe)}
       />
-      <Show when={error()}>
-        <p class="banner banner-warn" role="alert">
-          {error()}
-        </p>
-      </Show>
-      <button type="button" class="button-danger" disabled={busy()} onClick={() => void remove()}>
-        {t("recipe.delete")}
-      </button>
+      {/* Set apart after the last field and the held foot, never in it, so a thumb going for Cancel lands nowhere near it. */}
+      <div class="form-end">
+        <Show when={error()}>
+          <p class="banner banner-warn" role="alert">
+            {error()}
+          </p>
+        </Show>
+        <div class="control">
+          <button
+            type="button"
+            class="button-danger"
+            disabled={busy() || !props.online}
+            aria-describedby={props.online ? undefined : deleteReasonId}
+            onClick={() => void remove()}
+          >
+            {t("recipe.delete")}
+          </button>
+          <NeedsConnection id={deleteReasonId} online={props.online} />
+        </div>
+      </div>
       <confirm.ConfirmSheet />
     </>
   );
@@ -361,18 +546,27 @@ function RecipeDetail(props: {
   household: WeekHousehold;
   online: boolean;
   id: RecipeId;
+  /** Once the Recipe has loaded, goes on to where its Ingredients are added, as its Add them does. */
+  addIngredients?: boolean;
   onBack: () => void;
   onCook: (recipe: RecipeId) => void;
   onResolve: (text?: string) => void;
+  onReview: (draft: RecipeId) => void;
   onWeek: (next: boolean) => void;
   onEdit: (recipe: Recipe) => void;
 }) {
   // The last Recipe viewed is kept on this device, so it stays readable if the connection drops mid-cook.
   const [recipe, setRecipe] = createSignal<Recipe | undefined>(savedRecipe(props.id));
   const [error, setError] = createSignal<string>();
-  const [busy, setBusy] = createSignal(false);
   // Where it's planned, and what each day it could go on holds now.
   const [weeks, weeksFailed] = createPlanWeeks(props.client);
+
+  // Where Ingredients are added: a Draft's on Review, where it is accepted; a Recipe's in its edit view.
+  const addIngredients = (recipe: Recipe) => (recipe.draft ? props.onReview(recipe.id) : props.onEdit(recipe));
+  const addThemReasonId = createUniqueId();
+  // Asked to go there, it goes with the Recipe as loaded now, not as kept on this device; once only. If
+  // the load fails, the page stays, saying so, with its own Add them.
+  let adding = props.addIngredients;
 
   keepFresh(
     props.client,
@@ -384,28 +578,29 @@ function RecipeDetail(props: {
         saveRecipe(result.value);
       }
       setError(result.ok ? undefined : errorText(result.error, "recipe"));
+      if (adding && result.ok) addIngredients(result.value);
+      adding = false;
     },
-    () => setError(t("app.error")),
+    () => {
+      setError(t("app.error"));
+      adding = false;
+    },
   );
 
-  const changePhoto = async (change: () => Promise<boolean>) => {
-    setBusy(true);
-    try {
-      // On success the change notice refetches the Recipe, with its new photo.
-      if (!(await change())) setError(t("recipe.photoFailed"));
-    } catch {
-      setError(t("recipe.photoFailed"));
-    } finally {
-      setBusy(false);
-    }
+  // What became of the last photo chosen, said beside its button rather than at the page's top, a few
+  // screenfuls up; on success the change notice refetches the Recipe, with its new photo.
+  const [photo, setPhoto] = createSignal<"uploading" | "saved" | "failed">();
+  const actionsReasonId = createUniqueId();
+  const uploadPhoto = async (id: RecipeId, file: File) => {
+    setPhoto("uploading");
+    const saved = await props.client.uploadPhoto(id, file).catch(() => false);
+    setPhoto(saved ? "saved" : "failed");
+    return saved;
   };
 
   return (
     <>
-      <button type="button" class="button-link back" onClick={() => props.onBack()}>
-        <Icon name="chevronLeft" />
-        {t("recipe.back")}
-      </button>
+      <BackLink onBack={props.onBack} />
       <Show when={error()}>
         <p class="banner banner-warn" role="alert">
           {error()}
@@ -423,31 +618,74 @@ function RecipeDetail(props: {
       >
         {(current) => (
           <article class="screen" aria-labelledby="recipe-title">
-            <div class="photo">
-              <Show when={current().photoKey} fallback={<PlateGlyph size={72} />}>
-                {(key) => (
+            {/* No photo, no block: its title and Allergens start under All Recipes. */}
+            <Show when={current().photoKey}>
+              {(key) => (
+                <div class="photo">
                   <img
                     src={props.client.photoUrl(current().id, key())}
                     alt={t("recipe.photoAlt", { title: current().title })}
                   />
-                )}
-              </Show>
-            </div>
+                </div>
+              )}
+            </Show>
             <div class="page-heading">
-              <p class="overline">{t("recipe.overline")}</p>
+              <p class="overline">{t(current().draft ? "recipe.overlineDraft" : "recipe.overline")}</p>
               <h1 id="recipe-title">{current().title}</h1>
+              {/* No Main protein: "Egg" here, over "Contains at least: Egg", would read as an Allergen. */}
               <p class="meta">
                 {[
                   t("recipe.servings", { count: String(current().baseServings) }),
                   effortText(current().effortMinutes),
-                  ...[current().cuisine, current().mainProtein].map((name) => name && nameText(name)),
+                  nameText(current().cuisine ?? ""),
                   courseText(current().course),
                 ]
                   .filter(Boolean)
                   .join(" · ")}
               </p>
             </div>
-            {/* None at all, no row: an empty one would double the gap under the title. */}
+            {/* Its Allergens straight under the title, before anything else is read: whether it's safe comes first. */}
+            <Show
+              when={current().allergens.kind === "unknown"}
+              fallback={<p class="meta">{allergensText(current().allergens)}</p>}
+            >
+              <div class="banner banner-amber banner-nowrap">
+                <p>{allergensText(current().allergens)}</p>
+                {/* With no Ingredients there is nothing to resolve: they're added on Review, or a Recipe's edit view. */}
+                <Show
+                  when={noIngredients(current().allergens)}
+                  fallback={
+                    // At its first Unresolved line, as Plan it's Override sheet opens it.
+                    <button type="button" onClick={() => props.onResolve(firstUnresolved(current()))}>
+                      {t("recipe.resolveThem")}
+                    </button>
+                  }
+                >
+                  {/* Offline, as Edit Recipe is: the edit view and Review it leads to can't save. */}
+                  <div class="control">
+                    <button
+                      type="button"
+                      disabled={!props.online}
+                      aria-describedby={props.online ? undefined : addThemReasonId}
+                      onClick={() => addIngredients(current())}
+                    >
+                      {t("recipe.addThem")}
+                    </button>
+                    <NeedsConnection id={addThemReasonId} online={props.online} />
+                  </div>
+                </Show>
+              </div>
+            </Show>
+            {/* Why a Draft has no Plan it, and where it is accepted; the overline names it a Draft already. */}
+            <Show when={current().draft}>
+              <div class="banner banner-plum banner-nowrap">
+                <p>{t("recipe.draft")}</p>
+                <button type="button" onClick={() => props.onReview(current().id)}>
+                  {t("recipe.reviewIt")}
+                </button>
+              </div>
+            </Show>
+            {/* None at all, no row: an empty one would double the gap under the Allergens. */}
             <Show when={recipeChips(current()).length + current().tags.length > 0}>
               <div class="chips">
                 <RecipeChips recipe={current()} />
@@ -456,17 +694,6 @@ function RecipeDetail(props: {
             </Show>
             <Show when={current().prepAhead}>
               {(note) => <p class="banner banner-plum">{t("recipe.prepAhead", { note: note() })}</p>}
-            </Show>
-            <Show
-              when={current().allergens.kind === "unknown"}
-              fallback={<p class="meta">{allergensText(current().allergens)}</p>}
-            >
-              <div class="banner banner-amber banner-nowrap">
-                <p>{allergensText(current().allergens)}</p>
-                <button type="button" onClick={() => props.onResolve()}>
-                  {t("recipe.resolveThem")}
-                </button>
-              </div>
             </Show>
             {/* A Draft is never planned: a person accepts it first. */}
             <Show when={!current().draft && weeks()}>
@@ -493,6 +720,8 @@ function RecipeDetail(props: {
                 recipe={current()}
                 weeks={weeks()}
                 weeksFailed={weeksFailed()}
+                onResolve={props.onResolve}
+                onAddIngredients={() => addIngredients(current())}
               />
             </Show>
 
@@ -545,34 +774,54 @@ function RecipeDetail(props: {
             </Show>
             <Show when={sourceText(current())}>{(text) => <p class="meta">{text()}</p>}</Show>
 
-            <div class="recipe-actions">
-              <button type="button" class="button-row" onClick={() => props.onEdit(current())}>
-                {t("recipe.edit")}
-              </button>
-              <Show when={current().photoKey}>
+            {/* Offline both are disabled under one line saying why: neither the form nor a photo could be saved. */}
+            <div class="control">
+              <div class="recipe-actions">
                 <button
                   type="button"
                   class="button-row"
-                  disabled={busy()}
-                  onClick={() => changePhoto(() => props.client.removePhoto(current().id))}
+                  disabled={!props.online}
+                  aria-describedby={props.online ? undefined : actionsReasonId}
+                  onClick={() => props.onEdit(current())}
                 >
-                  {t("recipe.photoRemove")}
+                  {t("recipe.edit")}
                 </button>
-              </Show>
-              <FilePicker
-                label={t("recipe.photoUpload")}
-                accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
-                disabled={busy()}
-                onPick={([file]) => {
-                  if (file) void changePhoto(() => props.client.uploadPhoto(current().id, file));
-                }}
-              />
+                {/* Remove photo is in the edit view, behind a confirm: one button from Edit, a slip lost it for good. */}
+                <FilePicker
+                  label={t("recipe.photoUpload")}
+                  accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+                  disabled={photo() === "uploading" || !props.online}
+                  describedBy={props.online ? undefined : actionsReasonId}
+                  onPick={([file]) => file && uploadPhoto(current().id, file)}
+                />
+                <p
+                  class={photo() === "failed" ? "photo-status photo-status-failed" : "photo-status meta"}
+                  role="status"
+                >
+                  {photoStatusText(photo())}
+                </p>
+              </div>
+              <NeedsConnection id={actionsReasonId} online={props.online} />
             </div>
           </article>
         )}
       </Show>
     </>
   );
+}
+
+/** What became of the last photo chosen on a Recipe's page; nothing before one is. */
+function photoStatusText(status: "uploading" | "saved" | "failed" | undefined): string {
+  if (status === "uploading") return t("recipe.photoUploading");
+  if (status === "saved") return t("recipe.photoSaved");
+  if (status === "failed") return t("recipe.photoFailed");
+  return "";
+}
+
+/** The Unresolved group of a Recipe's first Unresolved line, where Resolve Ingredients opens for it. */
+export function firstUnresolved(recipe: Pick<Recipe, "ingredients">): string | undefined {
+  const first = recipe.ingredients.find((ingredient) => ingredient.item === null);
+  return first && normaliseItemName(first.name);
 }
 
 /** The Item a line resolved to (its key until the Items load), or that it is Unresolved. */
@@ -582,6 +831,7 @@ export function resolutionText(ingredient: Ingredient, items: Map<ItemId, Item>)
 }
 
 function allergensText(allergens: RecipeAllergens): string {
+  if (noIngredients(allergens)) return t("recipe.allergensNoIngredients");
   if (allergens.kind === "unknown") {
     const count = String(allergens.unresolved);
     const unknown = t(allergens.unresolved === 1 ? "recipe.allergensUnknown" : "recipe.allergensUnknownMany", {

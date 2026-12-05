@@ -9,7 +9,7 @@ import {
   STORE_SECTIONS,
   type Suggestion,
 } from "@mise/domain";
-import { render, screen, within } from "@solidjs/testing-library";
+import { render, screen, waitFor, within } from "@solidjs/testing-library";
 import userEvent from "@testing-library/user-event";
 import { expect, onTestFinished, test } from "vitest";
 import { App } from "../src/App";
@@ -119,7 +119,7 @@ function fakeClient(waiting: { drafts?: Draft[]; flags?: ImportFlag[]; suggestio
   const calls: { name: string; input: unknown }[] = [];
   let drafts = waiting.drafts ?? [];
   let uploaded = 0;
-  const { client, notify } = createFakeClient(
+  const { client, notify, goOffline, goOnline } = createFakeClient(
     async (name: string, input: unknown) => {
       calls.push({ name, input });
       switch (name) {
@@ -171,7 +171,7 @@ function fakeClient(waiting: { drafts?: Draft[]; flags?: ImportFlag[]; suggestio
     },
     { uploadScreenshot: async () => `upload-${++uploaded}` },
   );
-  return { client, calls };
+  return { client, calls, goOffline, goOnline };
 }
 
 async function openReview(client: MiseClient) {
@@ -250,6 +250,45 @@ test("a Draft is edited in place, and stays to be accepted", async () => {
   expect(within(edited.closest("article") as HTMLElement).getByRole("button", { name: "Accept" })).toBeTruthy();
 });
 
+test("offline, a Draft's edit keeps what was typed, its Save Recipe disabled and saying why until the connection is back", async () => {
+  const fake = fakeClient({ drafts: [{ recipe: dal, duplicateOf: [] }] });
+  await openReview(fake.client);
+  const draft = await screen.findByRole("article", { name: "Grandma's dal" });
+  await userEvent.click(within(draft).getByRole("button", { name: "Edit" }));
+  await userEvent.selectOptions(within(draft).getByLabelText("Course"), "Side");
+  fake.goOffline();
+
+  const save = within(draft).getByRole("button", { name: "Save Recipe" }) as HTMLButtonElement;
+  await waitFor(() => expect(save.disabled).toBe(true));
+  expect(document.getElementById(save.getAttribute("aria-describedby") ?? "")?.textContent).toBe("Needs a connection.");
+
+  fake.goOnline();
+  await waitFor(() => expect(save.disabled).toBe(false));
+  expect(within(draft).getByLabelText("Course")).toHaveProperty("value", "side");
+});
+
+test("offline, a Draft's Accept, Edit and Discard are disabled, with one line under them saying why", async () => {
+  const fake = fakeClient({ drafts: [{ recipe: dal, duplicateOf: [] }] });
+  await openReview(fake.client);
+  const draft = await screen.findByRole("article", { name: "Grandma's dal" });
+  fake.goOffline();
+
+  const buttons = ["Accept", "Edit", "Discard"].map(
+    (name) => within(draft).getByRole("button", { name }) as HTMLButtonElement,
+  );
+  await waitFor(() => expect(buttons.map((button) => button.disabled)).toEqual([true, true, true]));
+  const reason = within(draft).getByText("Needs a connection.");
+  for (const button of buttons) {
+    expect(button.getAttribute("aria-describedby")).toBe(reason.id);
+    expect(button.compareDocumentPosition(reason)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  }
+
+  fake.goOnline();
+  await waitFor(() => expect(buttons.map((button) => button.disabled)).toEqual([false, false, false]));
+  expect(within(draft).queryByText("Needs a connection.")).toBeNull();
+  expect(buttons.map((button) => button.getAttribute("aria-describedby"))).toEqual([null, null, null]);
+});
+
 test("a Draft can be discarded, once confirmed in Mise's own sheet", async () => {
   const { client, calls } = fakeClient({ drafts: [{ recipe: dal, duplicateOf: [] }] });
   await openReview(client);
@@ -325,6 +364,43 @@ test("a link-only Draft shows its link as its domain, and its recipe's text is p
 
   expect(calls).toContainEqual({ name: "import_text", input: { text: "1 cup dates", draft: 11 } });
   expect(await screen.findByText("1 tsp mystery masala")).toBeTruthy();
+});
+
+test("offline, a link-only Draft's screenshots and Fill in the Draft are disabled, each saying why, and what was typed stays", async () => {
+  const linkOnly: Recipe = {
+    ...dal,
+    id: 11,
+    title: "Sticky toffee pudding",
+    ingredients: [],
+    steps: [],
+    notes: null,
+    source: {
+      kind: "url",
+      url: "https://recipes.example.com/sticky",
+      author: null,
+      importedAt: "2026-10-24T19:00:00.000Z",
+    },
+  };
+  const fake = fakeClient({ drafts: [{ recipe: linkOnly, duplicateOf: [] }] });
+  await openReview(fake.client);
+  const draft = await screen.findByRole("article", { name: "Sticky toffee pudding" });
+  const text = within(draft).getByLabelText("The recipe's text, for Sticky toffee pudding");
+  await userEvent.type(text, "1 cup dates");
+  fake.goOffline();
+
+  const screenshots = within(draft).getByLabelText("Choose screenshots of Sticky toffee pudding") as HTMLInputElement;
+  const fill = within(draft).getByRole("button", { name: "Fill in the Draft" }) as HTMLButtonElement;
+  await waitFor(() => expect([screenshots.disabled, fill.disabled]).toEqual([true, true]));
+  for (const control of [screenshots, fill])
+    expect(document.getElementById(String(control.getAttribute("aria-describedby")))?.textContent).toBe(
+      "Needs a connection.",
+    );
+  expect(text).toHaveProperty("value", "1 cup dates");
+
+  fake.goOnline();
+  await waitFor(() => expect([screenshots.disabled, fill.disabled]).toEqual([false, false]));
+  expect(screenshots.getAttribute("aria-describedby")).toBeNull();
+  expect(fill.getAttribute("aria-describedby")).toBeNull();
 });
 
 test("a TikTok or Instagram link-only Draft shows its link, and screenshots of its recipe fill it there", async () => {
