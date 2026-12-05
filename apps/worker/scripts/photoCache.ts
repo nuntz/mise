@@ -3,6 +3,7 @@
  * photo URL that names its key, and answers it again with no request, across views, reloads and a new
  * version of itself. iPhone Safari doesn't keep those `immutable` responses in its HTTP cache, so the
  * page's HTTP cache is off here, to stand in for it: with it on, Chromium would hide a broken worker.
+ * That covers the service worker's own fetches too: with its cache lookup deleted, the views count [1,2,3].
  * Runs the built app as `bun run screenshot` does (localApp.ts), on one Recipe with a photo, and
  * counts the requests that reach the worker.
  * Usage: bun run check:photo-cache (part of `bun run ci`). Needs Playwright's Chromium once:
@@ -31,13 +32,18 @@ const url = (path: string) => `http://${app.host}${path}`;
 const reached = (method: string, path: string) =>
   app.requests.filter((line) => line.startsWith(`${method} ${path}?`) || line.startsWith(`${method} ${path} `)).length;
 /**
- * `reached`, once wrangler has logged the requests just answered, which it does after each response:
- * waits up to 5 s for `expected` of them, then a moment more for any beyond, so a busy machine
- * neither misses one nor hides an extra.
+ * `reached`, once wrangler has logged every request answered so far. It logs each as it answers it, so
+ * a request of our own sent now and seen in the log marks the earlier ones as logged, however busy the
+ * machine: no fixed wait to miss one or hide an extra.
  */
-async function settled(method: string, path: string, expected: number) {
-  for (let waited = 0; reached(method, path) < expected && waited < 5000; waited += 50) await Bun.sleep(50);
-  await Bun.sleep(300);
+let marks = 0;
+async function settled(method: string, path: string) {
+  const mark = `/settled-${++marks}`;
+  await fetch(url(mark));
+  for (let waited = 0; !app.requests.some((line) => line.startsWith(`GET ${mark} `)); waited += 50) {
+    if (waited > 10_000) throw new Error(`wrangler never logged ${mark}`);
+    await Bun.sleep(50);
+  }
   return reached(method, path);
 }
 
@@ -72,7 +78,7 @@ try {
     // The household's GETs for the photo so far, after each view: the first fetches it, the rest don't.
     const gets: number[] = [];
     await openRecipe(page, id, photoKey);
-    gets.push(await settled("GET", path, 1));
+    gets.push(await settled("GET", path));
     // A missing cache fails here, and the views after still count their requests.
     const first = await kept(page, path).catch((error: Error) => error.message);
     expect(
@@ -81,10 +87,10 @@ try {
     );
     await page.goto(url("/"));
     await openRecipe(page, id, photoKey);
-    gets.push(await settled("GET", path, 1));
+    gets.push(await settled("GET", path));
     await page.reload();
     await openRecipe(page, id, photoKey);
-    gets.push(await settled("GET", path, 1));
+    gets.push(await settled("GET", path));
     expect(
       JSON.stringify(gets) === "[1,1,1]",
       `three views and a reload: only the first reached the household, the service worker answered the rest (${JSON.stringify(gets)})`,
@@ -98,6 +104,7 @@ try {
       const registration = await navigator.serviceWorker.register("/sw.js?next");
       const next = registration.installing;
       if (!next) return "no new worker installed";
+      // Not `controllerchange`: it fires as the worker starts activating, before `activate`'s cleanup ends.
       const done = new Promise((resolve) =>
         next.addEventListener("statechange", () => next.state === "activated" && resolve("activated")),
       );
@@ -109,7 +116,7 @@ try {
     await page.goto(url("/"));
     await openRecipe(page, id, photoKey);
     expect(
-      (await settled("GET", path, 1)) === 1,
+      (await settled("GET", path)) === 1,
       `after the new version: still one GET for the photo (${reached("GET", path)})`,
     );
 
@@ -123,7 +130,7 @@ try {
       { path, old: photoUrl(photoKey) },
     );
     expect(
-      replaced !== undefined && (await settled("PUT", path, 2)) === 2,
+      replaced !== undefined && (await settled("PUT", path)) === 2,
       "replacing the photo from the page reached the household",
     );
     if (replaced === undefined) throw new Error("The photo wasn't replaced");
@@ -147,7 +154,7 @@ try {
     await page.getByRole("button", { name: "Remove photo" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Remove photo" }).click();
     await page.getByRole("status").getByText("Photo removed.").waitFor();
-    expect((await settled("DELETE", path, 1)) === 1, "removing the photo reached the household");
+    expect((await settled("DELETE", path)) === 1, "removing the photo reached the household");
     // A photo URL the cache doesn't hold, for a Recipe with no photo now: its 404 drops what was kept.
     const missing = await page.evaluate(async (wrong) => (await fetch(wrong)).status, photoUrl("photos/none"));
     expect(
