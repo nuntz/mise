@@ -39,7 +39,7 @@ Building a spec's tickets at once in worktrees (`/implement-spec`): see `docs/ag
 
 ### Pi Durable
 
-Changing how the agent uses Pi's harness, its live state or reports, or upgrading Pi: see `docs/research/pi-durable-examples.md`.
+Changing how the agent uses Pi's harness, how a run ends (failure reasons, retries, the failed answer), its live state or reports, or upgrading Pi: see `docs/research/pi-durable-examples.md`.
 
 ### Domain docs
 
