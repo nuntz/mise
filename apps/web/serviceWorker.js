@@ -37,7 +37,10 @@ self.addEventListener("fetch", (event) => {
   const { request } = event;
   const url = new URL(request.url);
   if (request.method === "GET" && url.origin === self.location.origin && isPhoto(url)) {
-    event.respondWith(photo(event, url));
+    // Both handed over now, while the event is dispatched: a browser may refuse a later `waitUntil`.
+    const answer = photo(request, url);
+    event.respondWith(answer.then(({ response }) => response));
+    event.waitUntil(answer.then(({ kept }) => kept).catch(() => {}));
     return;
   }
   // The household's other routes (tools, uploading or removing a photo, a photo with no `v`, uploads)
@@ -67,25 +70,22 @@ function isPhoto(url) {
  * never changes (it names the current key) in place of the Recipe's earlier ones. A Recipe with no photo
  * any more (404) loses its kept ones. A failed fetch fails as it would without this worker, and so does
  * a cache that can't be read (storage full or turned off): the photo comes from the household as before.
+ * Returns the response, and `kept`, which settles once the cache is up to date.
  */
-async function photo(event, url) {
+async function photo(request, url) {
   const cache = await caches.open(PHOTOS).catch(() => undefined);
-  const kept = await cache?.match(event.request).catch(() => undefined);
-  if (kept) return kept;
-  const response = await fetch(event.request);
-  if (!cache) return response;
+  const hit = await cache?.match(request).catch(() => undefined);
+  if (hit) return { response: hit };
+  const response = await fetch(request);
   const immutable = response.headers.get("Cache-Control")?.includes("immutable");
-  if ((response.status === 200 && immutable) || response.status === 404) {
-    const copy = response.status === 200 ? response.clone() : undefined;
-    event.waitUntil(
-      (async () => {
-        const earlier = await cache.keys(url.pathname, { ignoreSearch: true });
-        await Promise.all(earlier.filter((key) => key.url !== url.href).map((key) => cache.delete(key)));
-        if (copy) await cache.put(event.request, copy);
-      })().catch(() => {}),
-    );
-  }
-  return response;
+  if (!cache || !((response.status === 200 && immutable) || response.status === 404)) return { response };
+  const copy = response.status === 200 ? response.clone() : undefined;
+  const kept = (async () => {
+    const earlier = await cache.keys(url.pathname, { ignoreSearch: true });
+    await Promise.all(earlier.filter((key) => key.url !== url.href).map((key) => cache.delete(key)));
+    if (copy) await cache.put(request, copy);
+  })().catch(() => {});
+  return { response, kept };
 }
 
 // A notification from the household (apps/worker/src/push.ts): `{ kind, title, body, url }`. One of a

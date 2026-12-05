@@ -15,7 +15,7 @@
  * A screen that fails is skipped in the variants after it, and the run ends listing every failure and
  * exiting 1.
  * Usage: [SCREENSHOT_PORT=<port>] bun run screenshot [--screens [--only <words>] [--variants <names>] | --check].
- * A worktree taking screens beside another sets its own SCREENSHOT_PORT, or each would shoot the other's app.
+ * A worktree taking screens beside another sets its own SCREENSHOT_PORT, or the second run fails on the taken port.
  * Needs Playwright's Chromium once: bunx playwright install chromium.
  */
 import { createHash } from "node:crypto";
