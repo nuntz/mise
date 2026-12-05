@@ -199,8 +199,9 @@ export type CaptureMessage = (message: string, context: { level: "error"; tags: 
 let replacement: CaptureMessage | undefined;
 
 /**
- * Catches the agent's failed model calls (`reportModelError`) with `capture` instead of sending them
- * to Sentry, for the Worker tests; `undefined` sends them to Sentry again.
+ * Catches the agent's failed model calls (`reportModelError`) and the scheduled runs that failed for
+ * good (`reportScheduleErrors`) with `capture` instead of sending them to Sentry, for the Worker
+ * tests; `undefined` sends them to Sentry again.
  */
 export function useCaptureMessage(capture: CaptureMessage | undefined): void {
   replacement = capture;
@@ -264,4 +265,22 @@ export function reportWakeErrors(capture: CaptureMessage = Sentry.captureMessage
   };
   subscribe("agents:lifecycle", lifecycle);
   return () => void unsubscribe("agents:lifecycle", lifecycle);
+}
+
+/**
+ * Reports a scheduled run that failed for good to Sentry, by its callback alone, never the error's
+ * text. agents ends a run there when its callback kept throwing through its retries, or (from 0.35)
+ * when its isolate went down three times, and drops it: every Household schedule runs once, so
+ * nothing else would show it is gone. Returns how to stop.
+ */
+export function reportScheduleErrors(capture?: CaptureMessage): () => void {
+  const schedule = (event: unknown) => {
+    const { type, payload } = event as { type?: unknown; payload?: { callback?: unknown } };
+    if (type !== "schedule:error") return;
+    const callback = typeof payload?.callback === "string" ? payload.callback : undefined;
+    const send = capture ?? replacement ?? (Sentry.captureMessage as CaptureMessage);
+    send("scheduled run failed", { level: "error", tags: definedTags({ "schedule.callback": callback }) });
+  };
+  subscribe("agents:schedule", schedule);
+  return () => void unsubscribe("agents:schedule", schedule);
 }

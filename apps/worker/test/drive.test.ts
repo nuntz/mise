@@ -10,10 +10,11 @@ import {
   type ToolResult,
 } from "@mise/domain";
 import { exportPKCS8, generateKeyPair, jwtVerify } from "jose";
-import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { SAMPLE_JPEG, utf8, zip } from "../../../fixtures/paprika";
 import { googleDrive, type ServiceAccountKey, useDrive } from "../src/drive";
 import { useLlm } from "../src/llm";
+import { useCaptureMessage } from "../src/observability";
 import { usePush, webPush } from "../src/push";
 import { newDevice, pretendPushService, subscriptionOf, vapidKey } from "./pushService";
 
@@ -533,5 +534,31 @@ describe("a Drive sync's notifications", () => {
         },
       ]),
     );
+  });
+});
+
+describe("a sync asked for that fails for good", () => {
+  afterEach(() => useCaptureMessage(undefined));
+
+  test("reaches Sentry once, by its callback, never by the error's text", async () => {
+    const captures: { message: string; context: unknown }[] = [];
+    useCaptureMessage((message, context) => captures.push({ message, context }));
+    const broken = async (): Promise<never> => {
+      throw new Error("Robin's recipe folder could not be read");
+    };
+    useDrive(() => ({ listDocs: broken, markdown: broken, zippedHtml: broken }));
+    const household = await newHousehold();
+
+    succeeded(await household.callTool("sync_drive_folder", {}));
+
+    // agents 0.35 ends a scheduled run that kept failing through its retries in `onJobError`, and drops it.
+    const failed = {
+      message: "scheduled run failed",
+      context: { level: "error", tags: { "schedule.callback": "askedDriveSync" } },
+    };
+    await vi.waitFor(() => expect(captures).toEqual([failed]), { timeout: 10_000 });
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(captures).toEqual([failed]);
+    expect(await household.listSchedules()).not.toContainEqual(expect.objectContaining({ callback: "askedDriveSync" }));
   });
 });

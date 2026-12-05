@@ -119,7 +119,14 @@ import { type Live, LiveError, openLive } from "./live";
 import { openLlm } from "./llm";
 import { countRows, meterQueries, queuedMs, rowAttributes } from "./metering";
 import { migrate } from "./migrations";
-import { piReports, reportModelError, reportWakeErrors, sentryOptions, sentryTelemetry } from "./observability";
+import {
+  piReports,
+  reportModelError,
+  reportScheduleErrors,
+  reportWakeErrors,
+  sentryOptions,
+  sentryTelemetry,
+} from "./observability";
 import { openPush, PushError } from "./push";
 import { removePushSubscription, subscriptionsFor } from "./pushDevices";
 import { photoInUse, photoKeyOf, readRecipe, setPhotoKey } from "./recipes";
@@ -154,8 +161,9 @@ const RESTORE_STATUS: Record<RestoreError["code"], number> = {
   not_empty: 409,
 };
 
-// Once per isolate: the channel is shared by every Household it runs.
+// Once per isolate: the channels are shared by every Household it runs.
 reportWakeErrors();
+reportScheduleErrors();
 
 /** The most keys one R2 delete takes. */
 const R2_DELETE_LIMIT = 1000;
