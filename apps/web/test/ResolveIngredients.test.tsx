@@ -348,7 +348,7 @@ test("a Suggestion of a new Item with no Allergens is accepted only once a perso
   // The model's "none" isn't a person's: amber, never the plain chip of an Item known to have none.
   expect(within(suggestion).getByText("No Allergens suggested").classList.contains("chip-amber")).toBe(true);
   expect(suggestion.textContent).toContain(
-    'To accept it, choose Edit and tick "Contains none of these" if that is right.',
+    "To accept it, choose Edit and tick “Contains none of these” if that is right.",
   );
   expect(within(suggestion).queryByRole("button", { name: "Accept" })).toBeNull();
   await user.click(within(suggestion).getByRole("button", { name: "Edit" }));
