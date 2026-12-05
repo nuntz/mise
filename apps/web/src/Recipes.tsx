@@ -563,6 +563,7 @@ function RecipeDetail(props: {
 
   // Where Ingredients are added: a Draft's on Review, where it is accepted; a Recipe's in its edit view.
   const addIngredients = (recipe: Recipe) => (recipe.draft ? props.onReview(recipe.id) : props.onEdit(recipe));
+  const addThemReasonId = createUniqueId();
   // Asked to go there, it goes with the Recipe as loaded now, not as kept on this device; once only. If
   // the load fails, the page stays, saying so, with its own Add them.
   let adding = props.addIngredients;
@@ -660,9 +661,18 @@ function RecipeDetail(props: {
                     </button>
                   }
                 >
-                  <button type="button" onClick={() => addIngredients(current())}>
-                    {t("recipe.addThem")}
-                  </button>
+                  {/* Offline, as Edit Recipe is: the edit view and Review it leads to can't save. */}
+                  <div class="control">
+                    <button
+                      type="button"
+                      disabled={!props.online}
+                      aria-describedby={props.online ? undefined : addThemReasonId}
+                      onClick={() => addIngredients(current())}
+                    >
+                      {t("recipe.addThem")}
+                    </button>
+                    <NeedsConnection id={addThemReasonId} online={props.online} />
+                  </div>
                 </Show>
               </div>
             </Show>

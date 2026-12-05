@@ -19,6 +19,7 @@ import {
   focusFirstMissing,
   outOfRange,
   servesRangeText,
+  unreadable,
 } from "./FieldMissing";
 import { createItems } from "./items";
 import { t } from "./messages";
@@ -135,13 +136,16 @@ export function RecipeForm(props: {
   // Set at the first Save: from then on, each needed field left empty, and each number out of range, says
   // so under it.
   const [checked, setChecked] = createSignal(false);
+  // A number field holding text that isn't a number reads "": it is out of range, not missing.
+  const [notANumber, setNotANumber] = createSignal({ serves: false, effort: false });
+  const readNumbers = () => setNotANumber({ serves: unreadable(servesField), effort: unreadable(effortField) });
   const missing = {
     title: () => checked() && draft().title.trim() === "",
-    serves: () => checked() && draft().baseServings.trim() === "",
+    serves: () => checked() && !notANumber().serves && draft().baseServings.trim() === "",
   };
   const outside = {
-    serves: () => checked() && outOfRange(draft().baseServings, RecipeFields.baseServings),
-    effort: () => checked() && outOfRange(draft().effortMinutes, RecipeFields.effortMinutes),
+    serves: () => checked() && (notANumber().serves || outOfRange(draft().baseServings, RecipeFields.baseServings)),
+    effort: () => checked() && (notANumber().effort || outOfRange(draft().effortMinutes, RecipeFields.effortMinutes)),
   };
   let titleField: HTMLInputElement | undefined;
   let servesField: HTMLInputElement | undefined;
@@ -150,6 +154,7 @@ export function RecipeForm(props: {
   const save = async (event: SubmitEvent) => {
     event.preventDefault();
     setChecked(true);
+    readNumbers();
     if (
       focusFirstMissing([
         [missing.title(), titleField],
@@ -202,7 +207,10 @@ export function RecipeForm(props: {
           aria-invalid={missing.serves() || outside.serves() || undefined}
           aria-describedby={describedBy(missing.serves() && hints.servesMissing, outside.serves() && hints.servesRange)}
           value={draft().baseServings}
-          onInput={(e) => update("baseServings", e.currentTarget.value)}
+          onInput={(e) => {
+            update("baseServings", e.currentTarget.value);
+            readNumbers();
+          }}
         />
       </label>
       <FieldMissing id={hints.servesMissing} when={missing.serves()}>
@@ -251,7 +259,10 @@ export function RecipeForm(props: {
           aria-invalid={outside.effort() || undefined}
           aria-describedby={describedBy(outside.effort() && hints.effortRange, hints.effort)}
           value={draft().effortMinutes}
-          onInput={(e) => update("effortMinutes", e.currentTarget.value)}
+          onInput={(e) => {
+            update("effortMinutes", e.currentTarget.value);
+            readNumbers();
+          }}
         />
       </label>
       <FieldMissing id={hints.effortRange} when={outside.effort()}>

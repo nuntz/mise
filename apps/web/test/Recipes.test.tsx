@@ -383,6 +383,21 @@ test("a Recipe with no Ingredients has Allergens unknown, never No Allergens, an
   expect(document.activeElement).toBe(title);
 });
 
+test("offline, a Recipe's Add them is disabled, saying why, as Edit Recipe is: where it leads can't save", async () => {
+  const fake = fakeClient([soup]);
+  await openRecipes(fake.client);
+  await userEvent.click(await screen.findByRole("button", { name: "Mystery soup" }));
+  const add = (await screen.findByRole("button", { name: "Add them" })) as HTMLButtonElement;
+  fake.goOffline();
+
+  await waitFor(() => expect(add.disabled).toBe(true));
+  expect(description(add)).toBe("Needs a connection.");
+
+  fake.goOnline();
+  await waitFor(() => expect(add.disabled).toBe(false));
+  expect(add.getAttribute("aria-describedby")).toBeNull();
+});
+
 test("a Draft's page says it's a Draft, and Review it opens Review at that Draft", async () => {
   const user = userEvent.setup();
   const scrolled = watchScrolling();
@@ -738,6 +753,28 @@ test("a Recipe saved with Serves or Time out of range says so under each, in Mis
   await waitFor(() => expect(calls.map((call) => call.name)).toContain("create_recipe"));
 });
 
+test("a Recipe saved with text that isn't a number in Serves or Time is refused as out of range, never saved as empty", async () => {
+  const user = userEvent.setup();
+  const { client, calls } = fakeClient([]);
+  await openRecipes(client);
+
+  await user.click(await screen.findByRole("button", { name: "New Recipe" }));
+  await user.type(screen.getByRole("textbox", { name: "Title" }), "Dal");
+  const serves = screen.getByRole("spinbutton", { name: "Serves" });
+  const time = screen.getByRole("spinbutton", { name: "Time (minutes)" });
+  holdNotANumber(serves);
+  holdNotANumber(time);
+  await user.click(screen.getByRole("button", { name: "Save Recipe" }));
+
+  // Not "Say how many it serves.": the field isn't empty, it holds what Mise can't read.
+  expect(description(serves)).toBe("Serves 1 to 100.");
+  expect(document.activeElement).toBe(serves);
+  expect(description(time)).toBe(
+    "0 to 1440 minutes, or leave it empty. From starting to eating. Leave empty if unknown.",
+  );
+  expect(calls.map((call) => call.name)).not.toContain("create_recipe");
+});
+
 test("a Ready-made saved with a needed field empty says so under each, with the focus moved to the first", async () => {
   const user = userEvent.setup();
   const { client, calls } = fakeClient([]);
@@ -794,6 +831,24 @@ test("a Ready-made saved with Serves or Hands-on time out of range says so under
   await user.clear(serves);
   await user.type(serves, "4");
   await user.click(screen.getByRole("button", { name: "Add dish" }));
+  expect(document.activeElement).toBe(time);
+  expect(calls.map((call) => call.name)).not.toContain("create_ready_made_recipe");
+});
+
+test("a Ready-made saved with text that isn't a number in Hands-on time is refused as out of range, never saved as empty", async () => {
+  const user = userEvent.setup();
+  const { client, calls } = fakeClient([]);
+  await openRecipes(client);
+
+  await user.click(await screen.findByRole("button", { name: "Add a Ready-made dish" }));
+  await user.type(screen.getByRole("textbox", { name: "Title" }), "Costco lasagna");
+  await user.type(screen.getByRole("textbox", { name: "Product" }), "Kirkland lasagna");
+  await user.click(screen.getByRole("checkbox", { name: "Contains none of these" }));
+  const time = screen.getByRole("spinbutton", { name: "Hands-on time (minutes)" });
+  holdNotANumber(time);
+  await user.click(screen.getByRole("button", { name: "Add dish" }));
+
+  expect(time.getAttribute("aria-invalid")).toBe("true");
   expect(document.activeElement).toBe(time);
   expect(calls.map((call) => call.name)).not.toContain("create_ready_made_recipe");
 });
@@ -1336,6 +1391,16 @@ test("a Recipe the Household no longer has says so, with no placeholder left loa
   expect(await screen.findByText("That Recipe no longer exists.")).toBeTruthy();
   expect(screen.queryByText("Loading the Recipe…")).toBeNull();
 });
+
+/**
+ * Makes a number field hold text that isn't a number, such as "1,5", as Firefox lets a person type: its
+ * value then reads "", as an empty one's does, and only its validity tells. jsdom can't type it.
+ */
+function holdNotANumber(field: HTMLElement) {
+  Object.defineProperty(field, "validity", { configurable: true, value: { badInput: true, valid: false } });
+  (field as HTMLInputElement).value = "";
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+}
 
 /** The text of what describes `field`, its hints and reasons, in order. */
 function description(field: HTMLElement): string {

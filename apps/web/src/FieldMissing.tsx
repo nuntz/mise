@@ -30,6 +30,15 @@ export function outOfRange(text: string, field: { safeParse: (value: unknown) =>
   return text.trim() !== "" && !field.safeParse(Number(text)).success;
 }
 
+/**
+ * Whether a number field holds text that isn't a number, such as "1,5". Its value then reads "", as an
+ * empty one's does, and with the forms `novalidate` the browser no longer refuses it, so a form refuses
+ * it as out of range rather than saving it as empty.
+ */
+export function unreadable(field: HTMLInputElement | undefined): boolean {
+  return field?.validity.badInput ?? false;
+}
+
 /** What Serves out of range says, with the domain's bounds. */
 export const servesRangeText = () => t("recipeForm.servesRange", rangeParams(BASE_SERVINGS_RANGE));
 /** What an Effort out of range says, with the domain's bounds: on a Ready-made, its hands-on time. */

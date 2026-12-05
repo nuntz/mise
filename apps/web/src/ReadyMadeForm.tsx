@@ -20,6 +20,7 @@ import {
   focusFirstMissing,
   outOfRange,
   servesRangeText,
+  unreadable,
 } from "./FieldMissing";
 import { createItems, itemNamed } from "./items";
 import { t } from "./messages";
@@ -59,15 +60,18 @@ export function ReadyMadeForm(props: {
   // Set at the first Save: from then on, each needed field left empty, and each number out of range, says
   // so under it. The Allergens are needed unless the product is an Item, whose own they are.
   const [checked, setChecked] = createSignal(false);
+  // A number field holding text that isn't a number reads "": it is out of range, not missing.
+  const [notANumber, setNotANumber] = createSignal({ serves: false, effort: false });
+  const readNumbers = () => setNotANumber({ serves: unreadable(servesField), effort: unreadable(effortField) });
   const missing = {
     title: () => checked() && title().trim() === "",
     product: () => checked() && product().trim() === "",
-    serves: () => checked() && servings().trim() === "",
+    serves: () => checked() && !notANumber().serves && servings().trim() === "",
     allergens: () => checked() && !known() && allergens().length === 0 && !none(),
   };
   const outside = {
-    serves: () => checked() && outOfRange(servings(), RecipeFields.baseServings),
-    effort: () => checked() && outOfRange(effortMinutes(), RecipeFields.effortMinutes),
+    serves: () => checked() && (notANumber().serves || outOfRange(servings(), RecipeFields.baseServings)),
+    effort: () => checked() && (notANumber().effort || outOfRange(effortMinutes(), RecipeFields.effortMinutes)),
   };
   const missingId = createUniqueId();
   const missingIds = {
@@ -87,6 +91,7 @@ export function ReadyMadeForm(props: {
   const save = async (event: SubmitEvent) => {
     event.preventDefault();
     setChecked(true);
+    readNumbers();
     if (
       focusFirstMissing([
         [missing.title(), titleField],
@@ -198,7 +203,10 @@ export function ReadyMadeForm(props: {
             outside.serves() && missingIds.servesRange,
           )}
           value={servings()}
-          onInput={(e) => setServings(e.currentTarget.value)}
+          onInput={(e) => {
+            setServings(e.currentTarget.value);
+            readNumbers();
+          }}
         />
       </label>
       <FieldMissing id={missingIds.serves} when={missing.serves()}>
@@ -250,7 +258,10 @@ export function ReadyMadeForm(props: {
           aria-invalid={outside.effort() || undefined}
           aria-describedby={describedBy(outside.effort() && missingIds.effortRange, effortHint)}
           value={effortMinutes()}
-          onInput={(e) => setEffortMinutes(e.currentTarget.value)}
+          onInput={(e) => {
+            setEffortMinutes(e.currentTarget.value);
+            readNumbers();
+          }}
         />
       </label>
       <FieldMissing id={missingIds.effortRange} when={outside.effort()}>

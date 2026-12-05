@@ -87,19 +87,33 @@ export function FormFoot(props: { children: JSX.Element }) {
   );
 }
 
+/**
+ * The feet shown on each holder, by property, with their heights: two forms can hold their feet on the
+ * page at once (two Drafts in edit on Review), so one leaving keeps another's height rather than none.
+ */
+const shownFeet = new WeakMap<HTMLElement, Map<string, Map<HTMLElement, number>>>();
+
 /** Keeps `foot`'s height on the element `holder` finds once it's mounted, as the property `name`, while it's shown. */
 function keepHeight(foot: HTMLElement, holder: () => HTMLElement | null, name: string) {
   onMount(() => {
     const target = holder();
     if (!target || typeof ResizeObserver === "undefined") return;
+    const byName = shownFeet.get(target) ?? new Map<string, Map<HTMLElement, number>>();
+    shownFeet.set(target, byName);
+    const shown = byName.get(name) ?? new Map<HTMLElement, number>();
+    byName.set(name, shown);
     const observer = new ResizeObserver(([entry]) => {
       const height = entry?.borderBoxSize?.[0]?.blockSize ?? foot.offsetHeight;
+      shown.set(foot, height);
       target.style.setProperty(name, `${height}px`);
     });
     observer.observe(foot);
     onCleanup(() => {
       observer.disconnect();
-      target.style.removeProperty(name);
+      shown.delete(foot);
+      const other = [...shown.values()].at(-1);
+      if (other === undefined) target.style.removeProperty(name);
+      else target.style.setProperty(name, `${other}px`);
     });
   });
 }
