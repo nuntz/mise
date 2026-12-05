@@ -57,8 +57,8 @@ or issue.
      already asks the question gets a comment, not a fix and not a new issue. Otherwise file one
      issue each, labelled `needs-triage`, with the screen and the options.
 5. For each fix, a test in the matching file under `apps/web/test` that asserts what a person sees or
-   can do, by role, name and text, never by class. A fix only layout shows (a width, a height, a
-   wrap) is a rule in `styles.test.ts`, since jsdom lays nothing out; say so in the report.
+   can do, found the way `CODING_STANDARDS.md` says a web test finds it. A fix only layout shows (a
+   width, a height, a wrap) is a rule in `styles.test.ts`, since jsdom lays nothing out; say so in the report.
 6. Done when `bun run ci:summary` and `bun run screenshot --check` are both clean. Any change under
    `apps/web/src` makes every screen stale, so retake the affected screens while fixing and every
    screen once at the end.

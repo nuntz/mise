@@ -8,6 +8,9 @@ means) are the comments above their rules in `apps/web/src/styles/app.css`, on t
 `apps/web/test/styles.test.ts` and the one-primary check in `apps/web/test/primaries.ts` enforce the
 mechanical part; review the rest against those comments.
 
+A web test finds what a person sees or can do by role, name and text, never by class: a class is
+how it looks, and a test that finds by it passes while the person's way to it is gone.
+
 ## A test fake keeps the real adapter's contract
 
 A fake does what the real adapter does, no more: same calls, same timing, same failures. A fake
@@ -36,6 +39,11 @@ stricter) refuses rows already stored, and then every read of the Household thro
 change comes with a migration that brings stored rows into line, or with a stated reason why no
 stored row can hold the refused value. `check:export` runs before each deploy as a backstop, not
 as the plan.
+
+The same holds for a value newly derived another way (ADR 0034 made a Recipe with no Ingredients
+Allergens unknown) and for the copies each device keeps to show offline (`apps/web/src/offline.ts`):
+a copy saved before the change is read into line there, or the change says why none can be out of
+line. Otherwise a device offline shows what the household no longer says.
 
 ## A refresh keeps what someone is typing
 
