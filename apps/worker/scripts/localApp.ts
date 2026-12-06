@@ -4,7 +4,7 @@
  * `bun run screenshot` and `bun run check:photo-cache` run it.
  */
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { HOUSEHOLD_AGENT } from "@mise/domain";
 import { AgentClient } from "agents/client";
 
@@ -15,59 +15,62 @@ export async function run(command: string[], cwd: string) {
   if ((await child.exited) !== 0) throw new Error(`${command.join(" ")} failed`);
 }
 
+/** Calls `onLine` with each line of `stream`, as it comes. */
+async function eachLine(stream: ReadableStream<Uint8Array>, onLine: (line: string) => void) {
+  let rest = "";
+  const decoder = new TextDecoder();
+  const reader = stream.getReader();
+  for (let read = await reader.read(); !read.done; read = await reader.read()) {
+    const lines = (rest + decoder.decode(read.value, { stream: true })).split("\n");
+    rest = lines.pop() ?? "";
+    for (const line of lines) onLine(line);
+  }
+  if (rest) onLine(rest);
+}
+
 /**
  * Passes `wrangler dev`'s errors on, less the one the screenshots' seed causes on purpose: the DNS
  * failure of the link it imports from a host that never resolves, and the stack line under it. Any
  * later one shows.
  */
-async function passOnErrors(stderr: ReadableStream<Uint8Array>) {
+function passOnErrors(): (line: string) => void {
   let expected = true;
   let underIt = false;
-  let rest = "";
-  const decoder = new TextDecoder();
-  const reader = stderr.getReader();
-  for (let read = await reader.read(); !read.done; read = await reader.read()) {
-    const lines = (rest + decoder.decode(read.value, { stream: true })).split("\n");
-    rest = lines.pop() ?? "";
-    for (const line of lines) {
-      if (expected && line.includes("failed to lookup address information")) {
-        [expected, underIt] = [false, true];
-        continue;
-      }
-      // workerd puts a blank line between the error and its stack.
-      if (underIt && (line.trim() === "" || line.trimStart().startsWith("stack:"))) continue;
-      underIt = false;
-      process.stderr.write(`${line}\n`);
+  return (line) => {
+    if (expected && line.includes("failed to lookup address information")) {
+      [expected, underIt] = [false, true];
+      return;
     }
-  }
-  if (rest) process.stderr.write(rest);
+    // workerd puts a blank line between the error and its stack.
+    if (underIt && (line.trim() === "" || line.trimStart().startsWith("stack:"))) return;
+    underIt = false;
+    process.stderr.write(`${line}\n`);
+  };
 }
 
 /**
  * Keeps each request line wrangler logs (`GET /path?query 200 OK (3ms)`) in `requests`, and calls
  * `onReady` when it says it is serving.
  */
-async function keepRequests(stdout: ReadableStream<Uint8Array>, requests: string[], onReady: () => void) {
-  let rest = "";
-  const decoder = new TextDecoder();
-  const reader = stdout.getReader();
-  for (let read = await reader.read(); !read.done; read = await reader.read()) {
-    const lines = (rest + decoder.decode(read.value, { stream: true })).split("\n");
-    rest = lines.pop() ?? "";
-    for (const line of lines) {
-      // Wrangler colours its log, and prefixes it with its level.
-      if (Bun.stripANSI(line).includes("Ready on http://")) onReady();
-      const request = Bun.stripANSI(line).match(/\b(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS) \/\S*.*/);
-      if (request) requests.push(request[0]);
-    }
-  }
+function keepRequests(requests: string[], onReady: () => void): (line: string) => void {
+  return (line) => {
+    // Wrangler colours its log, and prefixes it with its level.
+    if (Bun.stripANSI(line).includes("Ready on http://")) onReady();
+    const request = Bun.stripANSI(line).match(/\b(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS) \/\S*.*/);
+    if (request) requests.push(request[0]);
+  };
 }
 
 export type LocalApp = {
   host: string;
   /** Every request that reached the worker so far, as wrangler logs it: `GET /path?query 200 OK (3ms)`. */
   requests: string[];
-  /** Stops wrangler and deletes its store. */
+  /**
+   * The file that keeps everything wrangler prints, each line after the time it came (ISO, UTC), beside
+   * the store. It stays after `stop`, to explain a failure.
+   */
+  log: string;
+  /** Stops wrangler and deletes its store, not its log. */
   stop(): Promise<void>;
 };
 
@@ -83,16 +86,32 @@ function freePorts(count: number): number[] {
   return ports as number[];
 }
 
+/** Builds the PWA into apps/web/dist. */
+export async function buildWeb() {
+  await run(["bun", "run", "--filter", "@mise/web", "build"], repo);
+}
+
+/**
+ * Where the stores, wrangler's logs and other throwaway files go: on disk unless TMPDIR is set, as in
+ * `ci:summary`, since a RAM-disk /tmp fills when several worktrees take screens at once.
+ */
+export async function scratch(): Promise<string> {
+  const tmp = process.env.TMPDIR || join(repo, "node_modules", ".cache", "tmp");
+  await mkdir(tmp, { recursive: true });
+  return tmp;
+}
+
 /**
  * Builds the PWA and serves it from a fresh store on `port`, with the inspector a thousand above, so
  * worktrees can each run one; with no port, on free ones, trying others when one is taken meanwhile.
- * The caller is signed in as cook@example.com.
+ * With `assets`, serves that directory, a build made already, in place of apps/web/dist, and builds
+ * nothing. The caller is signed in as cook@example.com.
  */
-export async function startLocalApp(port?: number): Promise<LocalApp> {
-  await run(["bun", "run", "--filter", "@mise/web", "build"], repo);
+export async function startLocalApp(port?: number, { assets }: { assets?: string } = {}): Promise<LocalApp> {
+  if (assets === undefined) await buildWeb();
   for (let attempt = 1; ; attempt++) {
     const [appPort, inspectorPort] = port === undefined ? freePorts(2) : [port, port + 1000];
-    const app = await serve(appPort ?? 0, inspectorPort ?? 0);
+    const app = await serve(appPort ?? 0, inspectorPort ?? 0, assets);
     if (app !== "exited") return app;
     // Most likely the port was taken; its errors are above.
     if (port !== undefined || attempt === 3)
@@ -104,13 +123,12 @@ export async function startLocalApp(port?: number): Promise<LocalApp> {
  * Runs `wrangler dev` on the ports, from a fresh store. Waits for its own word that it is serving, not
  * for an answer on the port, which another worktree's app may give.
  */
-async function serve(appPort: number, inspectorPort: number): Promise<LocalApp | "exited"> {
+async function serve(appPort: number, inspectorPort: number, assets?: string): Promise<LocalApp | "exited"> {
   const host = `localhost:${appPort}`;
-  // The store and wrangler's temporary files go on disk unless TMPDIR is set, as in `ci:summary`: a
-  // RAM-disk /tmp fills when several worktrees take screens at once.
-  const tmp = process.env.TMPDIR || join(repo, "node_modules", ".cache", "tmp");
-  await mkdir(tmp, { recursive: true });
+  // Wrangler's temporary files go there too.
+  const tmp = await scratch();
   const store = await mkdtemp(join(tmp, "mise-local-"));
+  const log = `${store}.log`;
   const worker = Bun.spawn(
     [
       "bunx",
@@ -124,16 +142,36 @@ async function serve(appPort: number, inspectorPort: number): Promise<LocalApp |
       store,
       "--var",
       "DEV_CALLER_EMAIL:cook@example.com",
+      // The rest of wrangler.jsonc's `assets` (binding, routes) still holds.
+      ...(assets === undefined ? [] : ["--assets", resolve(assets)]),
     ],
     { cwd: join(import.meta.dir, ".."), env: { ...process.env, TMPDIR: tmp }, stdout: "pipe", stderr: "pipe" },
   );
   const requests: string[] = [];
   const ready = Promise.withResolvers<"ready">();
-  void passOnErrors(worker.stderr);
-  void keepRequests(worker.stdout, requests, () => ready.resolve("ready"));
+  const writer = Bun.file(log).writer();
+  const logged = (onLine: (line: string) => void) => (line: string) => {
+    writer.write(`${new Date().toISOString()} ${Bun.stripANSI(line)}\n`);
+    onLine(line);
+  };
+  const reading = Promise.all([
+    eachLine(worker.stderr, logged(passOnErrors())),
+    eachLine(worker.stdout, logged(keepRequests(requests, () => ready.resolve("ready")))),
+  ]);
   const stop = async () => {
     worker.kill();
     await worker.exited;
+    // Its output ends with it; a process it left holding the pipes mustn't hold the check up.
+    let timer: Timer | undefined;
+    await Promise.race([
+      reading.catch(() => {}),
+      new Promise((resolve) => {
+        timer = setTimeout(resolve, 5_000);
+      }),
+    ]);
+    // Or the process waits out the timer before it can end.
+    clearTimeout(timer);
+    await writer.end();
     await rm(store, { recursive: true, force: true });
   };
   let timer: Timer | undefined;
@@ -154,7 +192,7 @@ async function serve(appPort: number, inspectorPort: number): Promise<LocalApp |
   // Serving, and the built files with it.
   for (let attempt = 0; attempt < 60; attempt++) {
     try {
-      if ((await fetch(`http://${host}/`)).ok) return { host, requests, stop };
+      if ((await fetch(`http://${host}/`)).ok) return { host, requests, log, stop };
     } catch {}
     await Bun.sleep(500);
   }

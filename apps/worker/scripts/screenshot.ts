@@ -2014,3 +2014,5 @@ if (failures.length > 0) {
   for (const failure of failures) console.error(`  ${failure}`);
   process.exit(1);
 }
+// wrangler's log (localApp.ts), kept only when something went wrong.
+await rm(app.log, { force: true });

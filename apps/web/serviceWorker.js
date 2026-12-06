@@ -41,7 +41,12 @@ self.addEventListener("fetch", (event) => {
     // Both handed over now, while the event is dispatched: a browser may refuse a later `waitUntil`.
     const answer = photo(request, url);
     event.respondWith(answer.then(({ response }) => response));
-    event.waitUntil(answer.then(({ kept }) => kept).catch(() => {}));
+    event.waitUntil(
+      answer
+        .then(({ kept }) => kept)
+        .catch(() => {})
+        .then(() => photoSettled(event.clientId, url.href)),
+    );
     return;
   }
   // The household's other routes (tools, uploading or removing a photo, a photo with no `v`, uploads)
@@ -87,6 +92,18 @@ async function photo(request, url) {
     if (copy) await cache.put(request, copy);
   })().catch(() => {});
   return { response, kept };
+}
+
+/**
+ * Tells the page that asked for the photo at `href` that the cache is up to date with that request,
+ * as `{ kind: "photo-settled", url }`. The app doesn't listen: `check:photo-cache` does, to read the
+ * cache only once nothing more can change it (CODING_STANDARDS.md, "A check waits for what it reads").
+ */
+async function photoSettled(clientId, href) {
+  try {
+    const client = clientId ? await self.clients.get(clientId) : undefined;
+    client?.postMessage({ kind: "photo-settled", url: href });
+  } catch {}
 }
 
 // A notification from the household (apps/worker/src/push.ts): `{ kind, title, body, url }`. One of a
