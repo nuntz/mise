@@ -12,7 +12,19 @@ import {
   type RecipeSummary,
   type Recurrence,
 } from "@mise/domain";
-import { createEffect, createSignal, createUniqueId, For, Match, on, onCleanup, onMount, Show, Switch } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  createUniqueId,
+  For,
+  Match,
+  on,
+  onCleanup,
+  onMount,
+  Show,
+  Switch,
+} from "solid-js";
 import { createConfirm } from "./ConfirmSheet";
 import type { MiseClient } from "./client";
 import { errorText } from "./errors";
@@ -59,28 +71,32 @@ export function RecipesPage(props: {
   const [view, setView] = createSignal<View>(
     props.open ? { kind: "recipe", id: props.open, addIngredients: props.addIngredients } : { kind: "list" },
   );
+  // Where the list was scrolled when a Recipe or form took its place, for coming back to.
+  let listScroll = 0;
+  // To a Recipe or form, keeping where the list was scrolled when it's the list that's left.
+  const go = (to: View) => {
+    if (view().kind === "list") listScroll = window.scrollY;
+    setView(to);
+  };
   createEffect(() => {
     const shown = view();
     props.onRecipeShown?.(shown.kind === "recipe" ? shown.id : undefined);
   });
   // Left for another screen, it shows none: coming back must not name the last one before it says.
   onCleanup(() => props.onRecipeShown?.(undefined));
-  const list = () => setView({ kind: "list" });
-  const show = (recipe: { id: RecipeId }) => setView({ kind: "recipe", id: recipe.id });
+  const list = () => {
+    setView({ kind: "list" });
+    window.scrollTo?.({ top: listScroll });
+  };
+  const show = (recipe: { id: RecipeId }) => go({ kind: "recipe", id: recipe.id });
+  // The list, from the first time it shows: a Recipe opened straight away loads none until All Recipes.
+  const listed = createMemo((was: boolean) => was || view().kind === "list", false);
+  // Gone from the kept list at once, before it loads again.
+  const [deleted, setDeleted] = createSignal<ReadonlySet<RecipeId>>(new Set());
 
   return (
     <section class="screen">
       <Switch>
-        <Match when={view().kind === "list"}>
-          <RecipeList
-            client={props.client}
-            online={props.online}
-            onOpen={show}
-            onNew={() => setView({ kind: "new" })}
-            onNewReadyMade={() => setView({ kind: "readyMade" })}
-            onImport={props.onImport}
-          />
-        </Match>
         <Match when={view().kind === "readyMade"}>
           <BackLink onBack={list} />
           <h1>{t("recipes.newReadyMade")}</h1>
@@ -98,7 +114,10 @@ export function RecipesPage(props: {
               online={props.online}
               recipe={edit().recipe}
               onSaved={show}
-              onDeleted={list}
+              onDeleted={() => {
+                setDeleted((gone) => new Set(gone).add(edit().recipe.id));
+                list();
+              }}
             />
           )}
         </Match>
@@ -115,11 +134,27 @@ export function RecipesPage(props: {
               onResolve={props.onResolve}
               onReview={props.onReview}
               onWeek={props.onWeek}
-              onEdit={(recipe) => setView({ kind: "edit", recipe })}
+              onEdit={(recipe) => go({ kind: "edit", recipe })}
             />
           )}
         </Match>
       </Switch>
+      {/* Hidden, not left, while a Recipe or form shows: All Recipes comes back to the list as it was, its
+          search and Recipes with it, and to where it was scrolled. */}
+      <Show when={listed()}>
+        <div class="screen" hidden={view().kind !== "list"}>
+          <RecipeList
+            client={props.client}
+            online={props.online}
+            shown={view().kind === "list"}
+            deleted={deleted()}
+            onOpen={show}
+            onNew={() => go({ kind: "new" })}
+            onNewReadyMade={() => go({ kind: "readyMade" })}
+            onImport={props.onImport}
+          />
+        </div>
+      </Show>
     </section>
   );
 }
@@ -141,6 +176,10 @@ function narrow<K extends View["kind"]>(view: View, kind: K): Extract<View, { ki
 function RecipeList(props: {
   client: MiseClient;
   online: boolean;
+  /** False while a Recipe or form shows in its place: what changes meanwhile loads once it shows again. */
+  shown: boolean;
+  /** Recipes deleted since it loaded, left out before it loads again. */
+  deleted: ReadonlySet<RecipeId>;
   onOpen: (recipe: { id: RecipeId }) => void;
   onNew: () => void;
   onNewReadyMade: () => void;
@@ -150,6 +189,8 @@ function RecipeList(props: {
   const [recipes, setRecipes] = createSignal<RecipeSummary[]>();
   const [failed, setFailed] = createSignal(false);
   const addReasonId = createUniqueId();
+  // Whether the Recipes changed while hidden, so showing again loads them.
+  let missed = false;
 
   const refetch = keepFresh(
     props.client,
@@ -160,8 +201,26 @@ function RecipeList(props: {
       if (result.ok) setRecipes(result.value);
     },
     () => setFailed(true),
+    {
+      wanted: () => {
+        if (props.shown) return true;
+        missed = true;
+        return false;
+      },
+    },
   );
   createEffect(on(query, refetch, { defer: true }));
+  createEffect(
+    on(
+      () => props.shown,
+      (shown) => {
+        if (!shown || !missed) return;
+        missed = false;
+        void refetch();
+      },
+      { defer: true },
+    ),
+  );
 
   let search!: HTMLInputElement;
   // The button goes with the list it cleared, so the focus goes back to the search, ready for another.
@@ -230,7 +289,7 @@ function RecipeList(props: {
       </Show>
       {/* Offline nothing loads, so no placeholder waits for it: the gap says why instead. */}
       <Show
-        when={recipes()}
+        when={recipes()?.filter((recipe) => !props.deleted.has(recipe.id))}
         fallback={
           <Show when={props.online} fallback={<p class="empty">{t("recipes.notSaved")}</p>}>
             <Show when={!failed()}>

@@ -10,6 +10,9 @@ window.scrollTo = () => {};
 // A failed query says what it looked for, then the start of the page (DEBUG_PRINT_LIMIT, in the Vitest
 // config); getByRole's list of every role on the page is cut as short.
 configure({
+  // Text queries read the page as a person sees it, as role queries already do: not what a screen keeps
+  // hidden for coming back to, such as the Recipes list while a Recipe shows.
+  defaultIgnore: "script, style, [hidden], [hidden] *",
   getElementError: (message, container) => {
     const said = message && message.length > 1500 ? `${message.slice(0, 1500)}\n...` : message;
     const error = new Error([said, prettyDOM(container)].filter(Boolean).join("\n\n"));
