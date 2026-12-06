@@ -71,16 +71,13 @@ try {
     await cdp.send("Network.enable");
     await cdp.send("Network.setCacheDisabled", { cacheDisabled: true });
     await page.goto(url("/"));
-    await page.evaluate(async () => {
-      await navigator.serviceWorker.ready;
-      while (!navigator.serviceWorker.controller) await new Promise((resolve) => setTimeout(resolve, 50));
-    });
+    await workerSettled(page);
     // The household's GETs for the photo so far, after each view: the first fetches it, the rest don't.
     const gets: number[] = [];
     await openRecipe(page, id, photoKey);
     gets.push(await settled("GET", path));
     // A missing cache fails here, and the views after still count their requests.
-    const first = await kept(page, path).catch((error: Error) => error.message);
+    const first = await keptWhen(page, path, (urls) => urls.length === 1).catch((error: Error) => error.message);
     expect(
       Array.isArray(first) && first.length === 1,
       `the first view kept the photo in the service worker's ${PHOTOS} cache (${JSON.stringify(first)})`,
@@ -114,6 +111,10 @@ try {
     });
     expect(activated === "activated", `a new version of the service worker activated (${activated})`);
     await page.goto(url("/"));
+    // The page registers `/sw.js` as it loads, which isn't `?next`: to the browser that's one more new
+    // version. Left to install as the steps below run, it took over mid-navigation in about one run in
+    // twenty and the page's script never arrived, so `goto` waited out its timeout.
+    await workerSettled(page);
     await openRecipe(page, id, photoKey);
     expect(
       (await settled("GET", path)) === 1,
@@ -135,7 +136,11 @@ try {
     );
     if (replaced === undefined) throw new Error("The photo wasn't replaced");
     await openRecipe(page, id, replaced);
-    const afterReplacing = await kept(page, path);
+    const afterReplacing = await keptWhen(
+      page,
+      path,
+      (urls) => JSON.stringify(urls) === JSON.stringify([photoUrl(replaced)]),
+    );
     expect(
       JSON.stringify(afterReplacing) === JSON.stringify([photoUrl(replaced)]),
       `the photo cache holds only the new photo (${JSON.stringify(afterReplacing)})`,
@@ -158,7 +163,7 @@ try {
     // A photo URL the cache doesn't hold, for a Recipe with no photo now: its 404 drops what was kept.
     const missing = await page.evaluate(async (wrong) => (await fetch(wrong)).status, photoUrl("photos/none"));
     expect(
-      missing === 404 && (await kept(page, path)).length === 0,
+      missing === 404 && (await keptWhen(page, path, (urls) => urls.length === 0)).length === 0,
       "a 404 for the Recipe's photo dropped its entries",
     );
     await page.getByRole("button", { name: "Delete Recipe" }).click();
@@ -194,6 +199,57 @@ async function openRecipe(page: Page, id: number, key: string) {
       ),
     src,
   );
+}
+
+/**
+ * Waits until the worker the app registers as it loads (`/sw.js`, main.tsx) is the active one,
+ * activated and in control of the page, with no other installing or waiting. Registers nothing itself,
+ * so an app that stops registering, or an install that fails, throws after 10 s with what it saw.
+ */
+async function workerSettled(page: Page) {
+  const state = await page.evaluate(async () => {
+    const name = (worker: ServiceWorker | null | undefined) =>
+      worker ? `${new URL(worker.scriptURL).pathname}${new URL(worker.scriptURL).search} ${worker.state}` : "none";
+    let seen = "no registration";
+    for (const deadline = Date.now() + 10_000; Date.now() < deadline; ) {
+      const registration = await navigator.serviceWorker.getRegistration();
+      if (registration) {
+        const { installing, waiting, active } = registration;
+        const controller = navigator.serviceWorker.controller;
+        if (
+          !installing &&
+          !waiting &&
+          active?.state === "activated" &&
+          new URL(active.scriptURL).pathname + new URL(active.scriptURL).search === "/sw.js" &&
+          controller?.scriptURL === active.scriptURL
+        )
+          return "settled";
+        seen = `installing ${name(installing)}, waiting ${name(waiting)}, active ${name(active)}, controller ${name(controller)}`;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    return seen;
+  });
+  if (state !== "settled") throw new Error(`The app's service worker never settled: ${state}`);
+}
+
+/**
+ * `kept`, once it satisfies `done`: the service worker answers a photo before it updates its cache (in
+ * `waitUntil`), so a read straight after the answer can come too soon. Gives up after 5 s and returns
+ * what it read last, or throws what reading last threw.
+ */
+async function keptWhen(page: Page, path: string, done: (urls: string[]) => boolean): Promise<string[]> {
+  for (const deadline = Date.now() + 5_000; ; ) {
+    const read = await kept(page, path).then(
+      (urls) => ({ urls }),
+      (error: Error) => ({ error }),
+    );
+    if (("urls" in read && done(read.urls)) || Date.now() >= deadline) {
+      if ("error" in read) throw read.error;
+      return read.urls;
+    }
+    await Bun.sleep(50);
+  }
 }
 
 /**
