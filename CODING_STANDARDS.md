@@ -41,6 +41,17 @@ opened an empty one, so "a 404 dropped its entries" passed on nothing. Review ta
 assertion names (deletes the line it checks, renames what it reads) and names the line that goes red,
 or asks for it to be sharpened.
 
+## A check waits for what it reads
+
+A line that reads state another process writes (a service worker's cache or registration, wrangler's
+log) waits for that state itself: it polls for what it expects, with a deadline, or for a marker sent
+after it, as `check:photo-cache`'s `settled` does. A wait on a stand-in (an answer arriving,
+`controller` being set, a fixed sleep) passes on a fast machine and fails on CI's: a worker answers a
+photo before its `waitUntil` writes the cache, and `controller` is set before activation ends. A check
+also leaves behind nothing the app treats as a change: in #272 its `?next` registration made the app's
+own `register("/sw.js")` one more new version, which took over mid-navigation in 1 run in 20. Review
+asks of each wait what it stands for, and whether the line after it can run before that is true.
+
 ## Tightening a parser is a change to stored data
 
 A parser that newly refuses a value (a field made required, an enum narrowed, a format made
