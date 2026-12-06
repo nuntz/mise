@@ -224,6 +224,54 @@ test("the Recipes are listed, and searching narrows them", async () => {
   expect(calls.filter((call) => call.name === "search_recipes").at(-1)?.input).toEqual({ query: "ric" });
 });
 
+test("All Recipes goes back to the list as it was left: its search and Recipes, not loaded again", async () => {
+  const user = userEvent.setup();
+  const { client, calls } = fakeClient([toast, rice]);
+  await openRecipes(client);
+  await user.type(await screen.findByRole("searchbox", { name: "Search Recipes" }), "ric");
+  await waitForGone(() => screen.queryByRole("button", { name: "Toast" }));
+  const searches = calls.filter((call) => call.name === "search_recipes").length;
+
+  await user.click(screen.getByRole("button", { name: "Rice" }));
+  await screen.findByRole("heading", { name: "Rice" });
+  await user.click(screen.getByRole("button", { name: "All Recipes" }));
+
+  expect((screen.getByRole("searchbox", { name: "Search Recipes" }) as HTMLInputElement).value).toBe("ric");
+  expect(screen.getByRole("button", { name: "Rice" })).toBeTruthy();
+  expect(calls.filter((call) => call.name === "search_recipes")).toHaveLength(searches);
+});
+
+test("All Recipes goes back to where the list was scrolled, wherever the Recipe and its edit view were left", async () => {
+  const user = userEvent.setup();
+  // The browser's word on the page's scroll, since the test's page lays nothing out.
+  let scrollY = 0;
+  const scrolledTo: unknown[] = [];
+  const original = Object.getOwnPropertyDescriptor(window, "scrollY");
+  const scrollTo = window.scrollTo;
+  onTestFinished(() => {
+    if (original) Object.defineProperty(window, "scrollY", original);
+    window.scrollTo = scrollTo;
+  });
+  Object.defineProperty(window, "scrollY", { configurable: true, get: () => scrollY });
+  window.scrollTo = ((options: ScrollToOptions) => {
+    scrolledTo.push(options.top);
+    scrollY = options.top ?? scrollY;
+  }) as typeof window.scrollTo;
+  await openRecipes(fakeClient([toast, rice]).client);
+
+  scrollY = 1200;
+  await user.click(await screen.findByRole("button", { name: "Rice" }));
+  await screen.findByRole("heading", { name: "Rice" });
+  scrollY = 300;
+  // The edit view's All Recipes goes back to the Recipe; the Recipe's, to the list.
+  await user.click(screen.getByRole("button", { name: "Edit Recipe" }));
+  await user.click(await screen.findByRole("button", { name: "All Recipes" }));
+  await screen.findByRole("heading", { name: "Rice" });
+  await user.click(screen.getByRole("button", { name: "All Recipes" }));
+
+  expect(scrolledTo.at(-1)).toBe(1200);
+});
+
 test("the two ways to add a Recipe come before the search, and the Recipes follow the search directly", async () => {
   const { client } = fakeClient([toast, rice]);
   await openRecipes(client);

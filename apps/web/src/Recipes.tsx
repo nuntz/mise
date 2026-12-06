@@ -59,28 +59,28 @@ export function RecipesPage(props: {
   const [view, setView] = createSignal<View>(
     props.open ? { kind: "recipe", id: props.open, addIngredients: props.addIngredients } : { kind: "list" },
   );
+  // Where the list was scrolled when a Recipe or form took its place, for coming back to.
+  let listScroll = 0;
+  // To a Recipe or form, keeping where the list was scrolled when it's the list that's left.
+  const go = (to: View) => {
+    if (view().kind === "list") listScroll = window.scrollY;
+    setView(to);
+  };
   createEffect(() => {
     const shown = view();
     props.onRecipeShown?.(shown.kind === "recipe" ? shown.id : undefined);
   });
   // Left for another screen, it shows none: coming back must not name the last one before it says.
   onCleanup(() => props.onRecipeShown?.(undefined));
-  const list = () => setView({ kind: "list" });
-  const show = (recipe: { id: RecipeId }) => setView({ kind: "recipe", id: recipe.id });
+  const list = () => {
+    setView({ kind: "list" });
+    window.scrollTo?.({ top: listScroll });
+  };
+  const show = (recipe: { id: RecipeId }) => go({ kind: "recipe", id: recipe.id });
 
   return (
     <section class="screen">
       <Switch>
-        <Match when={view().kind === "list"}>
-          <RecipeList
-            client={props.client}
-            online={props.online}
-            onOpen={show}
-            onNew={() => setView({ kind: "new" })}
-            onNewReadyMade={() => setView({ kind: "readyMade" })}
-            onImport={props.onImport}
-          />
-        </Match>
         <Match when={view().kind === "readyMade"}>
           <BackLink onBack={list} />
           <h1>{t("recipes.newReadyMade")}</h1>
@@ -115,11 +115,23 @@ export function RecipesPage(props: {
               onResolve={props.onResolve}
               onReview={props.onReview}
               onWeek={props.onWeek}
-              onEdit={(recipe) => setView({ kind: "edit", recipe })}
+              onEdit={(recipe) => go({ kind: "edit", recipe })}
             />
           )}
         </Match>
       </Switch>
+      {/* Hidden, not left, while a Recipe or form shows: All Recipes comes back to the list as it was, its
+          search and Recipes with it, and to where it was scrolled. */}
+      <div class="screen" hidden={view().kind !== "list"}>
+        <RecipeList
+          client={props.client}
+          online={props.online}
+          onOpen={show}
+          onNew={() => go({ kind: "new" })}
+          onNewReadyMade={() => go({ kind: "readyMade" })}
+          onImport={props.onImport}
+        />
+      </div>
     </section>
   );
 }

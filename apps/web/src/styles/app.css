@@ -557,6 +557,11 @@ details[open] > summary::after {
   gap: var(--space-4);
 }
 
+/* A screen kept for coming back to, such as the Recipes list while a Recipe shows. */
+.screen[hidden] {
+  display: none;
+}
+
 /* The rhythm: space-2 from a heading to its body, space-4 between blocks and space-6 between
  * sections, so a button never runs into the next heading. Sections and articles the screens don't lay
  * out themselves take it. */
