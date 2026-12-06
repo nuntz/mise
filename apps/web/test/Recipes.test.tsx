@@ -206,7 +206,7 @@ function fakeClient(
       },
     },
   );
-  return { client, calls, photos, release, goOffline, goOnline };
+  return { client, calls, photos, release, notify, goOffline, goOnline };
 }
 
 test("the Recipes are listed, and searching narrows them", async () => {
@@ -270,6 +270,56 @@ test("All Recipes goes back to where the list was scrolled, wherever the Recipe 
   await user.click(screen.getByRole("button", { name: "All Recipes" }));
 
   expect(scrolledTo.at(-1)).toBe(1200);
+});
+
+test("a link to a Recipe loads no list until All Recipes shows it", async () => {
+  const user = userEvent.setup();
+  window.history.replaceState(null, "", `/?recipe=${toast.id}`);
+  onTestFinished(() => window.history.replaceState(null, "", "/"));
+  const { client, calls } = fakeClient([toast, rice]);
+  render(() => <App client={client} />);
+  await screen.findByRole("heading", { name: "Toast" });
+  const searches = () => calls.filter((call) => call.name === "search_recipes").length;
+  expect(searches()).toBe(0);
+
+  await user.click(screen.getByRole("button", { name: "All Recipes" }));
+
+  expect(await screen.findByRole("button", { name: "Rice" })).toBeTruthy();
+  expect(searches()).toBe(1);
+});
+
+test("the Recipes changing while one shows load the list once, as All Recipes shows it", async () => {
+  const user = userEvent.setup();
+  const { client, calls, notify } = fakeClient([toast, rice]);
+  await openRecipes(client);
+  await user.click(await screen.findByRole("button", { name: "Rice" }));
+  await screen.findByRole("heading", { name: "Rice" });
+  const searches = () => calls.filter((call) => call.name === "search_recipes").length;
+  const before = searches();
+
+  notify("recipes");
+  notify("recipes");
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(searches()).toBe(before);
+
+  await user.click(screen.getByRole("button", { name: "All Recipes" }));
+  await waitFor(() => expect(searches()).toBe(before + 1));
+});
+
+test("a Recipe deleted is gone from the list it goes back to, before the list loads again", async () => {
+  const user = userEvent.setup();
+  const { client, release } = fakeClient([toast, rice], { held: ["search_recipes"] });
+  await openRecipes(client);
+  release();
+  await user.click(await screen.findByRole("button", { name: "Toast" }));
+  await user.click(await screen.findByRole("button", { name: "Edit Recipe" }));
+  await user.click(screen.getByRole("button", { name: "Delete Recipe" }));
+  await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete Recipe" }));
+
+  await screen.findByRole("searchbox", { name: "Search Recipes" });
+  expect(screen.queryByRole("button", { name: "Toast" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Rice" })).toBeTruthy();
+  release();
 });
 
 test("the two ways to add a Recipe come before the search, and the Recipes follow the search directly", async () => {
