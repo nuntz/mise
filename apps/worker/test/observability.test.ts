@@ -4,6 +4,7 @@ import { describe, expect, test } from "vitest";
 import {
   piReports,
   reportModelError,
+  reportScheduleErrors,
   reportWakeErrors,
   type SentrySpan,
   scrubEvent,
@@ -343,6 +344,27 @@ describe("pi's own failures", () => {
 
     expect(reports).toEqual([
       { message: "pi wake_error", context: { level: "error", tags: { "pi.report": "wake_error" } } },
+    ]);
+  });
+
+  test("a scheduled run that failed for good reaches Sentry by its callback, without the error's text", () => {
+    const { reports, capture } = recordingCapture();
+    const stop = reportScheduleErrors(capture);
+    const failed = (payload: Record<string, unknown>) =>
+      channel("agents:schedule").publish({ type: "schedule:error", payload });
+
+    failed({ callback: "suggestAfterImport", id: "s1", error: "Robin asked about peanuts", attempts: 3 });
+    failed({ id: "s2", error: "no callback named" });
+    channel("agents:schedule").publish({ type: "schedule:retry", payload: { callback: "nightlyExport", id: "s3" } });
+    stop();
+    failed({ callback: "nightlyExport", id: "s4", error: "after stopping", attempts: 3 });
+
+    expect(reports).toEqual([
+      {
+        message: "scheduled run failed",
+        context: { level: "error", tags: { "schedule.callback": "suggestAfterImport" } },
+      },
+      { message: "scheduled run failed", context: { level: "error", tags: {} } },
     ]);
   });
 
