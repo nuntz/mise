@@ -67,7 +67,10 @@ function failuresIn(output: string): string[] {
   return [lines.at(-1) ?? "no output"];
 }
 
-/** A failure less what differs between runs: what a line saw, in brackets at its end, and ports. */
+/**
+ * A failure less what differs between runs: the value a line saw, in brackets at its end (a list or a
+ * count, not a sentence naming what went wrong), and ports.
+ */
 function general(failure: string): string {
-  return failure.replace(/ \(.*\)$/, "").replace(/localhost:\d+/g, "localhost");
+  return failure.replace(/ \((\[|\{|\d).*\)$/, "").replace(/localhost:\d+/g, "localhost");
 }

@@ -41,15 +41,18 @@ const PHOTOS = "mise-photos-1";
 const start = Date.now();
 const failures: string[] = [];
 let recording: Recording | undefined;
-/** What the browser was doing at the first failure, as `recording` explains it. */
-let explanation: string | undefined;
+/**
+ * What the browser was doing, as `recording` explains it: at the first failing line, and when the run
+ * throws, which may be later and for another reason.
+ */
+const explanations: string[] = [];
 function expect(passed: boolean, what: string) {
   console.log(`${passed ? "ok  " : "FAIL"} ${what}`);
   if (!passed) fail(what);
 }
 function fail(what: string) {
   failures.push(what);
-  explanation ??= recording?.explain();
+  if (explanations.length === 0 && recording) explanations.push(`At the first failure: ${recording.explain()}`);
 }
 
 // On free ports, as `bun run ci` may run in several worktrees at once.
@@ -210,7 +213,7 @@ try {
     expect(gone, "deleting the Recipe reached the household");
   } catch (error) {
     // While the browser is open, so the requests it still had open show.
-    explanation ??= recording?.explain();
+    if (recording) explanations.push(`When it threw: ${recording.explain()}`);
     throw error;
   } finally {
     await browser.close();
@@ -222,7 +225,8 @@ try {
   await app.stop();
 }
 if (failures.length > 0) {
-  if (explanation) console.error(`\n${explanation}\n`);
+  for (const explanation of explanations) console.error(`\n${explanation}`);
+  console.error("");
   console.error(`wrangler's log: ${app.log}`);
   // One line each, which `--stress` groups runs by.
   console.error(`${FAILED} ${failures.length} check(s):`);
