@@ -116,6 +116,17 @@ for carries into the next one, as `keepFresh`'s owed request and `keepPlannedRec
 `behind` set do (#165). A filter that decides from state another module saves also accounts
 for that module's loads still in flight.
 
+## A screen kept hidden still loads, and misses what was done
+
+A view kept mounted but hidden (`hidden`, `display: none`), so it comes back as it was, keeps
+running. Its `keepFresh` loads on every notice while nobody sees it, and loads on mount even when it
+is never shown. What the person does in the view on top (a delete, a rename) reaches it only when
+that notice's load lands, so for a moment it shows a row that is gone and lets them tap it (#277).
+Such a view mounts the first time it shows, turns notices away with `wanted` while hidden and loads
+once when it shows again, and drops at once what the view on top deleted, as the Recipes list does.
+Review asks of each kept-hidden view what it loads unseen, and what it shows that is no longer true
+when it comes back.
+
 ## Writes that stand or fall together are one tool call
 
 A tool call runs in one transaction, the only all-or-nothing unit there is. When one write means
