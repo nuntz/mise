@@ -14,7 +14,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { useAgentModels } from "../src/agent";
 import { recordExchange } from "../src/agentLog";
 import { openAiLive, useLive } from "../src/live";
-import { FAILURE_LINE, VOICE_TIME_WARNING, type VoiceExchange, VoiceSession } from "../src/voice";
+import { FAILURE_LINE, VOICE_SESSION, VOICE_TIME_WARNING, type VoiceExchange, VoiceSession } from "../src/voice";
 import { recordVoiceUsage } from "../src/voiceUsage";
 import { connectAs } from "./connect";
 import { type PretendSession, pretendLive } from "./liveService";
@@ -57,7 +57,7 @@ describe("a Voice Session", () => {
 
     expect(reply).toEqual({ ok: true, value: { sdp: `answer to ${OFFER}` } });
     expect(session.offer).toBe(OFFER);
-    expect(session.config).toMatchObject({ model: "gpt-live-1", delegation: { type: "client" }, store: false });
+    expect(session.config).toMatchObject({ model: "gpt-live-1.2", delegation: { type: "client" }, store: false });
     expect(session.config.client.data_channel.allowed_client_events).toEqual(["session.close"]);
     expect(session.attached).toBe(true);
   });
@@ -1229,13 +1229,7 @@ describe("OpenAI's Live", () => {
       return Response.json({ session: { id: "live_1" }, transport: { type: "webrtc", sdp: "answer" } });
     });
 
-    const created = await live.create(OFFER, {
-      model: "gpt-live-1",
-      instructions: "Delegate.",
-      delegation: { type: "client" },
-      store: false,
-      client: { data_channel: { allowed_client_events: ["session.close"] } },
-    });
+    const created = await live.create(OFFER, VOICE_SESSION);
 
     expect(created).toEqual({ id: "live_1", sdp: "answer" });
     const [request] = requests;
@@ -1243,8 +1237,8 @@ describe("OpenAI's Live", () => {
     expect(request?.headers.get("Authorization")).toBe("Bearer sk-test");
     expect(await request?.json()).toEqual({
       session: {
-        model: "gpt-live-1",
-        instructions: "Delegate.",
+        model: "gpt-live-1.2",
+        instructions: VOICE_SESSION.instructions,
         delegation: { type: "client" },
         store: false,
         client: { data_channel: { allowed_client_events: ["session.close"] } },
