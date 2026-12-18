@@ -80,7 +80,7 @@ An iOS Shortcut puts "Mise" in the iPhone share sheet: it opens `/share?url=…`
 
 ## Voice
 
-The mic in the chat sheet starts a Voice Session: you speak, and Mise answers aloud. GPT-Live-1 (OpenAI) is only the voice; every question and change goes to the same agent as the chat (ADR 0028), so the Anthropic key is needed too. Voice needs the `mise:openaiApiKey` setting, which becomes the `OPENAI_API_KEY` Worker secret; without it there is no voice. `bun run wizard` asks for it. **Set a monthly budget in the OpenAI dashboard** (Settings → Limits). For `wrangler dev`, put the key in `apps/worker/.dev.vars`.
+The mic in the chat sheet starts a Voice Session: you speak, and Mise answers aloud. GPT-Live-1.2 (OpenAI) is only the voice; every question and change goes to the same agent as the chat (ADR 0028), so the Anthropic key is needed too. Voice needs the `mise:openaiApiKey` setting, which becomes the `OPENAI_API_KEY` Worker secret; without it there is no voice. `bun run wizard` asks for it. **Set a monthly budget in the OpenAI dashboard** (Settings → Limits). For `wrangler dev`, put the key in `apps/worker/.dev.vars`.
 
 ## Google Drive folder
 

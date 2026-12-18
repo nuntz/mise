@@ -22,7 +22,7 @@ export type Sideband = {
 
 /** The session fields Mise sets (`POST /v1/live/sessions`, `session`). */
 export type LiveSessionConfig = {
-  model: "gpt-live-1";
+  model: "gpt-live-1.2";
   instructions: string;
   delegation: { type: "client" };
   store: false;
