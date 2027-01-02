@@ -71,7 +71,8 @@ const KEEP_RECENT = 20_000;
  * Compaction for the agent's model. Pi measures its thresholds back from the model's context window,
  * so on the agent's million tokens it would summarise only near a million, and every request would
  * carry the whole conversation. Pi has no setting for the context to work in, so `reserveTokens` (the room kept for the
- * answer) holds back all of the window but `CONTEXT_LIMIT`; a summary may then be as long as an answer.
+ * answer) holds back all of the window but `CONTEXT_LIMIT`. It decides only when compaction starts: a summary's
+ * length, like an answer's, is sized from the model's own output limit.
  */
 export function agentCompaction({ models, model }: AgentModels): CompactionSettings {
   const window = models.getModel(model.provider, model.id)?.contextWindow ?? 0;
