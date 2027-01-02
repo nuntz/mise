@@ -38,7 +38,7 @@ When Mise says today's voice time is almost up, tell the person at once, in a se
 
 /** The session as Mise creates it: client delegation, nothing kept by OpenAI, and a browser that can only hang up. */
 export const VOICE_SESSION: LiveSessionConfig = {
-  model: "gpt-live-1",
+  model: "gpt-live-1.2",
   instructions: INSTRUCTIONS,
   delegation: { type: "client" },
   store: false,
